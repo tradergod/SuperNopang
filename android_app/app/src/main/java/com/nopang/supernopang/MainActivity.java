@@ -22,6 +22,7 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private static final String VIRTUAL_HOST = "nopang.local";
     private WebView webView;
+    private AppUpdaterBridge updaterBridge;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -85,6 +86,9 @@ public class MainActivity extends Activity {
             }
         });
 
+        updaterBridge = new AppUpdaterBridge(this, webView);
+        webView.addJavascriptInterface(updaterBridge, "NopangUpdater");
+
         setContentView(webView);
         hideSystemUI();
         webView.loadUrl("https://" + VIRTUAL_HOST + "/index.html");
@@ -136,6 +140,9 @@ public class MainActivity extends Activity {
         super.onResume();
         if (webView != null) {
             webView.onResume();
+        }
+        if (updaterBridge != null) {
+            updaterBridge.onActivityResumed();
         }
         hideSystemUI();
     }

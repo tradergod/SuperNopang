@@ -32,6 +32,7 @@ jobs:
           node --check game/src/audio.js
           node --check game/src/levels.js
           node --check game/src/engine.js
+          node --check game/src/updater.js
           test -f game/index.html
           test -f game/assets/images/nopang_idle.png
           test -f game/assets/images/boss_malakor.png

@@ -175,6 +175,41 @@
     .shop-buy-btn:disabled { background: #3c3247; color: #8c8099; cursor: not-allowed; }
     .stat-box { font-size: 15px; line-height: 1.7; color: #f0e8fa; margin: 12px 0 16px; }
     .btn-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+    /* === AUTO-UPDATE BAR & MODAL === */
+    .title-top-bar {
+      position: absolute; top: 12px; right: 16px;
+      display: flex; align-items: center; gap: 8px; z-index: 42;
+    }
+    .ver-pill {
+      background: rgba(14, 9, 20, 0.85); border: 1.5px solid #c99d42;
+      border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 800; color: #ffd95a;
+    }
+    #update-toast {
+      position: absolute; top: 50px; right: 16px; z-index: 43;
+      background: rgba(14, 9, 22, 0.92); border: 1.5px solid #6ce5ff; border-radius: 9px;
+      padding: 6px 12px; font-size: 12px; font-weight: 700; box-shadow: 0 4px 14px rgba(0,0,0,0.7);
+    }
+    .update-ver-diff {
+      display: inline-block; background: rgba(108, 229, 255, 0.14); border: 1.5px solid #6ce5ff;
+      border-radius: 999px; padding: 4px 16px; font-size: 15px; font-weight: 900; color: #8cf4ff;
+      margin: 4px 0 8px;
+    }
+    .update-notes-box {
+      background: rgba(255, 255, 255, 0.05); border: 1px solid #4d3b63; border-radius: 10px;
+      padding: 10px 12px; text-align: left; font-size: 13px; line-height: 1.55;
+      color: #e9dff5; white-space: pre-wrap; max-height: 140px; overflow-y: auto; margin: 8px 0 14px;
+    }
+    .update-progress-track {
+      width: 100%; height: 14px; background: #231733; border: 1px solid #6ce5ff;
+      border-radius: 7px; overflow: hidden; margin-bottom: 6px;
+    }
+    #update-progress-fill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, #2fb8ff, #7ef6ff, #ffd95a); transition: width 0.12s;
+    }
+    #update-progress-text { font-size: 12px; color: #8cf4ff; font-weight: 700; margin-bottom: 10px; }
+    #update-status-msg { font-size: 13px; font-weight: 700; margin: 6px 0 12px; }
   </style>
 </head>
 <body>
@@ -224,6 +259,12 @@
 
     <!-- TITLE SCREEN -->
     <div id="overlay-title" class="overlay">
+      <div class="title-top-bar">
+        <span class="ver-pill" id="app-version-badge">v0.2.0</span>
+        <button class="mini-btn" id="btn-check-update" onclick="window.nopangUpdaterUI && window.nopangUpdaterUI.check(false)">🔄 업데이트 확인</button>
+      </div>
+      <div id="update-toast" class="hidden"></div>
+
       <div class="title-logo-box">
         <div class="title-badge">SUPER MARIO WONDER × WONDER BOY × DIABLO WORLD</div>
         <h1 class="title-main">SUPER NOPANG</h1>
@@ -265,6 +306,7 @@
         <div class="btn-row">
           <button class="btn-primary" onclick="window.game.togglePause()">계속하기</button>
           <button class="btn-secondary" onclick="window.game.retryStage()">스테이지 재시작</button>
+          <button class="btn-secondary" onclick="window.nopangUpdaterUI && window.nopangUpdaterUI.check(false)">🔄 업데이트 확인</button>
           <button class="btn-secondary" onclick="window.game.returnToTitle()">타이틀로</button>
         </div>
       </div>
@@ -303,10 +345,33 @@
         <button class="btn-primary" onclick="window.game.returnToTitle()">타이틀로 돌아가기</button>
       </div>
     </div>
+    <!-- AUTO-UPDATE MODAL -->
+    <div id="overlay-update" class="overlay hidden" style="z-index:55;">
+      <div class="card" style="max-width:500px;">
+        <h2>✨ 새로운 업데이트 발견!</h2>
+        <div class="update-ver-diff" id="update-ver-diff">v0.1.0 ➔ v0.2.0</div>
+        <div id="update-rel-title" style="font-size:13px; color:#ffd95a; font-weight:700;">Super Nopang v0.2.0</div>
+        <div id="update-notes" class="update-notes-box"></div>
+
+        <div id="update-progress-wrap" class="hidden">
+          <div class="update-progress-track"><div id="update-progress-fill"></div></div>
+          <div id="update-progress-text">다운로드 준비 중...</div>
+        </div>
+        <div id="update-status-msg" class="hidden"></div>
+
+        <div class="btn-row">
+          <button class="btn-primary" id="btn-update-download" onclick="window.nopangUpdaterUI.startDownload()">⬇ 지금 업데이트 (자동 설치)</button>
+          <button class="btn-primary hidden" id="btn-update-retry" onclick="window.nopangUpdaterUI.retryInstall()">⚙ 권한 허용 후 설치 재시도</button>
+          <button class="btn-secondary" onclick="window.nopangUpdaterUI.openReleasePage()">GitHub 릴리즈</button>
+          <button class="btn-secondary" onclick="window.nopangUpdaterUI.closeModal()">나중에</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="src/audio.js"></script>
   <script src="src/levels.js"></script>
   <script src="src/engine.js"></script>
+  <script src="src/updater.js"></script>
 </body>
 </html>
