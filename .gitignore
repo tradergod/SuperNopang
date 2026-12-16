@@ -1,0 +1,38 @@
+# Android Gradle & Local Build Artifacts
+android_app/.gradle/
+android_app/build/
+android_app/app/build/
+android_app/local.properties
+dist/*.apk
+*.keystore
+*.jks
+
+# Unity Generated Folders
+UnityProject/[Ll]ibrary/
+UnityProject/[Tt]emp/
+UnityProject/[Oo]bj/
+UnityProject/[Bb]uild/
+UnityProject/[Bb]uilds/
+UnityProject/[Ll]ogs/
+UnityProject/[Uu]ser[Ss]ettings/
+UnityProject/MemoryCaptures/
+UnityProject/Recordings/
+*.csproj
+*.sln
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# OS / IDE / Python
+.DS_Store
+Thumbs.db
+.vs/
+.idea/
+__pycache__/
+*.pyc

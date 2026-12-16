@@ -1,0 +1,58 @@
+plugins {
+    id 'com.android.application'
+}
+
+def rawVer = (project.findProperty("appVersion") ?: System.getenv("APP_VERSION") ?: "0.1.0").toString().replaceFirst(/^[vV]/, "")
+def verParts = rawVer.split('\\.')
+def vMajor = verParts.length > 0 && verParts[0].isInteger() ? verParts[0].toInteger() : 0
+def vMinor = verParts.length > 1 && verParts[1].isInteger() ? verParts[1].toInteger() : 1
+def vPatch = verParts.length > 2 && verParts[2].isInteger() ? verParts[2].toInteger() : 0
+def computedVersionCode = Math.max(1, vMajor * 10000 + vMinor * 100 + vPatch)
+
+def ksPath = System.getenv("ANDROID_KEYSTORE_PATH") ?: ""
+def ksPass = System.getenv("ANDROID_KEYSTORE_PASS") ?: ""
+def keyAliasVal = System.getenv("ANDROID_KEY_ALIAS") ?: ""
+def keyPassVal = System.getenv("ANDROID_KEY_PASS") ?: ksPass
+def hasReleaseKeystore = !ksPath.isEmpty() && file(ksPath).exists() && !ksPass.isEmpty() && !keyAliasVal.isEmpty()
+
+android {
+    namespace 'com.nopang.supernopang'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.nopang.supernopang"
+        minSdk 26
+        targetSdk 34
+        versionCode computedVersionCode
+        versionName rawVer
+    }
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            release {
+                storeFile file(ksPath)
+                storePassword ksPass
+                keyAlias keyAliasVal
+                keyPassword keyPassVal
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
+        }
+        debug {
+            debuggable true
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+}

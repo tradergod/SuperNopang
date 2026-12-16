@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>SUPER NOPANG: ECLIPSE WONDERLAND</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #09060d; color: #f6effa;
+      font-family: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+      touch-action: none;
+    }
+    #stage-wrap {
+      position: relative; width: 100vw; height: 100vh;
+      display: flex; align-items: center; justify-content: center;
+      background: #09060d;
+    }
+    #game-canvas {
+      width: 100%; height: 100%;
+      max-width: calc(100vh * 16 / 9);
+      max-height: calc(100vw * 9 / 16);
+      display: block;
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.9);
+      background: #0d0911;
+    }
+
+    /* === TOP GOTHIC HUD === */
+    #hud {
+      position: absolute; top: 8px; left: 12px; right: 12px;
+      display: flex; align-items: flex-start; justify-content: space-between;
+      pointer-events: none; z-index: 20; gap: 8px;
+    }
+    .hud-box {
+      background: rgba(14, 9, 20, 0.84);
+      border: 2px solid #c99d42;
+      border-radius: 10px;
+      padding: 6px 12px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.65);
+      pointer-events: auto;
+    }
+    .hud-left { display: flex; flex-direction: column; gap: 3px; min-width: 190px; }
+    #hud-hearts { font-size: 16px; letter-spacing: 1px; line-height: 1.1; }
+    #hud-gear { font-size: 12px; color: #8ceeff; font-weight: 700; }
+    .hud-center { text-align: center; }
+    #hud-stage { font-size: 14px; font-weight: 800; color: #ffd95a; }
+    .hud-subrow { display: flex; gap: 12px; justify-content: center; font-size: 13px; margin-top: 2px; font-weight: 700; }
+    #hud-seed { color: #7ef2ff; }
+    .hud-right { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; }
+    #hud-gold { color: #ffd95a; }
+    #hud-magic { color: #ff9c54; }
+    .mini-btn {
+      background: #281b36; color: #f6effa; border: 1.5px solid #a98344;
+      border-radius: 7px; padding: 4px 9px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .mini-btn:active { transform: scale(0.94); }
+
+    /* === BOSS HP BAR (DIABLO STYLE) === */
+    #boss-hud {
+      position: absolute; top: 64px; left: 50%; transform: translateX(-50%);
+      width: min(560px, 78vw); z-index: 22; pointer-events: none;
+      background: rgba(18, 8, 14, 0.9); border: 2px solid #d94136; border-radius: 10px;
+      padding: 6px 12px; text-align: center; box-shadow: 0 0 24px rgba(220, 30, 40, 0.5);
+    }
+    #boss-name { font-size: 13px; font-weight: 800; color: #ffcf6e; margin-bottom: 4px; letter-spacing: 0.5px; }
+    .boss-track { width: 100%; height: 14px; background: #260d12; border-radius: 7px; overflow: hidden; border: 1px solid #8a2626; }
+    #boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #a81020, #ff4030, #ff9933); transition: width 0.12s; }
+
+    /* === MOBILE MULTI-TOUCH CONTROLS === */
+    #touch-controls {
+      position: absolute; bottom: 12px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between; align-items: flex-end;
+      pointer-events: none; z-index: 25;
+    }
+    .ctrl-group { display: flex; gap: 10px; align-items: flex-end; pointer-events: none; }
+    .tbtn {
+      pointer-events: auto;
+      width: 66px; height: 66px; border-radius: 50%;
+      border: 2.5px solid rgba(242, 198, 92, 0.72);
+      background: rgba(18, 12, 26, 0.58);
+      color: #fff6dc; font-size: 20px; font-weight: 900;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+      backdrop-filter: blur(2px);
+    }
+    .tbtn small { font-size: 10px; font-weight: 700; opacity: 0.88; }
+    .tbtn.active, .tbtn:active {
+      background: rgba(242, 198, 92, 0.45);
+      border-color: #ffffff;
+      transform: scale(0.93);
+    }
+    #btn-slash { width: 74px; height: 74px; border-color: #6ce5ff; background: rgba(18, 42, 58, 0.65); }
+    #btn-jump { width: 74px; height: 74px; border-color: #ffd95a; background: rgba(56, 36, 16, 0.65); }
+    #btn-magic { width: 58px; height: 58px; border-color: #ff7744; background: rgba(58, 20, 18, 0.65); }
+    #btn-up { width: 58px; height: 58px; border-color: #b7a4c9; }
+    #btn-up.door-ready {
+      border-color: #ffd95a; background: rgba(255, 196, 54, 0.78); color: #160c18;
+      animation: pulseDoor 0.8s infinite alternate;
+    }
+    @keyframes pulseDoor { from { transform: scale(1); } to { transform: scale(1.1); } }
+
+    /* === FULLSCREEN OVERLAYS (TITLE / SHOP / PAUSE / CLEAR) === */
+    .overlay {
+      position: absolute; inset: 0; z-index: 40;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(8, 5, 13, 0.62);
+      padding: 16px;
+    }
+    .overlay.hidden, .hidden { display: none !important; }
+    #overlay-title { background: transparent; justify-content: space-between; padding: 24px 20px 28px; }
+    .title-logo-box { text-align: center; margin-top: 6px; }
+    .title-badge {
+      display: inline-block; background: rgba(185, 28, 44, 0.9); border: 1.5px solid #ffd95a;
+      border-radius: 999px; padding: 3px 14px; font-size: 12px; font-weight: 800; letter-spacing: 1px; color: #fff0c2;
+    }
+    .title-main {
+      margin: 6px 0 2px; font-size: clamp(28px, 5vw, 56px); font-weight: 900; letter-spacing: 2px;
+      background: linear-gradient(180deg, #fff5cc 0%, #f7be42 52%, #d95a2b 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.95));
+    }
+    .title-sub {
+      font-size: clamp(13px, 1.8vw, 19px); font-weight: 800; color: #8cf2ff;
+      text-shadow: 0 2px 8px #000;
+    }
+    .title-actions {
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+      background: rgba(12, 8, 18, 0.82); border: 2px solid #c99d42; border-radius: 16px;
+      padding: 14px 22px; box-shadow: 0 10px 30px rgba(0,0,0,0.85);
+    }
+    .btn-primary {
+      background: linear-gradient(180deg, #f7c948 0%, #c97718 100%);
+      color: #160c14; border: 2px solid #fff3c2; border-radius: 12px;
+      padding: 11px 34px; font-size: 18px; font-weight: 900; cursor: pointer;
+      box-shadow: 0 4px 16px rgba(247, 190, 66, 0.45);
+    }
+    .btn-primary:active { transform: scale(0.96); }
+    .stage-picks { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .btn-secondary {
+      background: rgba(34, 22, 48, 0.92); color: #f1e6ff; border: 1.5px solid #8a6ea8;
+      border-radius: 9px; padding: 7px 13px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .btn-secondary:hover { border-color: #ffd95a; color: #ffd95a; }
+    .controls-hint { font-size: 12px; color: #cfc3db; text-align: center; }
+
+    /* === MODAL CARDS === */
+    .card {
+      width: min(620px, 92vw); max-height: 86vh; overflow-y: auto;
+      background: linear-gradient(180deg, #1b1124 0%, #100917 100%);
+      border: 2.5px solid #d4a644; border-radius: 16px;
+      padding: 18px 20px; box-shadow: 0 12px 40px rgba(0,0,0,0.9);
+      text-align: center;
+    }
+    .card h2 { margin: 0 0 8px; color: #ffd95a; font-size: 22px; }
+    .shop-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .shop-quote {
+      background: rgba(255, 217, 90, 0.08); border-left: 3px solid #ffd95a;
+      padding: 8px 10px; font-size: 13px; color: #efe4ff; text-align: left; margin-bottom: 10px;
+    }
+    #shop-items { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+    .shop-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      background: rgba(35, 23, 48, 0.85); border: 1.5px solid #594370; border-radius: 10px;
+      padding: 8px 12px; text-align: left;
+    }
+    .shop-row-info { display: flex; align-items: center; gap: 10px; }
+    .shop-ico { font-size: 22px; }
+    .shop-name { font-weight: 800; font-size: 14px; color: #fff5d6; }
+    .shop-desc { font-size: 12px; color: #b9acc9; }
+    .shop-buy-btn {
+      background: #e5aa32; color: #1a0f14; border: none; border-radius: 8px;
+      padding: 7px 14px; font-weight: 900; font-size: 13px; cursor: pointer; white-space: nowrap;
+    }
+    .shop-buy-btn:disabled { background: #3c3247; color: #8c8099; cursor: not-allowed; }
+    .stat-box { font-size: 15px; line-height: 1.7; color: #f0e8fa; margin: 12px 0 16px; }
+    .btn-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+    <!-- TOP HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-box hud-left">
+        <div id="hud-hearts">❤️❤️❤️❤️❤️❤️</div>
+        <div id="hud-gear">⚔T1 🛡T1 🧥T1 👢T1</div>
+      </div>
+      <div class="hud-box hud-center">
+        <div id="hud-stage">STAGE 1: 잿빛 대성당 외곽</div>
+        <div class="hud-subrow">
+          <span id="hud-seed">☆ SEED</span>
+          <span id="hud-timer">⏳ 240</span>
+        </div>
+      </div>
+      <div class="hud-box hud-right">
+        <span id="hud-gold">35 G</span>
+        <span id="hud-magic">🔥 x4</span>
+        <button class="mini-btn" id="btn-mute" onclick="const m=window.game.audio.toggleMute(); this.textContent=m?'🔇':'🔊';">🔊</button>
+        <button class="mini-btn" onclick="window.game.togglePause()">⏸</button>
+      </div>
+    </div>
+
+    <!-- BOSS BAR -->
+    <div id="boss-hud" class="hidden">
+      <div id="boss-name">사도 군주 말라코르</div>
+      <div class="boss-track"><div id="boss-fill"></div></div>
+    </div>
+
+    <!-- MULTI-TOUCH CONTROLS -->
+    <div id="touch-controls" class="hidden">
+      <div class="ctrl-group">
+        <button class="tbtn" id="btn-left">◀<small>좌</small></button>
+        <button class="tbtn" id="btn-up">▲<small>입장</small></button>
+        <button class="tbtn" id="btn-right">▶<small>우</small></button>
+      </div>
+      <div class="ctrl-group">
+        <button class="tbtn" id="btn-magic">🔥<small>마법</small></button>
+        <button class="tbtn" id="btn-slash">⚔<small>대검</small></button>
+        <button class="tbtn" id="btn-jump">⬆<small>점프</small></button>
+      </div>
+    </div>
+
+    <!-- TITLE SCREEN -->
+    <div id="overlay-title" class="overlay">
+      <div class="title-logo-box">
+        <div class="title-badge">SUPER MARIO WONDER × WONDER BOY × DIABLO WORLD</div>
+        <h1 class="title-main">SUPER NOPANG</h1>
+        <div class="title-sub">이클립스 원더랜드 — 흑기사 노팡의 디아블로월드 대모험</div>
+        <div id="loading-tag" style="margin-top:6px; font-size:12px; color:#ffd95a;">에셋 불러오는 중...</div>
+      </div>
+
+      <div class="title-actions">
+        <button class="btn-primary" id="btn-start-game" onclick="window.game.startNewGame(0)">⚔ 모험 시작 (STAGE 1)</button>
+        <div class="stage-picks">
+          <button class="btn-secondary" onclick="window.game.startNewGame(0)">Stage 1 · 잿빛 대성당</button>
+          <button class="btn-secondary" onclick="window.game.startNewGame(1)">Stage 2 · 피의 지하묘지</button>
+          <button class="btn-secondary" onclick="window.game.startNewGame(2)">Stage 3 · 최종 보스전</button>
+        </div>
+        <div class="controls-hint">
+          모바일: 하단 터치 버튼 | PC: 이동(←→/AD) · 점프(Space/Z) · 대검(X/J) · 마법(C/K) · 상점입장(↑/E)
+        </div>
+      </div>
+    </div>
+
+    <!-- SHOP / TAVERN MODAL -->
+    <div id="overlay-shop" class="overlay hidden">
+      <div class="card">
+        <div class="shop-header">
+          <h2 id="shop-title">🚪 고도의 대장간</h2>
+          <div style="font-size:18px; font-weight:900; color:#ffd95a;" id="shop-gold-val">0 G</div>
+        </div>
+        <div id="shop-quote" class="shop-quote"></div>
+        <div id="shop-items"></div>
+        <button class="btn-primary" onclick="window.game.closeShop()">밖으로 나가기</button>
+      </div>
+    </div>
+
+    <!-- PAUSE MODAL -->
+    <div id="overlay-pause" class="overlay hidden">
+      <div class="card" style="max-width:420px;">
+        <h2>⏸ 일시정지</h2>
+        <div class="stat-box">디아블로월드의 여정을 잠시 멈췄습니다.</div>
+        <div class="btn-row">
+          <button class="btn-primary" onclick="window.game.togglePause()">계속하기</button>
+          <button class="btn-secondary" onclick="window.game.retryStage()">스테이지 재시작</button>
+          <button class="btn-secondary" onclick="window.game.returnToTitle()">타이틀로</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STAGE CLEAR -->
+    <div id="overlay-stage-clear" class="overlay hidden">
+      <div class="card" style="max-width:480px;">
+        <h2 id="clear-title">⚔ 스테이지 정화 완료!</h2>
+        <div id="clear-stats" class="stat-box"></div>
+        <button class="btn-primary" onclick="window.game.nextStage()">다음 스테이지로 ➔</button>
+      </div>
+    </div>
+
+    <!-- GAME OVER -->
+    <div id="overlay-gameover" class="overlay hidden">
+      <div class="card" style="max-width:460px;">
+        <h2 style="color:#ff5b6a;">💀 YOU DIED</h2>
+        <div id="gameover-reason" class="stat-box"></div>
+        <div class="btn-row">
+          <button class="btn-primary" onclick="window.game.retryStage()">다시 도전하기</button>
+          <button class="btn-secondary" onclick="window.game.returnToTitle()">타이틀로</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VICTORY -->
+    <div id="overlay-victory" class="overlay hidden">
+      <div class="card" style="max-width:540px;">
+        <h2>🌟 붉은 일식 해방 — VICTORY!</h2>
+        <div class="stat-box">
+          흑기사 <b>노팡(Nopang)</b>이 사도 군주 말라코르를 쓰러뜨리고<br/>
+          디아블로월드의 저주를 풀어 원더 대륙에 찬란한 여명을 되찾았습니다!
+        </div>
+        <div id="victory-stats" class="stat-box"></div>
+        <button class="btn-primary" onclick="window.game.returnToTitle()">타이틀로 돌아가기</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="src/audio.js"></script>
+  <script src="src/levels.js"></script>
+  <script src="src/engine.js"></script>
+</body>
+</html>
