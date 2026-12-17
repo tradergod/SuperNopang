@@ -141,7 +141,7 @@
 
     /* === LIVE IN-GAME MINIMAP (AUTO HORIZONTAL / VERTICAL SWITCH) === */
     #minimap-hud {
-      position: absolute; z-index: 24; cursor: pointer;
+      position: absolute; z-index: 22; cursor: pointer;
       background: rgba(11, 7, 20, 0.88);
       border: 2px solid #c99d42; border-radius: 10px;
       box-shadow: 0 4px 16px rgba(0,0,0,0.82);
@@ -150,11 +150,11 @@
     }
     #minimap-hud[data-dir="h"] {
       left: 50%; transform: translateX(-50%);
-      bottom: 12px; width: 420px; height: 46px;
+      bottom: 10px; width: min(360px, 38vw); height: 44px;
       padding: 3px 6px;
     }
     #minimap-hud[data-dir="v"] {
-      right: 12px; top: 152px; width: 54px; height: 440px;
+      right: 12px; top: 148px; bottom: 176px; width: 52px; height: auto;
       padding: 4px 3px; flex-direction: column;
     }
     #minimap-canvas { display: block; width: 100%; height: 100%; }
@@ -224,11 +224,11 @@
     }
     .boss-gem.broken { background: #4a353b; box-shadow: none; }
 
-    /* === TOUCH CONTROLS === */
+    /* === ERGONOMIC RAISED TOUCH CONTROLS (CLEANLY ABOVE BOTTOM MINIMAP) === */
     #touch-controls {
-      position: absolute; bottom: 0; left: 14px; right: 14px; height: 92px;
+      position: absolute; bottom: 72px; left: 16px; right: 16px; height: 90px;
       display: flex; justify-content: space-between; align-items: flex-end;
-      padding-bottom: 10px; pointer-events: none; z-index: 25;
+      padding-bottom: 6px; pointer-events: none; z-index: 30;
     }
     .ctrl-group { display: flex; gap: 10px; align-items: flex-end; pointer-events: none; }
     .ctrl-right { position: relative; width: 292px; height: 86px; pointer-events: none; }
@@ -486,8 +486,25 @@
     #update-progress-text { font-size: 12px; color: #8cf4ff; font-weight: 700; margin-bottom: 10px; }
     #update-status-msg { font-size: 13px; font-weight: 700; margin: 6px 0 12px; }
 
-    /* === [CRIT-04] QA-VERIFIED MOBILE LANDSCAPE ZERO-OVERLAP CSS (667x375) === */
-    @media (max-width: 900px) {
+    /* === GALAXY Z FOLD / TALL TABLET ERGONOMIC THUMB GRIP ZONE === */
+    @media (min-height: 521px) and (max-aspect-ratio: 15/10) {
+      #boss-hud { width: min(460px, 50vw); }
+      #pet-hud { gap: 4px; padding: 3px 6px; }
+      #pet-toast { max-width: 215px; font-size: 11px; }
+      #touch-controls {
+        bottom: clamp(136px, 20vh, 210px);
+        left: 18px; right: 18px;
+      }
+      #minimap-hud[data-dir="h"] {
+        bottom: 14px; width: min(360px, 42vw); height: 44px;
+      }
+      #minimap-hud[data-dir="v"] {
+        top: 142px; bottom: clamp(244px, 34vh, 320px);
+      }
+    }
+
+    /* === COMPACT LANDSCAPE SMARTPHONE / FOLD COVER SCREEN (max-height: 520px) === */
+    @media (max-height: 520px) {
       #hud { top: 4px; left: 6px; right: 6px; gap: 4px; }
       #vitality-orb { width: 42px; height: 42px; border-width: 2.5px; }
       #orb-hp-text { font-size: 11px; }
@@ -514,17 +531,17 @@
         top: 48px; bottom: auto; width: min(260px, 44vw); height: 24px; padding: 2px 4px;
       }
       #minimap-hud[data-dir="v"] {
-        right: 6px; top: 50px; bottom: 88px; width: 38px; height: auto; padding: 3px 2px;
+        right: 6px; top: 50px; bottom: 114px; width: 38px; height: auto; padding: 3px 2px;
       }
       #stage-wrap.boss-active #minimap-hud { display: none !important; }
 
-      /* Combo shifts left ONLY when vertical minimap is visible (QA Note #2!) */
+      /* Combo shifts left ONLY when vertical minimap is visible */
       #combo-hud { top: 50px; right: 12px; padding: 3px 8px 4px 10px; }
       #stage-wrap.vertical-stage:not(.boss-active) #combo-hud { right: 50px; }
       #combo-count { font-size: 22px; }
 
-      /* Compact Touch Controls */
-      #touch-controls { height: 76px; left: 8px; right: 8px; padding-bottom: 6px; }
+      /* Raised Ergonomic Phone Touch Controls (lifted above bottom gesture bar!) */
+      #touch-controls { height: 76px; bottom: 24px; left: 10px; right: 10px; padding-bottom: 4px; }
       .tbtn { width: 48px; height: 48px; }
       .tbtn svg { width: 20px; height: 20px; }
       #btn-up { width: 46px; height: 46px; }
@@ -672,7 +689,7 @@
     <div id="overlay-title" class="overlay">
       <div class="title-top-bar">
         <button id="btn-bgm-status" class="pulse-hint" onclick="window.game && window.game.toggleTitleAudio()">🔇 음악 켜기 (터치 시 자동 재생)</button>
-        <span class="ver-pill" id="app-version-badge">v0.4.1</span>
+        <span class="ver-pill" id="app-version-badge">v0.4.2</span>
         <button class="mini-btn" id="btn-check-update" onclick="window.nopangUpdaterUI && window.nopangUpdaterUI.check(false)">🔄 업데이트</button>
       </div>
       <div id="update-toast" class="hidden"></div>
@@ -802,8 +819,8 @@
     <div id="overlay-update" class="overlay hidden" style="z-index:55;">
       <div class="card" style="max-width:500px;">
         <h2>✨ 새로운 업데이트 발견!</h2>
-        <div class="update-ver-diff" id="update-ver-diff">v0.4.0 ➔ v0.4.1</div>
-        <div id="update-rel-title" style="font-size:13px; color:#ffd95a; font-weight:700;">Super Nopang v0.4.1</div>
+        <div class="update-ver-diff" id="update-ver-diff">v0.4.1 ➔ v0.4.2</div>
+        <div id="update-rel-title" style="font-size:13px; color:#ffd95a; font-weight:700;">Super Nopang v0.4.2</div>
         <div id="update-notes" class="update-notes-box"></div>
         <div id="update-progress-wrap" class="hidden">
           <div class="update-progress-track"><div id="update-progress-fill"></div></div>

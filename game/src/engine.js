@@ -348,6 +348,7 @@
         if (!el) return;
         const down = (e) => {
           e.preventDefault();
+          e.stopPropagation();
           this.audio.unlock();
           if (customDown) customDown();
           else this.keys[keyName] = true;
@@ -358,9 +359,11 @@
         };
         const up = (e) => {
           e.preventDefault();
+          e.stopPropagation();
           if (!customDown) this.keys[keyName] = false;
           el.classList.remove('active');
         };
+        el.addEventListener('click', (e) => e.stopPropagation());
         el.addEventListener('pointerdown', down);
         el.addEventListener('pointerup', up);
         el.addEventListener('pointercancel', up);
