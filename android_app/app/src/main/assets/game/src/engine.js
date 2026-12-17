@@ -1,8 +1,11 @@
-// Super Nopang: Eclipse Wonderland — Core 2D Action Platformer RPG Engine (v0.3.0 Combat Juice & Diablo Art Overhaul)
-// Fuses Super Mario Bros. Wonder x Wonder Boy in Monster Land x Diablo II
+// Super Nopang: Eclipse Wonderland — Core 2D Action Platformer RPG Engine (v2.1 Princess Rescue Complete Edition)
+// Features: 4 Stages (Incl. Vertical Scroll Stage 3), 4 Bosses (Malakor HP 198 3-Phase),
+//           3 Purified Mini-Pet NPCs (Belli, Bony, Lulu), Live Minimap + Campaign World Map,
+//           Princess Rescue Cutscenes & Ending Ranks, 13-Track Grotesque Gothic BGM
 
 (function () {
   const { TILE_SIZE, GEAR_CATALOG, STAGES } = window.NOPANG_DATA;
+  const STORY = window.NOPANG_STORY;
   const VW = 1280;
   const VH = 720;
 
@@ -42,6 +45,7 @@
   function aabb(a, b) {
     return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
   }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
   class SuperNopangGame {
     constructor(canvas) {
@@ -49,15 +53,18 @@
       this.ctx = canvas.getContext('2d');
       this.audio = new window.NopangAudio();
       this.vfx = new window.NopangVFX(VW, VH);
+      this.art = new window.NopangGothicArt();
       this.images = {};
       this.ready = false;
 
-      // State: 'title' | 'playing' | 'shop' | 'paused' | 'stage_clear' | 'victory' | 'gameover'
+      // State: 'title' | 'cutscene' | 'playing' | 'shop' | 'worldmap' | 'paused' | 'stage_clear' | 'victory' | 'gameover'
       this.state = 'title';
+      this.prevStateBeforeMap = 'playing';
       this.stageIdx = 0;
       this.stage = null;
       this.grid = [];
       this.camX = 0;
+      this.camY = 48;
       this.shakeTimer = 0;
       this.shakeMag = 0;
       this.shakeDirX = 0;
@@ -65,36 +72,43 @@
       this.slowMoTimer = 0;
       this.timeScale = 1.0;
       this.time = 0;
-      this.stageTimeLeft = 240;
+      this.stageTimeLeft = 260;
 
-      // Live HIT COMBO state
+      // Live HIT COMBO & Boss HUD trail
       this.hitCombo = 0;
       this.hitComboTimer = 0;
-      this.bossTrailHp = 46;
+      this.maxCombo = 0;
+      this.bossTrailHp = 198;
 
-      // Persistent RPG Progression
-      this.rpg = {
-        gold: 35,
-        score: 0,
-        swordTier: 1,
-        shieldTier: 1,
-        armorTier: 1,
-        bootsTier: 1,
-        magicCount: 4,
-        magicType: 'fireball',
-        wonderSeeds: [false, false, false]
-      };
+      // Persistent RPG & Campaign Progression
+      this.rpg = this._makeInitialRpg(0);
 
+      // Entities & Stage Objects
       this.player = null;
       this.enemies = [];
       this.boss = null;
       this.bossActive = false;
+      this.bossDefeated = false;
+      this.princessFreed = false;
+      this.princessDawnTimer = 0;
+      this.bossBreathBeam = null;
+
+      this.pets = [];
+      this.petToastText = '';
+      this.petToastTimer = 0;
+      this.petToastCooldown = 0;
+
       this.projectiles = [];
       this.coins = [];
       this.drops = [];
       this.chests = [];
       this.doors = [];
       this.shrines = [];
+      this.pendulums = [];
+      this.crumbleStates = new Map();
+      this.bellPadTimers = new Map();
+      this.starShard = null;
+      this.checkpointReached = false;
       this.particles = [];
       this.embers = [];
       this.blockBumps = [];
@@ -105,17 +119,29 @@
       this.wonderTimer = 0;
       this.wonderSpawnAccum = 0;
       this.frenzyTimer = 0;
+      this.dawnBladeTimer = 0;
 
       this.bannerText = '';
       this.bannerSub = '';
       this.bannerTimer = 0;
       this.nearbyDoor = null;
 
-      this.keys = { left: false, right: false, jump: false, slash: false, guard: false, magic: false, up: false };
+      // Cutscene State
+      this.cutscene = null;
+
+      // Minimap static pre-bake
+      this.minimapStaticCanvas = null;
+
+      // Separated Input Keys (MAJ-04: down vs guard separated cleanly!)
+      this.keys = { left: false, right: false, up: false, down: false, jump: false, slash: false, guard: false, magic: false };
       this.prevKeys = { ...this.keys };
+      this._lastDownTapTime = -10;
+      this._prevBgmBeforeShop = null;
 
       this._initEmbers();
       this._bindInput();
+      this._bindTitleAutoplay();
+
       this._loadAssets().then(() => {
         this.ready = true;
         this._syncHud();
@@ -124,122 +150,108 @@
       });
     }
 
+    _makeInitialRpg(stageIndex = 0) {
+      // QA-approved balanced starting gear, gold, and purified pets per quick-start stage
+      const presets = [
+        { gold: 35,  s: 1, sh: 1, a: 1, b: 1, pets: [],                        cleared: [false, false, false, false] },
+        { gold: 90,  s: 2, sh: 2, a: 1, b: 1, pets: ['belli'],                 cleared: [true,  false, false, false] },
+        { gold: 140, s: 2, sh: 2, a: 2, b: 2, pets: ['belli', 'bony'],         cleared: [true,  true,  false, false] },
+        { gold: 300, s: 2, sh: 3, a: 2, b: 3, pets: ['belli', 'bony', 'lulu'], cleared: [true,  true,  true,  false] }
+      ];
+      const pr = presets[stageIndex] || presets[0];
+      return {
+        gold: pr.gold,
+        score: 0,
+        swordTier: pr.s,
+        shieldTier: pr.sh,
+        armorTier: pr.a,
+        bootsTier: pr.b,
+        magicCount: 5,
+        magicType: 'fireball',
+        wonderSeeds: [false, false, false, false],
+        starShards: [false, false, false, false],
+        stagesCleared: pr.cleared.slice(),
+        pets: pr.pets.slice(),
+        deaths: 0
+      };
+    }
+
+    _bindTitleAutoplay() {
+      const updateBadge = (on) => {
+        const b = document.getElementById('btn-bgm-status');
+        if (!b) return;
+        if (on && !this.audio.muted) {
+          b.textContent = '🔊 BGM ON (그로테스크 테마)';
+          b.classList.remove('pulse-hint');
+        } else if (this.audio.muted) {
+          b.textContent = '🔇 BGM OFF';
+          b.classList.remove('pulse-hint');
+        }
+      };
+      this.audio.onUnlockChange = updateBadge;
+
+      const firstGesture = () => {
+        this._justAutoUnlockedAt = performance.now();
+        this.audio.unlock();
+        if (this.state === 'title' && !this.audio.bgmMode) {
+          this.audio.startBgm('title', 1.1);
+        }
+        updateBadge(true);
+        window.removeEventListener('pointerdown', firstGesture);
+        window.removeEventListener('keydown', firstGesture);
+      };
+      window.addEventListener('pointerdown', firstGesture, { passive: true });
+      window.addEventListener('keydown', firstGesture);
+    }
+
+    toggleTitleAudio() {
+      const justUnlocked = this._justAutoUnlockedAt && (performance.now() - this._justAutoUnlockedAt < 250);
+      this.audio.unlock();
+      if (justUnlocked || (!this.audio.bgmMode && this.state === 'title')) {
+        this.audio.muted = false;
+        this.audio.startBgm('title', 0.8);
+      } else {
+        this.audio.toggleMute();
+      }
+      const b = document.getElementById('btn-bgm-status');
+      const m = document.getElementById('btn-mute');
+      if (b) {
+        b.textContent = this.audio.muted ? '🔇 BGM OFF' : '🔊 BGM ON (그로테스크 테마)';
+        b.classList.remove('pulse-hint');
+      }
+      if (m) m.textContent = this.audio.muted ? '🔇' : '🔊';
+    }
+
     _checkPreviewHash() {
       const h = (window.location.hash || '').toLowerCase();
       if (!h.startsWith('#preview=')) return;
       const mode = h.split('=')[1];
-      this._previewFrozen = true; // Freeze right at peak impact frame for accurate QA inspection!
-      if (mode === 'stage1') {
-        this.startNewGame(0);
-        this.rpg.swordTier = 2; this.rpg.shieldTier = 2; this.rpg.armorTier = 2;
-        this.player.x = 12 * TILE_SIZE;
-        this.player.y = 10 * TILE_SIZE - this.player.h;
-        this.camX = Math.max(0, this.player.x - VW * 0.36);
-        this.bannerTimer = 0;
-        this._syncHud();
-      } else if (mode === 'slash') {
-        this.startNewGame(0);
-        this.rpg.swordTier = 3; this.rpg.shieldTier = 2; this.rpg.armorTier = 2;
-        this.player.x = 13.5 * TILE_SIZE;
-        this.player.y = 10 * TILE_SIZE - this.player.h;
-        this.player.facing = 1;
-        this.player.comboStep = 3;
-        this.player.comboWindow = 0.4;
-        this.player.slashTimer = 0.28;
-        this.hitCombo = 8; this.hitComboTimer = 2.6;
-        this.camX = Math.max(0, this.player.x - VW * 0.36);
-        this.bannerTimer = 0;
-        const p = this.player;
-        this.vfx.spawnAfterimage(p.x - 36, p.y, 1, 'nopang_slash', 3, false);
-        this.vfx.spawnAfterimage(p.x - 18, p.y, 1, 'nopang_run1', 3, false);
-        this.vfx.spawnSlash(p.x + p.w / 2, p.y + p.h * 0.48, 1, 3, 3, false);
-        this.vfx.spawnHitImpact(p.x + 88, p.y + 30, 1, 3, true, false);
-        this.vfx.spawnPopup(p.x + 88, p.y - 20, 'CRIT! -8 ✦', '#ffe566', 'crit');
-        this.vfx.spawnPopup(p.x + 28, p.y - 44, '-4', '#ffffff', 'normal');
-        this.vfx.spawnFootDust(p.x + 12, p.y + p.h, 1, 6, true);
-        this.vfx.update(0.05, 0.05);
-        this._syncHud();
-      } else if (mode === 'parry') {
-        this.startNewGame(0);
-        this.rpg.swordTier = 2; this.rpg.shieldTier = 3; this.rpg.armorTier = 2;
-        this.player.x = 25.4 * TILE_SIZE;
-        this.player.y = 10 * TILE_SIZE - this.player.h;
-        this.player.facing = 1;
-        this.player.isGuarding = true;
-        this.player.justGuardTimer = 0.16;
-        this.player.guardExpand = 1.04;
-        this.camX = Math.max(0, this.player.x - VW * 0.36);
-        this.bannerTimer = 0;
-        const skel = this.enemies.find(e => e.type === 'skeleton');
-        if (skel) {
-          skel.x = this.player.x + 82;
-          skel.y = 10 * TILE_SIZE - skel.h;
-          skel.facing = -1;
-          skel.stunTimer = 1.3;
-          skel.hurtTimer = 0.14;
-        }
-        const p = this.player;
-        this.vfx.spawnPerfectParry(p.x + p.w + 18, p.y + 34);
-        this.vfx.spawnGuardBlock(p.x + p.w + 18, p.y + 34, 1);
-        this.vfx.update(0.06, 0.06);
-        this.hitCombo = 4; this.hitComboTimer = 2.5;
-        this._syncHud();
-      } else if (mode === 'thunder') {
-        this.startNewGame(1);
-        this.rpg.magicType = 'thunder';
-        this.player.x = 10 * TILE_SIZE;
-        this.player.y = 10 * TILE_SIZE - this.player.h;
-        this.camX = Math.max(0, this.player.x - VW * 0.34);
-        this.bannerTimer = 0;
-        const skel = this.enemies.find(e => e.type === 'skeleton');
-        if (skel) {
-          skel.x = this.player.x + 205;
-          skel.y = 10 * TILE_SIZE - skel.h;
-          skel.hurtTimer = 0.16;
-        }
-        this.vfx.spawnThunderBolt(this.player.x + 225, 0, 10 * TILE_SIZE);
-        this.vfx.spawnThunderBolt(this.player.x + 355, 0, 10 * TILE_SIZE);
-        this.vfx.spawnPopup(this.player.x + 235, 7.6 * TILE_SIZE, '⚡ -6 CRIT!', '#8cf5ff', 'crit');
-        this.vfx.update(0.05, 0.05);
-        this.hitCombo = 12; this.hitComboTimer = 2.8;
-        this._syncHud();
-      } else if (mode === 'stage2') {
-        this.startNewGame(1);
-        this.rpg.swordTier = 2; this.rpg.shieldTier = 2; this.rpg.armorTier = 2; this.rpg.bootsTier = 2;
-        this.player.x = 65.5 * TILE_SIZE;
-        this.player.y = 10 * TILE_SIZE - this.player.h;
-        this.wonderFlower.taken = true;
-        this.wonderActive = true;
-        this.wonderTimer = 20;
-        this.camX = Math.max(0, this.player.x - VW * 0.36);
-        this.bannerTimer = 0;
-        this.vfx.spawnSlash(this.player.x + 36, this.player.y + 18, 1, 2, 3, true);
-        this.vfx.update(0.04, 0.04);
-        this._syncHud();
-      } else if (mode === 'boss') {
+      this._previewFrozen = true;
+      if (mode === 'stage3' || mode === 'vertical') {
         this.startNewGame(2);
+        this.player.x = 12 * TILE_SIZE;
+        this.player.y = 24 * TILE_SIZE - this.player.h;
+        this._snapPetsToFormation();
+        this.camX = clamp(this.player.x - VW * 0.5, 0, this.stage.width * TILE_SIZE - VW);
+        this.camY = clamp(this.player.y - VH * 0.52, 0, this.stage.height * TILE_SIZE - VH);
+        this.bannerTimer = 0;
+        this._syncHud();
+      } else if (mode === 'boss4' || mode === 'malakor') {
+        this.startNewGame(3);
         this.rpg.swordTier = 3; this.rpg.shieldTier = 3; this.rpg.armorTier = 3; this.rpg.bootsTier = 3;
         this.player.x = this.stage.bossTriggerX + 120;
         this.player.y = 10 * TILE_SIZE - this.player.h;
-        this._spawnBoss();
-        this.boss.hp = 22;
-        this.boss.phase = 2;
-        this.bossTrailHp = 32;
-        this.boss.telegraphTimer = 0.22;
-        this.boss.telegraphDuration = 0.50;
-        this.boss.telegraphKind = 'orbs';
-        this.projectiles.push(
-          { fromPlayer: false, kind: 'hell_orb', x: this.boss.x - 42, y: this.boss.y + 62, w: 28, h: 28, vx: -310, vy: -22, dmg: 1, life: 3 },
-          { fromPlayer: false, kind: 'hell_orb', x: this.boss.x - 76, y: this.boss.y + 98, w: 28, h: 28, vx: -340, vy: 8, dmg: 1, life: 3 },
-          { fromPlayer: false, kind: 'hell_orb', x: this.boss.x - 36, y: this.boss.y + 132, w: 28, h: 28, vx: -300, vy: 36, dmg: 1, life: 3 }
-        );
+        this._snapPetsToFormation();
+        this._spawnBoss(true);
+        this.boss.hp = 60; this.boss.phase = 3; this.bossTrailHp = 88;
         this.camX = this.stage.bossArenaMinX;
         this.bannerTimer = 0;
-        this.vfx.spawnSlash(this.player.x + 36, this.player.y + 30, 1, 1, 3, false);
-        this.vfx.spawnWingBurst(this.player.x + 22, this.player.y + 44, 3);
-        this.vfx.update(0.04, 0.04);
-        this.hitCombo = 15; this.hitComboTimer = 2.5;
         this._syncHud();
+      } else if (mode === 'worldmap') {
+        this.startNewGame(2);
+        this.toggleWorldMap();
+      } else if (mode === 'prologue') {
+        this.startCampaignWithPrologue();
       }
     }
 
@@ -276,21 +288,45 @@
         ArrowRight: 'right', KeyD: 'right',
         Space: 'jump', KeyZ: 'jump', KeyW: 'jump',
         KeyX: 'slash', KeyJ: 'slash',
-        ShiftLeft: 'guard', ShiftRight: 'guard', KeyS: 'guard', ArrowDown: 'guard',
+        ShiftLeft: 'guard', ShiftRight: 'guard',
+        KeyS: 'down', ArrowDown: 'down',
         KeyC: 'magic', KeyK: 'magic',
         ArrowUp: 'up', KeyE: 'up'
       };
       window.addEventListener('keydown', (e) => {
+        if (this.state === 'cutscene') {
+          if (e.code === 'Escape') { e.preventDefault(); this.skipCutscene(); }
+          else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyZ' || e.code === 'KeyX') {
+            e.preventDefault();
+            this.advanceCutscene();
+          }
+          return;
+        }
+        if (e.code === 'KeyM' || e.code === 'Tab') {
+          if (this.state === 'playing' || this.state === 'worldmap') {
+            e.preventDefault();
+            this.toggleWorldMap();
+            return;
+          }
+        }
         if (e.code === 'Escape' || e.code === 'KeyP') {
           if (this.state === 'playing') this.togglePause();
           else if (this.state === 'paused') this.togglePause();
           else if (this.state === 'shop') this.closeShop();
+          else if (this.state === 'worldmap') this.toggleWorldMap();
           return;
         }
         const k = keyMap[e.code];
         if (k) {
           e.preventDefault();
           this.audio.unlock();
+          if (k === 'down' && !this.keys.down) {
+            const now = performance.now() * 0.001;
+            if (now - this._lastDownTapTime <= 0.26) {
+              this._tryDropThrough();
+            }
+            this._lastDownTapTime = now;
+          }
           this.keys[k] = true;
         }
       });
@@ -299,22 +335,22 @@
         if (k) this.keys[k] = false;
       });
 
-      const bindBtn = (id, keyName) => {
+      const bindBtn = (id, keyName, customDown = null) => {
         const el = document.getElementById(id);
         if (!el) return;
         const down = (e) => {
           e.preventDefault();
           this.audio.unlock();
-          this.keys[keyName] = true;
+          if (customDown) customDown();
+          else this.keys[keyName] = true;
           el.classList.add('active');
-          // Trigger tactile ripple ring animation on press!
           el.classList.remove('ripple-pop');
           void el.offsetWidth;
           el.classList.add('ripple-pop');
         };
         const up = (e) => {
           e.preventDefault();
-          this.keys[keyName] = false;
+          if (!customDown) this.keys[keyName] = false;
           el.classList.remove('active');
         };
         el.addEventListener('pointerdown', down);
@@ -324,11 +360,39 @@
       };
       bindBtn('btn-left', 'left');
       bindBtn('btn-right', 'right');
-      bindBtn('btn-up', 'up');
+      // Contextual Door / Drop-Through touch button!
+      bindBtn('btn-up', 'up', () => {
+        const upBtn = document.getElementById('btn-up');
+        const mode = upBtn ? upBtn.dataset.mode : 'idle';
+        if (mode === 'door' && this.nearbyDoor) {
+          this.openShop(this.nearbyDoor);
+        } else if (mode === 'drop') {
+          this._tryDropThrough();
+        }
+      });
       bindBtn('btn-jump', 'jump');
       bindBtn('btn-slash', 'slash');
       bindBtn('btn-guard', 'guard');
       bindBtn('btn-magic', 'magic');
+    }
+
+    _tryDropThrough() {
+      const p = this.player;
+      if (!p || this.state !== 'playing' || !p.onGround) return false;
+      const ty = Math.floor((p.y + p.h + 2) / TILE_SIZE);
+      const txL = Math.floor((p.x + 8) / TILE_SIZE);
+      const txR = Math.floor((p.x + p.w - 8) / TILE_SIZE);
+      const onOneWay = this._isOneWay(this._tileAt(txL, ty)) || this._isOneWay(this._tileAt(txR, ty));
+      const blockedBySolid = this._isSolid(this._tileAt(txL, ty)) || this._isSolid(this._tileAt(txR, ty));
+      if (onOneWay && !blockedBySolid) {
+        p.dropThroughTimer = 0.22;
+        p.y += 5;
+        p.onGround = false;
+        p.vy = Math.max(p.vy, 110);
+        p.isGuarding = false;
+        return true;
+      }
+      return false;
     }
 
     getSword() { return GEAR_CATALOG.swords[this.rpg.swordTier - 1]; }
@@ -336,74 +400,187 @@
     getArmor() { return GEAR_CATALOG.armors[this.rpg.armorTier - 1]; }
     getBoots() { return GEAR_CATALOG.boots[this.rpg.bootsTier - 1]; }
 
+    // === CAMPAIGN START & CUTSCENE ENGINE ===
+    startCampaignWithPrologue() {
+      this.audio.unlock();
+      this.rpg = this._makeInitialRpg(0);
+      this.maxCombo = 0;
+      const entries = [];
+      STORY.PROLOGUE_SCENES.forEach(sc => {
+        sc.lines.forEach(line => {
+          entries.push({ sceneKey: sc.sceneKey, mood: sc.mood, speaker: sc.speaker, portrait: sc.portrait, text: line });
+        });
+      });
+      this.audio.setStoryMood('calm');
+      this.audio.startBgm('story', 0.5);
+      this.startCutscene({
+        mode: 'full',
+        entries,
+        onComplete: () => { this.loadStage(0); }
+      });
+    }
+
     startNewGame(stageIndex = 0) {
       this.audio.unlock();
-      this.rpg = {
-        gold: stageIndex === 0 ? 35 : (stageIndex === 1 ? 110 : 240),
-        score: 0,
-        swordTier: stageIndex === 2 ? 2 : 1,
-        shieldTier: stageIndex === 2 ? 2 : 1,
-        armorTier: stageIndex === 2 ? 2 : 1,
-        bootsTier: stageIndex === 2 ? 2 : 1,
-        magicCount: 5,
-        magicType: 'fireball',
-        wonderSeeds: [false, false, false]
-      };
+      this.rpg = this._makeInitialRpg(stageIndex);
+      this.maxCombo = 0;
       this.loadStage(stageIndex);
     }
 
-    loadStage(stageIndex) {
+    startCutscene({ mode = 'full', entries = [], onComplete = null }) {
+      if (!entries.length) { if (onComplete) onComplete(); return; }
+      this.state = 'cutscene';
+      this.cutscene = {
+        mode,
+        entries,
+        idx: 0,
+        shownChars: 0,
+        fullText: entries[0].text,
+        onComplete
+      };
+      this._hideAllOverlays();
+      const ov = document.getElementById('overlay-cutscene');
+      if (ov) {
+        ov.classList.remove('hidden');
+        ov.classList.toggle('mode-compact', mode === 'compact');
+      }
+      this._renderCutsceneEntry();
+    }
+
+    _renderCutsceneEntry() {
+      const cs = this.cutscene;
+      if (!cs) return;
+      const cur = cs.entries[cs.idx];
+      cs.shownChars = 0;
+      cs.fullText = cur.text;
+      if (cur.mood) this.audio.setStoryMood(cur.mood);
+      const spEl = document.getElementById('cutscene-speaker');
+      const txEl = document.getElementById('cutscene-text');
+      const pgEl = document.getElementById('cutscene-progress');
+      if (spEl) spEl.textContent = cur.speaker;
+      if (txEl) txEl.textContent = '';
+      if (pgEl) pgEl.textContent = `${cs.idx + 1} / ${cs.entries.length}`;
+
+      const pCanvas = document.getElementById('cutscene-portrait-canvas');
+      if (pCanvas) this.art.renderPortrait(pCanvas, cur.portrait || 'nopang', this.images);
+      if (cs.mode === 'full' && cur.sceneKey) {
+        const sCanvas = document.getElementById('cutscene-stage-canvas');
+        if (sCanvas) this.art.renderCutsceneStage(sCanvas, cur.sceneKey, this.images, this.time);
+      }
+    }
+
+    advanceCutscene() {
+      const cs = this.cutscene;
+      if (!cs) return;
+      if (cs.shownChars < cs.fullText.length) {
+        cs.shownChars = cs.fullText.length;
+        const txEl = document.getElementById('cutscene-text');
+        if (txEl) txEl.textContent = cs.fullText;
+        return;
+      }
+      cs.idx++;
+      if (cs.idx >= cs.entries.length) {
+        this.skipCutscene();
+      } else {
+        this._renderCutsceneEntry();
+      }
+    }
+
+    skipCutscene() {
+      const cs = this.cutscene;
+      if (!cs) return;
+      const cb = cs.onComplete;
+      this.cutscene = null;
+      const ov = document.getElementById('overlay-cutscene');
+      if (ov) ov.classList.add('hidden');
+      if (cb) cb();
+    }
+
+    // === STAGE LOADER & CHECKPOINT PRESERVATION (MIN-02) ===
+    loadStage(stageIndex, fromCheckpoint = false) {
       this.stageIdx = stageIndex;
       const src = STAGES[stageIndex];
       this.stage = src;
       this.grid = src.grid.map(row => row.slice());
-      this.stageTimeLeft = src.timeLimit;
-      this.camX = 0;
+      this.stageTimeLeft = fromCheckpoint ? Math.max(this.stageTimeLeft, 180) : src.timeLimit;
+
       this.wonderActive = false;
       this.wonderTimer = 0;
       this.frenzyTimer = 0;
+      this.dawnBladeTimer = 0;
       this.bossActive = false;
+      this.bossDefeated = false;
       this.boss = null;
+      this.bossBreathBeam = null;
+      this.princessFreed = false;
+      this.princessDawnTimer = 0;
       this.projectiles = [];
       this.drops = [];
       this.particles = [];
       this.blockBumps = [];
+      this.crumbleStates.clear();
+      this.bellPadTimers.clear();
       this.hitCombo = 0;
       this.hitComboTimer = 0;
       this.slowMoTimer = 0;
       this.timeScale = 1.0;
       this.vfx.clear();
 
+      if (!fromCheckpoint) {
+        this.checkpointReached = false;
+        this.doors = src.doors.map(d => ({ ...d, w: 76, h: 98 }));
+        this.shrines = src.shrines.map(s => ({ ...s, used: false, w: 60, h: 92 }));
+        this.chests = src.chests.map(c => ({ ...c, opened: false, w: 54, h: 48 }));
+        this.coins = src.coins.map(([tx, ty]) => ({
+          x: tx * TILE_SIZE + 14, y: ty * TILE_SIZE + 14, w: 36, h: 36,
+          taken: false, bobOffset: Math.random() * Math.PI * 2
+        }));
+        this.starShard = src.starShard ? {
+          ...src.starShard, w: 40, h: 40, taken: !!this.rpg.starShards[stageIndex]
+        } : null;
+        this.wonderFlower = src.wonderFlower ? {
+          x: src.wonderFlower.x, y: src.wonderFlower.y, w: 58, h: 58, taken: false
+        } : null;
+        this.wonderSeed = src.wonderSeed ? {
+          x: src.wonderSeed.x, y: src.wonderSeed.y, w: 52, h: 52, taken: !!this.rpg.wonderSeeds[stageIndex]
+        } : null;
+      }
+
+      this.pendulums = (src.pendulums || []).map(pn => ({ ...pn }));
+      this.enemies = src.enemies.map((e, i) => this._createEnemy(e.type, e.x * TILE_SIZE, e.y * TILE_SIZE, i));
+
+      const spawnPt = (fromCheckpoint && src.checkpoint) ? src.checkpoint : src.spawn;
       const armor = this.getArmor();
       this.player = {
-        x: src.spawn.x,
-        y: src.spawn.y,
+        x: spawnPt.x,
+        y: spawnPt.y,
         w: 44,
         h: 72,
         vx: 0,
         vy: 0,
         facing: 1,
         onGround: false,
+        onOneWayTime: 0,
+        dropThroughTimer: 0,
         coyote: 0,
         jumpBuffer: 0,
         airJumpsLeft: 0,
         hp: armor.maxHp,
         maxHp: armor.maxHp,
+        silverShield: false,
         invuln: 0,
-        // 3-Hit Combo & Whirlwind state
+        magicCooldown: 0,
         comboStep: 0,
         comboWindow: 0,
         slashTimer: 0,
         slashCooldown: 0,
         whirlwindTicks: 0,
         slashHitSet: new Set(),
-        // Guard & Just-Guard (Perfect Parry) state
         isGuarding: false,
         justGuardTimer: 0,
         parryCooldown: 0,
         guardExpand: 0,
         parryBuffTimer: 0,
-        // Visual juice
         animTime: 0,
         stepDustTimer: 0,
         afterimageTimer: 0,
@@ -412,38 +589,91 @@
         shieldFlash: 0
       };
 
-      this.doors = src.doors.map(d => ({ ...d, w: 76, h: 98 }));
-      this.shrines = src.shrines.map(s => ({ ...s, used: false, w: 60, h: 92 }));
-      this.chests = src.chests.map(c => ({ ...c, opened: false, w: 54, h: 48 }));
-      this.coins = src.coins.map(([tx, ty]) => ({
-        x: tx * TILE_SIZE + 14,
-        y: ty * TILE_SIZE + 14,
-        w: 36, h: 36,
-        taken: false,
-        bobOffset: Math.random() * Math.PI * 2
-      }));
-      this.wonderFlower = src.wonderFlower ? {
-        x: src.wonderFlower.x, y: src.wonderFlower.y, w: 58, h: 58, taken: false
-      } : null;
-      this.wonderSeed = src.wonderSeed ? {
-        x: src.wonderSeed.x, y: src.wonderSeed.y, w: 52, h: 52, taken: false
-      } : null;
+      // Initialize Camera
+      if (src.scrollMode === 'vertical') {
+        this.camX = clamp(this.player.x - VW * 0.5, 0, src.width * TILE_SIZE - VW);
+        this.camY = clamp(this.player.y - VH * 0.52, 0, src.height * TILE_SIZE - VH);
+      } else {
+        this.camX = 0;
+        this.camY = 48;
+      }
 
-      this.enemies = src.enemies.map((e, i) => this._createEnemy(e.type, e.x * TILE_SIZE, e.y * TILE_SIZE, i));
+      // Spawn active Purified Mini-Pet Companions!
+      this._initMiniPets();
+
+      // Pre-bake static minimap offscreen canvas
+      this._bakeStaticMinimap();
+
+      // Update wrap classes for mobile responsive CSS
+      const wrap = document.getElementById('stage-wrap');
+      if (wrap) {
+        wrap.classList.toggle('vertical-stage', src.scrollMode === 'vertical');
+        wrap.classList.remove('boss-active');
+      }
 
       this.state = 'playing';
       this._hideAllOverlays();
-      this._showBanner(`${src.code} — ${src.name}`, src.introQuote, 4.0);
+      this._showBanner(`${src.code} — ${src.name}`, src.introQuote, 4.2);
+      if (this.pets.length > 0) {
+        const lastPet = this.pets[this.pets.length - 1];
+        const info = STORY.PET_INFO[lastPet.id];
+        if (info) this._showPetToast(info.quotes.enter, 3.8);
+      }
       this.audio.startBgm(src.bgm);
       this._syncHud();
     }
 
+    _initMiniPets() {
+      this.pets = this.rpg.pets.map(id => ({
+        id,
+        x: this.player.x,
+        y: this.player.y,
+        facing: 1,
+        attackTimer: 1.0 + Math.random() * 0.8,
+        attackAnim: 0,
+        guardCooldown: 0,
+        warnTimer: 0,
+        dashTarget: null,
+        dashTimer: 0
+      }));
+      this._snapPetsToFormation();
+    }
+
+    _snapPetsToFormation() {
+      if (!this.player || !this.pets.length) return;
+      const p = this.player;
+      for (const pet of this.pets) {
+        if (pet.id === 'belli') {
+          pet.x = p.x + p.w / 2 - p.facing * 54;
+          pet.y = p.y - 8;
+        } else if (pet.id === 'bony') {
+          pet.x = p.x + p.w / 2 - p.facing * 42;
+          pet.y = p.y + p.h - 20;
+        } else if (pet.id === 'lulu') {
+          pet.x = p.x + p.w / 2 + p.facing * 20;
+          pet.y = p.y - 44;
+        }
+      }
+    }
+
+    _showPetToast(text, dur = 2.8) {
+      if (!text) return;
+      this.petToastText = text;
+      this.petToastTimer = dur;
+      this.petToastCooldown = 5.5;
+      const el = document.getElementById('pet-toast');
+      if (el) {
+        el.textContent = text;
+        el.classList.remove('hidden');
+      }
+    }
+
     _createEnemy(type, x, y, id) {
       const specs = {
-        imp: { w: 48, h: 54, hp: 2, speed: 125, gold: 12, score: 150, canStomp: true, shoots: false },
-        skeleton: { w: 52, h: 66, hp: 3, speed: 95, gold: 18, score: 250, canStomp: true, shoots: false },
-        gargoyle: { w: 58, h: 56, hp: 3, speed: 135, gold: 22, score: 300, canStomp: true, flying: true, shoots: false },
-        brute: { w: 64, h: 76, hp: 6, speed: 75, gold: 35, score: 500, canStomp: false, shoots: true }
+        imp:      { w: 48, h: 54, hp: 2, speed: 125, gold: 12, score: 150, canStomp: true,  shoots: false },
+        skeleton: { w: 52, h: 66, hp: 3, speed: 95,  gold: 18, score: 250, canStomp: true,  shoots: false },
+        gargoyle: { w: 58, h: 56, hp: 3, speed: 135, gold: 22, score: 300, canStomp: true,  flying: true, shoots: false },
+        brute:    { w: 64, h: 76, hp: 6, speed: 75,  gold: 35, score: 500, canStomp: false, shoots: true }
       };
       const sp = specs[type] || specs.imp;
       return {
@@ -469,54 +699,113 @@
       };
     }
 
-    _spawnBoss() {
-      if (this.bossActive) return;
+    // === 4 BOSSES SPAWN & DYNAMIC PHASE GEMS ===
+    _spawnBoss(skipDialogue = false) {
+      if (this.bossActive || this.bossDefeated) return;
       this.bossActive = true;
-      const sp = this.stage.bossSpawn;
+      const st = this.stage;
+      const sp = st.bossSpawn;
+
+      // Stage 3 vertical dome: seal central entry floor (tx=11..14, ty=9) cleanly AFTER player has landed!
+      if (st.scrollMode === 'vertical') {
+        for (let tx = 11; tx <= 14; tx++) this.grid[9][tx] = 8;
+      }
+
+      const dims = {
+        valtor:  { w: 124, h: 150, flying: false },
+        morgoth: { w: 134, h: 162, flying: false },
+        lunaris: { w: 140, h: 148, flying: true  },
+        malakor: { w: 156, h: 200, flying: false }
+      }[st.bossType] || { w: 156, h: 200, flying: false };
+
       this.boss = {
-        name: '사도 군주 말라코르 (LORD MALAKOR)',
-        x: sp.x, y: sp.y - 196,
-        w: 154, h: 196,
+        type: st.bossType,
+        name: st.bossName,
+        x: sp.x,
+        y: dims.flying ? sp.y : sp.y - dims.h,
+        w: dims.w,
+        h: dims.h,
+        flying: dims.flying,
         vx: 0, vy: 0,
         facing: -1,
-        hp: 46, maxHp: 46,
+        hp: st.bossMaxHp,
+        maxHp: st.bossMaxHp,
         phase: 1,
+        maxPhases: st.bossPhases || 2,
+        phaseInvuln: 0,
         aiState: 'stalk',
         aiTimer: 1.4,
+        dashTimer: 0,
+        diveTimer: 0,
+        diveWait: 0,
         telegraphTimer: 0,
-        telegraphDuration: 0.50,
+        telegraphDuration: 0.52,
         telegraphKind: null,
         stunTimer: 0,
         hurtTimer: 0,
         alive: true,
         animTime: 0
       };
-      this.bossTrailHp = 46;
+      this.bossTrailHp = st.bossMaxHp;
+
+      // Dynamically build phase gem markers in #boss-gems (1 gem at 50% for 2P; 2 gems at 33.3% & 66.7% for 3P)
+      const gemBox = document.getElementById('boss-gems');
+      if (gemBox) {
+        gemBox.innerHTML = '';
+        const thresholds = this.boss.maxPhases === 3 ? [33.3, 66.7] : [50];
+        thresholds.forEach(th => {
+          const d = document.createElement('div');
+          d.className = 'boss-gem';
+          d.dataset.threshold = String(th);
+          d.style.left = `${th}%`;
+          gemBox.appendChild(d);
+        });
+      }
+
+      const wrap = document.getElementById('stage-wrap');
+      if (wrap) wrap.classList.add('boss-active');
+
       this.audio.play('boss_roar', 0.85);
-      this.audio.startBgm('boss');
-      this._shake(0.6, 12);
-      this._showBanner('⚔ FINAL BOSS — 사도 군주 말라코르', '말라코르: "작은 낙인의 기사여... 붉은 일식의 재가 되어라!"', 3.6);
+      this.audio.startBgm(st.bossBgm || 'boss_mid');
+      this._shake(0.55, 11);
+
+      const dlg = STORY.BOSS_DIALOGUES[st.bossType];
+      if (!skipDialogue && dlg && dlg.intro) {
+        this.startCutscene({
+          mode: 'compact',
+          entries: dlg.intro,
+          onComplete: () => {
+            this.state = 'playing';
+            this._hideAllOverlays();
+            if (st.bossType === 'malakor' && this.pets.length > 0) {
+              this._showPetToast(STORY.PET_INFO[this.pets[0].id].quotes.boss, 3.5);
+            }
+          }
+        });
+      }
       this._syncHud();
     }
 
     _hideAllOverlays() {
-      ['overlay-title', 'overlay-shop', 'overlay-pause', 'overlay-stage-clear', 'overlay-gameover', 'overlay-victory']
+      ['overlay-title', 'overlay-shop', 'overlay-pause', 'overlay-stage-clear', 'overlay-gameover', 'overlay-victory', 'overlay-worldmap', 'overlay-cutscene']
         .forEach(id => {
           const el = document.getElementById(id);
           if (el) el.classList.add('hidden');
         });
-      const hud = document.getElementById('hud');
-      const ctrl = document.getElementById('touch-controls');
-      if (this.state === 'title') {
-        if (hud) hud.classList.add('hidden');
-        if (ctrl) ctrl.classList.add('hidden');
-      } else {
-        if (hud) hud.classList.remove('hidden');
-        if (ctrl) ctrl.classList.remove('hidden');
+      const showHud = this.state === 'playing' || (this.state === 'cutscene' && this.cutscene && this.cutscene.mode === 'compact');
+      ['hud', 'touch-controls', 'minimap-hud'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', !showHud);
+      });
+      const petHud = document.getElementById('pet-hud');
+      if (petHud) petHud.classList.toggle('hidden', !showHud || this.pets.length === 0);
+      if (!showHud) {
+        const pt = document.getElementById('pet-toast');
+        if (pt) pt.classList.add('hidden');
       }
     }
 
-    _showBanner(title, sub, duration = 3.2) {
+    _showBanner(title, sub, duration = 3.4) {
       this.bannerText = title;
       this.bannerSub = sub;
       this.bannerTimer = duration;
@@ -530,6 +819,7 @@
 
     _registerComboHit() {
       this.hitCombo++;
+      this.maxCombo = Math.max(this.maxCombo, this.hitCombo);
       this.hitComboTimer = 3.2;
       const box = document.getElementById('combo-hud');
       if (box) {
@@ -560,69 +850,59 @@
       const each = Math.max(2, Math.round(totalGold / count));
       for (let i = 0; i < count; i++) {
         this.drops.push({
-          kind: 'gold',
-          value: each,
-          x, y,
-          w: 30, h: 30,
+          kind: 'gold', value: each, x, y, w: 30, h: 30,
           vx: (Math.random() - 0.5) * 260,
-          vy: -260 - Math.random() * 190,
-          life: 10
+          vy: -260 - Math.random() * 190, life: 10
         });
       }
     }
 
-    _spawnPotionDrop(x, y) {
+    _spawnPotionDrop(x, y, healAmount = 3) {
       this.drops.push({
-        kind: 'potion',
-        x, y, w: 38, h: 38,
-        vx: 75, vy: -320, life: 14
+        kind: 'potion', healAmount, x, y, w: 38, h: 38,
+        vx: (Math.random() - 0.5) * 90, vy: -300, life: 16
       });
     }
 
-    // === SHOP & TAVERN ===
+    // === SHOP & TAVERN WITH STAGE-LOCKED TIERS & SHOP BGM ===
     openShop(door) {
       this.state = 'shop';
+      this._prevBgmBeforeShop = this.audio.bgmMode;
       this.audio.play('block', 0.5);
+      this.audio.startBgm('shop', 0.35);
+
       const modal = document.getElementById('overlay-shop');
       const titleEl = document.getElementById('shop-title');
       const quoteEl = document.getElementById('shop-quote');
       const listEl = document.getElementById('shop-items');
       if (!modal || !listEl) return;
 
-      const quotes = {
-        blacksmith: '대장장이 고도: "어이 노팡! 몬스터에게 뜯어낸 골드로 쓸만한 강철을 맞춰가라고!"',
-        tavern: '여관 주인: "피의 밤엔 따뜻한 스튜와 성수가 최고지. 원더 꽃을 찾으면 기적이 일어난다네!"',
-        arcane: '지하 비술사: "디아블로월드의 사도들은 붉은 안광을 번쩍인 뒤 공격한다네. 타이밍에 맞춰 방패를 올려 퍼펙트 패리를 노려보게!"'
-      };
+      const stageQuotes = STORY.SHOP_QUOTES[this.stage.id] || STORY.SHOP_QUOTES[1];
       titleEl.textContent = `🚪 ${door.label}`;
-      quoteEl.textContent = quotes[door.type] || quotes.blacksmith;
+      quoteEl.textContent = stageQuotes[door.type] || stageQuotes.blacksmith;
 
+      const maxT = this.stage.shopMaxTier || { sword: 3, shield: 3, armor: 3, boots: 3 };
       const items = [];
       if (door.type === 'blacksmith' || door.type === 'arcane') {
-        const nextSword = GEAR_CATALOG.swords[this.rpg.swordTier];
-        if (nextSword) items.push({
-          icon: '⚔️', name: nextSword.name, desc: nextSword.desc, price: nextSword.price,
-          action: () => { this.rpg.swordTier++; }
+        const addGear = (icon, catalog, curTier, limitTier, onBuy) => {
+          const next = catalog[curTier];
+          if (!next) return;
+          const locked = next.tier > limitTier;
+          items.push({
+            icon, name: next.name,
+            desc: locked ? `${next.desc} (🔒 다음 구역 대장간에서 해금)` : next.desc,
+            price: next.price, locked,
+            action: onBuy
+          });
+        };
+        addGear('⚔️', GEAR_CATALOG.swords,  this.rpg.swordTier,  maxT.sword,  () => { this.rpg.swordTier++; });
+        addGear('🛡️', GEAR_CATALOG.shields, this.rpg.shieldTier, maxT.shield, () => { this.rpg.shieldTier++; });
+        addGear('🧥', GEAR_CATALOG.armors,  this.rpg.armorTier,  maxT.armor,  () => {
+          this.rpg.armorTier++;
+          this.player.maxHp = this.getArmor().maxHp;
+          this.player.hp = this.player.maxHp;
         });
-        const nextShield = GEAR_CATALOG.shields[this.rpg.shieldTier];
-        if (nextShield) items.push({
-          icon: '🛡️', name: nextShield.name, desc: nextShield.desc, price: nextShield.price,
-          action: () => { this.rpg.shieldTier++; }
-        });
-        const nextArmor = GEAR_CATALOG.armors[this.rpg.armorTier];
-        if (nextArmor) items.push({
-          icon: '🧥', name: nextArmor.name, desc: nextArmor.desc, price: nextArmor.price,
-          action: () => {
-            this.rpg.armorTier++;
-            this.player.maxHp = this.getArmor().maxHp;
-            this.player.hp = this.player.maxHp;
-          }
-        });
-        const nextBoots = GEAR_CATALOG.boots[this.rpg.bootsTier];
-        if (nextBoots) items.push({
-          icon: '👢', name: nextBoots.name, desc: nextBoots.desc, price: nextBoots.price,
-          action: () => { this.rpg.bootsTier++; }
-        });
+        addGear('👢', GEAR_CATALOG.boots,   this.rpg.bootsTier,  maxT.boots,  () => { this.rpg.bootsTier++; });
       }
       items.push({
         icon: '❤️', name: '성스러운 회복 포션', desc: '체력을 최대로 회복한다', price: 20,
@@ -649,8 +929,9 @@
 
       items.forEach(item => {
         const row = document.createElement('div');
-        row.className = 'shop-row';
-        const canAfford = this.rpg.gold >= item.price && !item.disabled;
+        row.className = 'shop-row' + (item.locked ? ' locked' : '');
+        const canAfford = this.rpg.gold >= item.price && !item.disabled && !item.locked;
+        const btnLabel = item.locked ? '🔒 미해금' : (item.disabled ? '가득 참' : `${item.price} G`);
         row.innerHTML = `
           <div class="shop-row-info">
             <span class="shop-ico">${item.icon}</span>
@@ -659,10 +940,10 @@
               <div class="shop-desc">${item.desc}</div>
             </div>
           </div>
-          <button class="shop-buy-btn" ${canAfford ? '' : 'disabled'}>${item.disabled ? '가득 참' : item.price + ' G'}</button>
+          <button class="shop-buy-btn" ${canAfford ? '' : 'disabled'}>${btnLabel}</button>
         `;
         row.querySelector('button').onclick = () => {
-          if (this.rpg.gold < item.price || item.disabled) return;
+          if (this.rpg.gold < item.price || item.disabled || item.locked) return;
           this.rpg.gold -= item.price;
           item.action();
           this.audio.play('buy', 0.7);
@@ -678,6 +959,8 @@
       document.getElementById('overlay-shop').classList.add('hidden');
       this.state = 'playing';
       this.keys.up = false;
+      const restore = this.wonderActive ? 'wonder' : (this.bossActive ? (this.stage.bossBgm || 'boss_mid') : this.stage.bgm);
+      this.audio.startBgm(restore, 0.35);
       this._syncHud();
     }
 
@@ -691,15 +974,218 @@
       }
     }
 
+    // === CAMPAIGN WORLD PROGRESS MAP ===
+    toggleWorldMap() {
+      const ov = document.getElementById('overlay-worldmap');
+      if (!ov) return;
+      if (this.state === 'worldmap') {
+        ov.classList.add('hidden');
+        this.state = this.prevStateBeforeMap || 'playing';
+      } else if (this.state === 'playing') {
+        this.prevStateBeforeMap = this.state;
+        this.state = 'worldmap';
+        this._renderWorldMapCanvas(document.getElementById('worldmap-canvas'));
+        const sumEl = document.getElementById('worldmap-summary');
+        if (sumEl) {
+          const seeds = this.rpg.wonderSeeds.filter(Boolean).length;
+          const stars = this.rpg.starShards.filter(Boolean).length;
+          const petsStr = this.rpg.pets.length
+            ? this.rpg.pets.map(p => STORY.PET_INFO[p].name).join(' · ')
+            : '아직 없음 (보스 정화 시 영입)';
+          sumEl.innerHTML = `
+            <span>📍 현재 위치: <b style="color:#38f5ff">${this.stage.code} ${this.stage.name}</b></span>
+            <span>🐾 정화 수호자: <b style="color:#ffd86b">${petsStr}</b></span>
+            <span>🌟 시드 ${seeds}/4 · ✧ 은빛 별 ${stars}/4</span>
+          `;
+        }
+        ov.classList.remove('hidden');
+      }
+    }
+
+    _renderWorldMapCanvas(canvas) {
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      // Dark Gothic Parchment / Abyss Sky Background
+      const bg = ctx.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, '#130c21');
+      bg.addColorStop(0.55, '#1d1026');
+      bg.addColorStop(1, '#2d0c18');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // 4 Campaign Nodes: S1 Cathedral (left-mid) -> S2 Catacombs (down) -> S3 Vertical Spire (steep climb up!) -> S4 Eclipse Altar (top-right + Princess!)
+      const nodes = [
+        { x: W * 0.14, y: H * 0.60, label: 'STAGE 1', name: '잿빛 대성당', sub: '발토르 → 벨리', icon: '⛪' },
+        { x: W * 0.38, y: H * 0.78, label: 'STAGE 2', name: '피의 지하묘지', sub: '모르고스 → 보니', icon: '💀' },
+        { x: W * 0.62, y: H * 0.36, label: 'STAGE 3 ▲', name: '통곡의 종탑 (종)', sub: '루나리스 → 루루', icon: '🗼' },
+        { x: W * 0.86, y: H * 0.28, label: 'FINAL STAGE', name: '일식의 혼돈 성소', sub: '말라코르 & 공주', icon: '👑' }
+      ];
+
+      // Connecting Route Paths
+      for (let i = 0; i < nodes.length - 1; i++) {
+        const a = nodes[i], b = nodes[i + 1];
+        const done = this.rpg.stagesCleared[i];
+        ctx.save();
+        ctx.strokeStyle = done ? '#ffd84d' : 'rgba(148, 128, 178, 0.45)';
+        ctx.lineWidth = done ? 4.5 : 3;
+        if (!done) ctx.setLineDash([7, 7]);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw each stage node
+      nodes.forEach((n, idx) => {
+        const isCurrent = idx === this.stageIdx;
+        const isCleared = this.rpg.stagesCleared[idx];
+        const r = H > 200 ? 26 : 19;
+
+        if (isCurrent) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(56, 245, 255, 0.28)';
+          ctx.beginPath(); ctx.arc(n.x, n.y, r + 12, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        ctx.fillStyle = isCurrent ? '#0f3b4d' : (isCleared ? '#3b2b10' : '#1b1426');
+        ctx.strokeStyle = isCurrent ? '#38f5ff' : (isCleared ? '#ffd84d' : '#715b8c');
+        ctx.lineWidth = isCurrent ? 3.5 : 2.5;
+        ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = `${H > 200 ? 20 : 14}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(n.icon, n.x, n.y + 1);
+
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = isCurrent ? '#7ef2ff' : (isCleared ? '#ffd84d' : '#cfc2e0');
+        ctx.font = `bold ${H > 200 ? 12 : 10}px "Malgun Gothic", sans-serif`;
+        ctx.fillText(n.name, n.x, n.y + r + 15);
+        if (H > 200) {
+          ctx.fillStyle = '#a89bc2';
+          ctx.font = '11px "Malgun Gothic", sans-serif';
+          ctx.fillText(n.sub, n.x, n.y + r + 30);
+        }
+        if (isCurrent) {
+          ctx.fillStyle = '#38f5ff';
+          ctx.font = '900 10.5px "Malgun Gothic", sans-serif';
+          ctx.fillText('▼ NOW HERE', n.x, n.y - r - 8);
+        } else if (isCleared) {
+          ctx.fillStyle = '#ffd84d';
+          ctx.font = '900 10px "Malgun Gothic", sans-serif';
+          ctx.fillText('✓ 정화 완료', n.x, n.y - r - 7);
+        }
+      });
+    }
+
+    // === STATIC MINIMAP PRE-BAKE & LIVE RENDER ===
+    _bakeStaticMinimap() {
+      const mmHud = document.getElementById('minimap-hud');
+      const mmCanvas = document.getElementById('minimap-canvas');
+      if (!mmHud || !mmCanvas || !this.stage) return;
+
+      const isV = this.stage.scrollMode === 'vertical';
+      mmHud.dataset.dir = isV ? 'v' : 'h';
+      const cw = isV ? 46 : 408;
+      const ch = isV ? 404 : 38;
+      mmCanvas.width = cw;
+      mmCanvas.height = ch;
+
+      const off = document.createElement('canvas');
+      off.width = cw;
+      off.height = ch;
+      const g = off.getContext('2d');
+      g.fillStyle = '#0c0716';
+      g.fillRect(0, 0, cw, ch);
+
+      const sx = cw / this.stage.width;
+      const sy = ch / this.stage.height;
+      for (let ty = 0; ty < this.stage.height; ty++) {
+        for (let tx = 0; tx < this.stage.width; tx++) {
+          const t = this.stage.grid[ty][tx];
+          if (t === 0) continue;
+          if (t === 1 || t === 2 || t === 3 || t === 8) g.fillStyle = '#4f4663';
+          else if (t === 6 || t === 11) g.fillStyle = '#7e7396';
+          else if (t === 9) g.fillStyle = 'rgba(56, 189, 248, 0.55)';
+          else if (t === 10) g.fillStyle = '#eab308';
+          else if (t === 7) g.fillStyle = '#dc2626';
+          else g.fillStyle = '#a89060';
+          g.fillRect(tx * sx, ty * sy, Math.max(1.5, sx), Math.max(1.5, sy));
+        }
+      }
+      this.minimapStaticCanvas = off;
+    }
+
+    _renderLiveMinimap() {
+      const mmCanvas = document.getElementById('minimap-canvas');
+      if (!mmCanvas || !this.minimapStaticCanvas || !this.stage || !this.player) return;
+      const ctx = mmCanvas.getContext('2d');
+      const cw = mmCanvas.width, ch = mmCanvas.height;
+      ctx.drawImage(this.minimapStaticCanvas, 0, 0);
+
+      const wx = (x) => (x / (this.stage.width * TILE_SIZE)) * cw;
+      const wy = (y) => (y / (this.stage.height * TILE_SIZE)) * ch;
+
+      const dot = (x, y, col, r = 3) => {
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.arc(wx(x), wy(y), r, 0, Math.PI * 2); ctx.fill();
+      };
+
+      // Doors (orange), Shrines (teal), Wonder Flower/Seed (purple/gold), Star Shard (ice), Boss/Princess (red/gold)
+      this.doors.forEach(d => dot(d.x, d.y - 32, '#fb923c', 2.8));
+      this.shrines.forEach(s => { if (!s.used) dot(s.x, s.y - 32, '#2dd4bf', 2.6); });
+      if (this.wonderFlower && !this.wonderFlower.taken) dot(this.wonderFlower.x + 24, this.wonderFlower.y + 24, '#c084fc', 3.2);
+      if (this.wonderSeed && !this.wonderSeed.taken) dot(this.wonderSeed.x + 24, this.wonderSeed.y + 24, '#fde047', 3.2);
+      if (this.starShard && !this.starShard.taken) dot(this.starShard.x + 20, this.starShard.y + 20, '#e0f2fe', 3.2);
+
+      if (this.stage.bossSpawn && !this.bossDefeated) {
+        dot(this.stage.bossSpawn.x, this.stage.bossSpawn.y - 60, '#ff3b5c', 4.2);
+      }
+      if (this.stage.princessAltar) {
+        dot(this.stage.princessAltar.x, this.stage.princessAltar.y, '#fff5cc', 4.0);
+      }
+
+      // Player Current Location Pin (Pulsing Cyan + White Core)
+      const px = wx(this.player.x + this.player.w / 2);
+      const py = wy(this.player.y + this.player.h / 2);
+      const pulseR = 4.5 + Math.sin(this.time * 12) * 1.8;
+      ctx.fillStyle = 'rgba(56, 245, 255, 0.45)';
+      ctx.beginPath(); ctx.arc(px, py, pulseR, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#38f5ff';
+      ctx.beginPath(); ctx.arc(px, py, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(px, py, 1.5, 0, Math.PI * 2); ctx.fill();
+
+      // Progress Percentage (Horizontal: X progress; Vertical: bottom -> top climb progress!)
+      let prog = 0;
+      if (this.stage.scrollMode === 'vertical') {
+        prog = clamp((42 * TILE_SIZE - this.player.y) / ((42 - 9) * TILE_SIZE), 0, 1);
+      } else {
+        prog = clamp(this.player.x / Math.max(1, this.stage.bossTriggerX || this.stage.goalX), 0, 1);
+      }
+      const pctEl = document.getElementById('minimap-pct');
+      if (pctEl) pctEl.textContent = `${Math.round(prog * 100)}%`;
+    }
+
     // === TILE HELPERS ===
     _tileAt(tx, ty) {
-      if (ty < 0) return 0;
+      if (ty < 0) return 2;
       if (ty >= this.stage.height) return 0;
       if (tx < 0 || tx >= this.stage.width) return 2;
-      return this.grid[ty][tx];
+      const t = this.grid[ty][tx];
+      if (t === 11) {
+        const st = this.crumbleStates.get(`${tx},${ty}`);
+        if (st && st.broken) return 0;
+      }
+      return t;
     }
-    _isSolid(t) { return t === 1 || t === 2 || t === 3 || t === 4 || t === 5 || t === 8; }
-    _isOneWay(t) { return t === 6; }
+    _isSolid(t) { return t === 1 || t === 2 || t === 3 || t === 4 || t === 5 || t === 8 || t === 10; }
+    _isOneWay(t) { return t === 6 || t === 11; }
 
     _findFloorYBelow(x, footY) {
       const tx = Math.floor(x / TILE_SIZE);
@@ -718,7 +1204,9 @@
       this._lastTime = now;
       this.time += rawDt;
 
-      if (this.state === 'playing' && !this._previewFrozen) {
+      if (this.state === 'cutscene' && this.cutscene) {
+        this._updateCutscene(rawDt);
+      } else if (this.state === 'playing' && !this._previewFrozen) {
         if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - rawDt);
 
         if (this.hitStop > 0) {
@@ -736,8 +1224,26 @@
         }
       }
       this._render();
+      if (this.state === 'playing') this._renderLiveMinimap();
       this.prevKeys = { ...this.keys };
       requestAnimationFrame((t) => this._loop(t));
+    }
+
+    _updateCutscene(rawDt) {
+      const cs = this.cutscene;
+      if (!cs) return;
+      if (cs.shownChars < cs.fullText.length) {
+        cs.shownChars = Math.min(cs.fullText.length, cs.shownChars + rawDt * 34);
+        const txEl = document.getElementById('cutscene-text');
+        if (txEl) txEl.textContent = cs.fullText.slice(0, Math.floor(cs.shownChars));
+      }
+      if (cs.mode === 'full') {
+        const cur = cs.entries[cs.idx];
+        const sCanvas = document.getElementById('cutscene-stage-canvas');
+        if (sCanvas && cur && cur.sceneKey) {
+          this.art.renderCutsceneStage(sCanvas, cur.sceneKey, this.images, this.time);
+        }
+      }
     }
 
     _justPressed(k) { return this.keys[k] && !this.prevKeys[k]; }
@@ -745,12 +1251,43 @@
     _update(dt, rawDt) {
       if (this.bannerTimer > 0) this.bannerTimer -= rawDt;
       if (this.frenzyTimer > 0) this.frenzyTimer -= dt;
+      if (this.dawnBladeTimer > 0) this.dawnBladeTimer -= dt;
+      if (this.princessDawnTimer > 0) this.princessDawnTimer -= rawDt;
+      if (this.petToastCooldown > 0) this.petToastCooldown -= rawDt;
+      if (this.petToastTimer > 0) {
+        this.petToastTimer -= rawDt;
+        if (this.petToastTimer <= 0) {
+          const el = document.getElementById('pet-toast');
+          if (el) el.classList.add('hidden');
+        }
+      }
       if (this.hitComboTimer > 0) {
         this.hitComboTimer -= rawDt;
         if (this.hitComboTimer <= 0) this.hitCombo = 0;
       }
       if (this.boss && this.boss.alive) {
         this.bossTrailHp += (this.boss.hp - this.bossTrailHp) * Math.min(1, rawDt * 3.5);
+      }
+
+      // Crumble clockwork platform timers & Bell pad bounce animation timers
+      for (const [k, st] of this.crumbleStates.entries()) {
+        if (st.broken) {
+          st.respawnTimer -= dt;
+          if (st.respawnTimer <= 0) this.crumbleStates.delete(k);
+        } else if (st.shakeTimer > 0) {
+          st.shakeTimer -= dt;
+          if (st.shakeTimer <= 0) {
+            st.broken = true;
+            st.respawnTimer = 3.2;
+            const [tx, ty] = k.split(',').map(Number);
+            this._spawnParticles(tx * TILE_SIZE + 32, ty * TILE_SIZE + 16, '#d4b483', 10, 160);
+            this.audio.play('block', 0.45);
+          }
+        }
+      }
+      for (const [k, t] of this.bellPadTimers.entries()) {
+        if (t - dt <= 0) this.bellPadTimers.delete(k);
+        else this.bellPadTimers.set(k, t - dt);
       }
 
       this.stageTimeLeft -= dt;
@@ -767,10 +1304,20 @@
       }
 
       this._updatePlayer(dt);
+      this._updateMiniPets(dt);
       this._updateWonderMode(dt);
+      this._updatePendulums(dt);
       this._updateEnemies(dt);
-      if (this.stage.hasBoss && !this.bossActive && this.player.x >= this.stage.bossTriggerX) {
-        this._spawnBoss();
+
+      // Boss Trigger (Horizontal X trigger OR Vertical safe landing trigger CRIT-03!)
+      if (this.stage.hasBoss && !this.bossActive && !this.bossDefeated) {
+        if (this.stage.scrollMode === 'vertical') {
+          if (this.player.onGround && (this.player.y + this.player.h) <= 9 * TILE_SIZE + 2) {
+            this._spawnBoss();
+          }
+        } else if (this.player.x >= this.stage.bossTriggerX) {
+          this._spawnBoss();
+        }
       }
       if (this.boss && this.boss.alive) this._updateBoss(dt);
       this._updateProjectiles(dt);
@@ -778,14 +1325,30 @@
       this._updateParticles(dt);
       this.vfx.update(dt, rawDt);
 
-      const targetCam = this.bossActive
-        ? this.stage.bossArenaMinX
-        : Math.max(0, Math.min(this.stage.width * TILE_SIZE - VW, this.player.x - VW * 0.36));
-      this.camX += (targetCam - this.camX) * Math.min(1, rawDt * 8);
-
-      if (!this.stage.hasBoss && this.player.x >= this.stage.goalX) {
-        this._completeStage();
+      // 2-Axis Smooth Camera (Horizontal fixed camY=48 vs Vertical look-ahead & deadzone!)
+      if (this.stage.scrollMode === 'vertical') {
+        const stageW = this.stage.width * TILE_SIZE;
+        const stageH = this.stage.height * TILE_SIZE;
+        if (this.bossActive) {
+          this.camX += (192 - this.camX) * Math.min(1, rawDt * 6.5);
+          this.camY += (0 - this.camY) * Math.min(1, rawDt * 6.5);
+        } else {
+          const targetCamX = clamp(this.player.x + this.player.w / 2 - VW * 0.5 + this.player.facing * 50, 0, stageW - VW);
+          const lookAheadY = (this.player.vy < -100) ? -72 : (this.player.vy > 180 ? 84 : -24);
+          const rawTargetY = clamp(this.player.y + this.player.h / 2 - VH * 0.52 + lookAheadY, 0, stageH - VH);
+          if (Math.abs(rawTargetY - this.camY) > 32 || Math.abs(this.player.vy) > 220) {
+            this.camY += (rawTargetY - this.camY) * Math.min(1, rawDt * 6.5);
+          }
+          this.camX += (targetCamX - this.camX) * Math.min(1, rawDt * 7.0);
+        }
+      } else {
+        const targetCam = this.bossActive
+          ? this.stage.bossArenaMinX
+          : clamp(this.player.x - VW * 0.36, 0, this.stage.width * TILE_SIZE - VW);
+        this.camX += (targetCam - this.camX) * Math.min(1, rawDt * 8);
+        this.camY = 48;
       }
+
       this._syncHud();
     }
 
@@ -795,12 +1358,14 @@
       const sword = this.getSword();
       const frenzyMult = this.frenzyTimer > 0 ? 1.28 : 1.0;
       const isGiant = this.wonderActive && this.stage.wonderType === 'berserk_giant';
-      const isLowGrav = this.wonderActive && (this.stage.wonderType === 'low_gravity_rush' || this.stage.wonderType === 'eclipse_ascension');
+      const isLowGrav = this.wonderActive && (this.stage.wonderType === 'low_gravity_rush' || this.stage.wonderType === 'eclipse_ascension' || this.stage.wonderType === 'updraft_vortex');
 
       if (p.invuln > 0) p.invuln -= dt;
       if (p.shieldFlash > 0) p.shieldFlash -= dt;
       if (p.slashCooldown > 0) p.slashCooldown -= dt;
       if (p.slashTimer > 0) p.slashTimer -= dt;
+      if (p.magicCooldown > 0) p.magicCooldown -= dt;
+      if (p.dropThroughTimer > 0) p.dropThroughTimer -= dt;
       if (p.comboWindow > 0) {
         p.comboWindow -= dt;
         if (p.comboWindow <= 0) p.comboStep = 0;
@@ -809,15 +1374,36 @@
       if (p.parryCooldown > 0) p.parryCooldown -= dt;
       if (p.parryBuffTimer > 0) p.parryBuffTimer -= dt;
 
-      // Guard / Just-Guard Input Handling
-      if (this._justPressed('guard') && p.slashTimer <= 0) {
+      // Check if standing on a one-way platform (debounced 0.08s for mobile #btn-up!)
+      let standingOnOneWay = false;
+      if (p.onGround) {
+        const tyBelow = Math.floor((p.y + p.h + 2) / TILE_SIZE);
+        const txL = Math.floor((p.x + 8) / TILE_SIZE);
+        const txR = Math.floor((p.x + p.w - 8) / TILE_SIZE);
+        standingOnOneWay = (this._isOneWay(this._tileAt(txL, tyBelow)) || this._isOneWay(this._tileAt(txR, tyBelow))) &&
+          !(this._isSolid(this._tileAt(txL, tyBelow)) || this._isSolid(this._tileAt(txR, tyBelow)));
+        p.onOneWayTime = standingOnOneWay ? p.onOneWayTime + dt : 0;
+      } else {
+        p.onOneWayTime = 0;
+      }
+
+      // MAJ-04: Down + Jump on one-way platform triggers immediate drop-through (highest priority!)
+      let consumedJumpForDrop = false;
+      if (standingOnOneWay && this.keys.down && this._justPressed('jump')) {
+        if (this._tryDropThrough()) consumedJumpForDrop = true;
+      }
+
+      // Guard / Just-Guard (Shift always guards; Down guards ONLY on solid ground when not dropping!)
+      const guardInput = this.keys.guard || (this.keys.down && !standingOnOneWay && p.dropThroughTimer <= 0);
+      const justGuardPress = this._justPressed('guard') || (this._justPressed('down') && !standingOnOneWay && p.dropThroughTimer <= 0);
+      if (justGuardPress && p.slashTimer <= 0) {
         p.isGuarding = true;
         if (p.parryCooldown <= 0) {
-          p.justGuardTimer = 0.20; // Generous crisp 200ms Perfect Parry window!
+          p.justGuardTimer = 0.20;
           p.parryCooldown = 0.36;
         }
         p.guardExpand = 0.25;
-      } else if (this.keys.guard && p.slashTimer <= 0) {
+      } else if (guardInput && p.slashTimer <= 0) {
         p.isGuarding = true;
         p.guardExpand = Math.min(1.05, p.guardExpand + dt * 13);
       } else {
@@ -828,7 +1414,7 @@
       p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 14);
       p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 14);
 
-      // Movement (slower & bracing while guarding)
+      // Horizontal Movement
       const guardMult = p.isGuarding ? 0.35 : 1.0;
       const maxSpd = boots.speed * frenzyMult * (isGiant ? 1.2 : 1.0) * guardMult;
       const accel = p.onGround ? 2500 : 1700;
@@ -851,7 +1437,7 @@
       } else {
         p.coyote -= dt;
       }
-      if (this._justPressed('jump')) p.jumpBuffer = 0.13;
+      if (!consumedJumpForDrop && this._justPressed('jump')) p.jumpBuffer = 0.13;
       else p.jumpBuffer -= dt;
 
       if (p.jumpBuffer > 0) {
@@ -872,10 +1458,22 @@
       }
       if (!this.keys.jump && p.vy < -240) p.vy *= 0.88;
 
-      const grav = isLowGrav ? 980 : 1780;
-      p.vy = Math.min(920, p.vy + grav * dt);
+      // Updraft Rune Column (Tile 9) & Stage 3 Wonder Vortex Updraft!
+      const pCx = Math.floor((p.x + p.w / 2) / TILE_SIZE);
+      const pCy = Math.floor((p.y + p.h * 0.55) / TILE_SIZE);
+      const inUpdraftTile = this._tileAt(pCx, pCy) === 9;
+      const inWonderVortex = this.wonderActive && this.stage.wonderVortexBox && aabb(p, this.stage.wonderVortexBox);
+      if (inUpdraftTile || inWonderVortex) {
+        const cap = this.keys.jump ? -860 : -720;
+        p.vy = Math.max(cap, p.vy - 3400 * dt);
+        p.onGround = false;
+        p.airJumpsLeft = (boots.doubleJump || isLowGrav) ? 1 : 0;
+      } else {
+        const grav = isLowGrav ? 980 : 1780;
+        p.vy = Math.min(920, p.vy + grav * dt);
+      }
 
-      // 3-HIT SWORD COMBO + DIABLO II WHIRLWIND FINISHER!
+      // 3-HIT SWORD COMBO + WHIRLWIND FINISHER
       if (this._justPressed('slash') && p.slashCooldown <= 0) {
         p.isGuarding = false;
         p.comboStep = (p.comboWindow > 0 && p.comboStep < 3) ? (p.comboStep + 1) : 1;
@@ -885,7 +1483,6 @@
         p.slashHitSet = new Set();
         p.whirlwindTicks = p.comboStep === 3 ? 3 : 1;
 
-        // Kinetic forward step / rising hop / whirlwind dash!
         if (p.comboStep === 1) {
           p.vx += p.facing * 120;
           p.scaleX = 1.18; p.scaleY = 0.88;
@@ -893,7 +1490,6 @@
           if (p.onGround) p.vy = -165;
           p.scaleX = 0.86; p.scaleY = 1.22;
         } else {
-          // 3-Hit Whirlwind forward burst + ghost afterimages!
           p.vx = p.facing * 380;
           p.scaleX = 1.24; p.scaleY = 0.86;
           this.vfx.spawnAfterimage(p.x, p.y, p.facing, 'nopang_slash', this.rpg.swordTier, isGiant);
@@ -903,7 +1499,6 @@
         this.audio.playCombat('slash_combo', p.comboStep);
         this.vfx.spawnSlash(p.x + p.w / 2, p.y + p.h * 0.46, p.facing, p.comboStep, this.rpg.swordTier, isGiant);
 
-        // Tier 3 Dragonslayer or Whirlwind Finisher fires a crescent wave!
         if (sword.wave || isGiant || (p.comboStep === 3 && this.rpg.swordTier >= 2)) {
           this.projectiles.push({
             fromPlayer: true,
@@ -915,14 +1510,16 @@
             vx: p.facing * 650, vy: 0,
             dmg: sword.atk,
             pierce: true,
+            hitBoss: false,
             life: 0.52
           });
         }
       }
 
-      // MAGIC CAST (Overhauled Fireball & Multi-Branch Thunder!)
-      if (this._justPressed('magic') && this.rpg.magicCount > 0) {
+      // MAGIC CAST WITH 0.65s GLOBAL COOLDOWN (MAJ-05!)
+      if (this._justPressed('magic') && this.rpg.magicCount > 0 && p.magicCooldown <= 0) {
         this.rpg.magicCount--;
+        p.magicCooldown = 0.65;
         if (this.rpg.magicType === 'thunder') {
           this.audio.playCombat('thunder');
           this._shake(0.24, 9);
@@ -932,18 +1529,18 @@
           for (const e of this.enemies) {
             if (e.alive && aabb(strikeBox, e)) {
               hitAny = true;
-              this.vfx.spawnThunderBolt(e.x + e.w / 2, 0, e.y + e.h);
+              this.vfx.spawnThunderBolt(e.x + e.w / 2, this.camY, e.y + e.h);
               this._damageEnemy(e, 5, p.facing * 240, true);
             }
           }
           if (this.boss && this.boss.alive && aabb(strikeBox, this.boss)) {
             hitAny = true;
-            this.vfx.spawnThunderBolt(this.boss.x + this.boss.w / 2, 0, this.boss.y + this.boss.h);
-            this._damageBoss(6, true);
+            this.vfx.spawnThunderBolt(this.boss.x + this.boss.w / 2, this.camY, this.boss.y + this.boss.h);
+            this._damageBoss(5, false); // Boss thunder cap = 5 dmg (MAJ-05)
           }
           if (!hitAny) {
             const tx = p.x + p.facing * 210;
-            this.vfx.spawnThunderBolt(tx, 0, this._findFloorYBelow(tx, p.y));
+            this.vfx.spawnThunderBolt(tx, this.camY, this._findFloorYBelow(tx, p.y));
           }
         } else {
           this.audio.play('fireball', 0.7);
@@ -966,7 +1563,7 @@
       const maxX = this.bossActive
         ? Math.min(this.stage.bossArenaMaxX, this.stage.bossArenaMinX + VW) - p.w - 8
         : this.stage.width * TILE_SIZE - p.w - 8;
-      p.x = Math.max(minX, Math.min(maxX, p.x));
+      p.x = clamp(p.x, minX, maxX);
       this._resolvePlayerX(isGiant);
 
       const prevBottom = p.y + p.h;
@@ -979,7 +1576,6 @@
         this.vfx.spawnFootDust(p.x + p.w / 2, p.y + p.h, p.facing, 5, this.rpg.bootsTier >= 3);
       }
 
-      // Footstep ash puffs & sprint/whirlwind ghost afterimages
       if (p.onGround && Math.abs(p.vx) > 160) {
         p.stepDustTimer -= dt;
         if (p.stepDustTimer <= 0) {
@@ -997,6 +1593,7 @@
       }
       this.vfx.updateCape(p.x + p.w / 2, p.y + p.h, p.facing, p.vx, dt);
 
+      // Bottom Pit Recovery (Horizontal stages only; Stage 3 has solid floor)
       if (p.y > this.stage.height * TILE_SIZE + 90) {
         this._hurtPlayer(2, true);
         if (this.state === 'playing') {
@@ -1006,9 +1603,8 @@
         }
       }
 
-      // Active Sword Hitbox (1-hit/2-hit directional OR 3-hit 360° Whirlwind AoE!)
+      // Active Sword Hitbox
       if (p.slashTimer > 0) {
-        // Reset hit-set halfway through Whirlwind for juicy multi-hit!
         if (p.comboStep === 3 && p.whirlwindTicks > 1 && p.slashTimer < 0.19) {
           p.slashHitSet.clear();
           p.whirlwindTicks--;
@@ -1023,7 +1619,8 @@
               h: p.h + (isGiant ? 34 : 20)
             };
         const isCrit = p.comboStep === 3 || p.parryBuffTimer > 0 || Math.random() < 0.16;
-        const baseDmg = sword.atk + (isGiant ? 3 : 0) + (p.comboStep === 3 ? 1 : 0);
+        const dawnBonus = this.dawnBladeTimer > 0 ? 1 : 0;
+        const baseDmg = sword.atk + dawnBonus + (isGiant ? 3 : 0) + (p.comboStep === 3 ? 1 : 0);
         const finalDmg = isCrit ? Math.round(baseDmg * 1.6) : baseDmg;
 
         for (const e of this.enemies) {
@@ -1046,6 +1643,30 @@
             }
           }
         }
+      }
+
+      // Stage 3 Mid-Sanctuary Checkpoint
+      if (this.stage.checkpoint && !this.checkpointReached) {
+        const cp = this.stage.checkpoint;
+        if (Math.hypot(p.x - cp.x, p.y - cp.y) < 88) {
+          this.checkpointReached = true;
+          this.audio.play('wonder', 0.65);
+          this._spawnParticles(cp.x, cp.y, '#7ef2ff', 24, 220);
+          this._showBanner('⚑ 중층 피난처 체크포인트 활성화!', '사망 시 이곳에서 모든 수집품과 함께 즉시 재도전할 수 있습니다.', 3.2);
+        }
+      }
+
+      // Silver Star Shard Relic (Princess Memory Whisper + HP+2 + 1-hit Silver Shield!)
+      if (this.starShard && !this.starShard.taken && aabb(p, this.starShard)) {
+        this.starShard.taken = true;
+        this.rpg.starShards[this.stageIdx] = true;
+        p.hp = Math.min(p.maxHp, p.hp + 2);
+        p.silverShield = true;
+        this.rpg.score += 800;
+        this.audio.playCombat('star_shard');
+        this._spawnParticles(this.starShard.x + 20, this.starShard.y + 20, '#e0f2fe', 36, 300);
+        this.vfx.spawnPopup(p.x + p.w / 2, p.y - 24, '✧ 은빛 별 보호막 & HP+2!', '#7ef2ff', 'crit');
+        this._showBanner('✧ 공주의 은빛 별 조각 획득!', this.starShard.whisper, 4.8);
       }
 
       // Doors, Shrines, Chests, Spikes
@@ -1146,7 +1767,27 @@
         for (let tx = left; tx <= right; tx++) {
           const t = this._tileAt(tx, ty);
           const tileTop = ty * TILE_SIZE;
-          if (this._isSolid(t) || (this._isOneWay(t) && prevBottom <= tileTop + 14)) {
+          const canOneWay = this._isOneWay(t) && p.dropThroughTimer <= 0 && prevBottom <= tileTop + 14;
+          if (this._isSolid(t) || canOneWay) {
+            // Tile 10: Bell Jump Pad (super bounce vy = -980 + airJump refill!)
+            if (t === 10) {
+              p.y = tileTop - p.h;
+              p.vy = -980;
+              p.onGround = false;
+              p.airJumpsLeft = this.getBoots().doubleJump ? 1 : 0;
+              p.scaleX = 0.76; p.scaleY = 1.32;
+              this.bellPadTimers.set(`${tx},${ty}`, 0.25);
+              this.audio.playCombat('bell_pad');
+              this.vfx.spawnStompShockwave(tx * TILE_SIZE + 32, tileTop + 4);
+              return;
+            }
+            // Tile 11: Crumble Clockwork Platform (0.65s shake before breaking!)
+            if (t === 11) {
+              const key = `${tx},${ty}`;
+              if (!this.crumbleStates.has(key)) {
+                this.crumbleStates.set(key, { shakeTimer: 0.65, broken: false, respawnTimer: 0 });
+              }
+            }
             p.y = tileTop - p.h;
             p.vy = 0;
             p.onGround = true;
@@ -1198,6 +1839,159 @@
       }
     }
 
+    // === MINI-PET COMPANIONS (BELLI, BONY, LULU) ===
+    _updateMiniPets(dt) {
+      const p = this.player;
+      if (!p || !this.pets.length) return;
+
+      const findNearestTarget = (maxRange) => {
+        let best = null, bestDist = maxRange;
+        if (this.boss && this.boss.alive) {
+          const d = Math.hypot((this.boss.x + this.boss.w / 2) - p.x, (this.boss.y + this.boss.h / 2) - p.y);
+          if (d < bestDist) { bestDist = d; best = { isBoss: true, obj: this.boss }; }
+        }
+        for (const e of this.enemies) {
+          if (!e.alive) continue;
+          const d = Math.hypot((e.x + e.w / 2) - p.x, (e.y + e.h / 2) - p.y);
+          if (d < bestDist) { bestDist = d; best = { isBoss: false, obj: e }; }
+        }
+        return best;
+      };
+
+      for (const pet of this.pets) {
+        if (pet.attackAnim > 0) pet.attackAnim -= dt;
+        if (pet.guardCooldown > 0) pet.guardCooldown -= dt;
+        if (pet.warnTimer > 0) pet.warnTimer -= dt;
+        pet.facing = p.facing;
+
+        // Formation target positions
+        let tx = p.x + p.w / 2, ty = p.y + p.h / 2;
+        if (pet.id === 'belli') {
+          tx = p.x + p.w / 2 - p.facing * 54;
+          ty = p.y - 6 + Math.sin(this.time * 4) * 7;
+        } else if (pet.id === 'bony') {
+          if (pet.dashTimer > 0 && pet.dashTarget) {
+            pet.dashTimer -= dt;
+            tx = pet.dashTarget.x;
+            ty = pet.dashTarget.y;
+          } else {
+            tx = p.x + p.w / 2 - p.facing * 38;
+            const flY = this._findFloorYBelow(tx, p.y + p.h - 8);
+            ty = (Math.abs(flY - (p.y + p.h)) < 96) ? (flY - 20) : (p.y + p.h - 24);
+          }
+        } else if (pet.id === 'lulu') {
+          tx = p.x + p.w / 2 + p.facing * 14;
+          ty = p.y - 44 + Math.cos(this.time * 3.5) * 8;
+        }
+        pet.x += (tx - pet.x) * Math.min(1, dt * 8.5);
+        pet.y += (ty - pet.y) * Math.min(1, dt * 8.5);
+
+        // Passive Utilities
+        if (pet.id === 'belli') {
+          // 175px Coin & Gold Drop Magnet!
+          for (const c of this.coins) {
+            if (c.taken) continue;
+            const d = Math.hypot(c.x - p.x, c.y - p.y);
+            if (d < 175 && d > 1) {
+              c.x += ((p.x + p.w / 2 - c.x) / d) * 390 * dt;
+              c.y += ((p.y + p.h / 2 - c.y) / d) * 390 * dt;
+            }
+          }
+          for (const dr of this.drops) {
+            if (dr.kind !== 'gold') continue;
+            const d = Math.hypot(dr.x - p.x, dr.y - p.y);
+            if (d < 175 && d > 1) {
+              dr.x += ((p.x + p.w / 2 - dr.x) / d) * 390 * dt;
+              dr.y += ((p.y + p.h / 2 - dr.y) / d) * 390 * dt;
+            }
+          }
+        } else if (pet.id === 'lulu') {
+          // Telegraph Warning & Secret Shimmer (240px)
+          const bossWarn = this.boss && this.boss.alive && this.boss.telegraphTimer > 0;
+          const enemyWarn = this.enemies.some(e => e.alive && e.telegraphTimer > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 520);
+          if (bossWarn || enemyWarn) pet.warnTimer = 0.25;
+
+          if (this.starShard && !this.starShard.taken && Math.hypot(this.starShard.x - p.x, this.starShard.y - p.y) < 240) {
+            if (Math.random() < dt * 4) {
+              this._spawnParticles(pet.x + (this.starShard.x - pet.x) * 0.35, pet.y + (this.starShard.y - pet.y) * 0.35, '#d8b4fe', 2, 60);
+            }
+            if (this.petToastCooldown <= 0) this._showPetToast(STORY.PET_INFO.lulu.quotes.secret, 2.8);
+          }
+        }
+
+        // Pet Attacks (balanced 2.12 total DPS, cool-tone translucent projectiles)
+        pet.attackTimer -= dt;
+        if (pet.attackTimer <= 0) {
+          const range = pet.id === 'bony' ? 145 : (pet.id === 'lulu' ? 460 : 360);
+          const tgt = findNearestTarget(range);
+          if (!tgt) {
+            pet.attackTimer = 0.35;
+            continue;
+          }
+          const tObj = tgt.obj;
+          const tCx = tObj.x + tObj.w / 2;
+          const tCy = tObj.y + tObj.h * 0.45;
+          pet.facing = tCx >= pet.x ? 1 : -1;
+          pet.attackAnim = 0.25;
+
+          if (pet.id === 'belli') {
+            pet.attackTimer = 2.6;
+            const ang = Math.atan2(tCy - pet.y, tCx - pet.x);
+            this.projectiles.push({
+              fromPlayer: true, isPet: true, kind: 'pet_chime',
+              x: pet.x - 8, y: pet.y - 8, w: 16, h: 16,
+              vx: Math.cos(ang) * 440, vy: Math.sin(ang) * 440,
+              dmg: 1, life: 1.4
+            });
+            this.audio.playCombat('pet_chime');
+          } else if (pet.id === 'bony') {
+            pet.attackTimer = 2.2;
+            pet.dashTarget = { x: tCx, y: tCy };
+            pet.dashTimer = 0.22;
+            if (tgt.isBoss) this._damageBoss(2, false, true);
+            else this._damageEnemy(tObj, 2, pet.facing * 120, false, true);
+            this.audio.playCombat('guard_clang');
+          } else if (pet.id === 'lulu') {
+            pet.attackTimer = 2.4;
+            const ang = Math.atan2(tCy - pet.y, tCx - pet.x);
+            this.projectiles.push({
+              fromPlayer: true, isPet: true, kind: 'pet_starbolt',
+              homing: true,
+              x: pet.x - 7, y: pet.y - 7, w: 14, h: 14,
+              vx: Math.cos(ang) * 480, vy: Math.sin(ang) * 480,
+              dmg: 2, life: 1.6
+            });
+            this.audio.playCombat('pet_chime');
+          }
+        }
+      }
+    }
+
+    // === PENDULUMS (STAGE 3 VERTICAL SPIRE HAZARD, PARRYABLE!) ===
+    _updatePendulums(dt) {
+      if (!this.pendulums.length) return;
+      const p = this.player;
+      for (const pn of this.pendulums) {
+        const theta = pn.amp * Math.sin(this.time * pn.speed + pn.phase);
+        const bx = pn.anchorX + Math.sin(theta) * pn.length;
+        const by = pn.anchorY + Math.cos(theta) * pn.length;
+        pn.bobX = bx; pn.bobY = by;
+        const bobBox = { x: bx - 22, y: by - 22, w: 44, h: 44 };
+        if (aabb(p, bobBox)) {
+          if (p.isGuarding && p.justGuardTimer > 0) {
+            this._triggerPerfectParry(bx, by, null);
+          } else if (p.isGuarding && p.invuln <= 0) {
+            p.invuln = 0.5;
+            p.vx = Math.sign(p.x - bx || 1) * 220;
+            this.audio.playCombat('guard_clang');
+            this.vfx.spawnGuardBlock(bx, by, p.facing);
+          } else {
+            this._hurtPlayer(1);
+          }
+        }
+      }
+    }
+
     _updateWonderMode(dt) {
       const p = this.player;
       if (this.wonderFlower && !this.wonderFlower.taken && aabb(p, this.wonderFlower)) {
@@ -1218,7 +2012,7 @@
         this.rpg.gold += 60;
         this.rpg.score += 1200;
         this.audio.play('victory', 0.75);
-        this.audio.startBgm(this.stage.bgm);
+        this.audio.startBgm(this.bossActive ? (this.stage.bossBgm || 'boss_mid') : this.stage.bgm);
         this._spawnParticles(this.wonderSeed.x + 24, this.wonderSeed.y + 24, '#ffd95a', 40, 320);
         this._showBanner('🌟 원더 시드 획득! (WONDER SEED)', '현실이 안정되며 보너스 +60G & +1200점을 획득했습니다!', 3.2);
       }
@@ -1229,25 +2023,35 @@
           this.wonderSpawnAccum += dt;
           if (this.wonderSpawnAccum >= 0.42) {
             this.wonderSpawnAccum = 0;
-            this.drops.push({
-              kind: 'gold', value: 5,
-              x: this.camX + 120 + Math.random() * (VW - 240),
-              y: -30, w: 30, h: 30,
-              vx: -40 + Math.random() * 80, vy: 60, life: 6
-            });
+            if (this.stage.scrollMode === 'vertical') {
+              // CRIT-03 Fix: spawn inside vertical spire vortex at camY - 24 with ignoreTiles: true!
+              this.drops.push({
+                kind: 'gold', value: 5, ignoreTiles: true, spiral: true,
+                x: 10.5 * TILE_SIZE + Math.random() * 4.5 * TILE_SIZE,
+                y: this.camY - 24, w: 30, h: 30,
+                vx: 0, vy: 135, life: 6.5
+              });
+            } else {
+              this.drops.push({
+                kind: 'gold', value: 5,
+                x: this.camX + 120 + Math.random() * (VW - 240),
+                y: -30, w: 30, h: 30,
+                vx: -40 + Math.random() * 80, vy: 60, life: 6
+              });
+            }
           }
         }
         if (this.wonderTimer <= 0) {
           this.wonderActive = false;
-          this.audio.startBgm(this.bossActive ? 'boss' : this.stage.bgm);
+          this.audio.startBgm(this.bossActive ? (this.stage.bossBgm || 'boss_mid') : this.stage.bgm);
         }
       }
     }
 
-    _triggerPerfectParry(impactX, impactY, attackerEnemy = null) {
+    _triggerPerfectParry(impactX, impactY, attackerEnemy = null, bonusStun = 1.5) {
       const p = this.player;
-      p.invuln = Math.max(p.invuln, 0.55);
-      p.parryBuffTimer = 3.2; // Guaranteed CRIT buff for 3.2s!
+      p.invuln = Math.max(p.invuln, 0.65);
+      p.parryBuffTimer = 3.2;
       this.rpg.magicCount = Math.min(9, this.rpg.magicCount + 1);
       this.rpg.score += 350;
       this.hitStop = 0.065;
@@ -1257,8 +2061,8 @@
       this.vfx.spawnPerfectParry(impactX, impactY);
       this._registerComboHit();
       if (attackerEnemy) {
-        attackerEnemy.stunTimer = 1.5;
-        attackerEnemy.x += (attackerEnemy.x > p.x ? 1 : -1) * 44;
+        attackerEnemy.stunTimer = Math.max(attackerEnemy.stunTimer || 0, bonusStun);
+        if (!attackerEnemy.flying) attackerEnemy.x += (attackerEnemy.x > p.x ? 1 : -1) * 44;
       }
     }
 
@@ -1267,13 +2071,11 @@
       const isGiant = this.wonderActive && this.stage.wonderType === 'berserk_giant';
       for (const e of this.enemies) {
         if (!e.alive) continue;
-        if (Math.abs(e.x - p.x) > VW * 1.15) continue;
+        // 2-axis activation distance for vertical Stage 3 support!
+        if (Math.hypot(e.x - p.x, e.y - p.y) > VW * 1.15) continue;
         e.animTime += dt * 7;
         if (e.hurtTimer > 0) e.hurtTimer -= dt;
-        if (e.stunTimer > 0) {
-          e.stunTimer -= dt;
-          continue; // Stunned from Perfect Parry!
-        }
+        if (e.stunTimer > 0) { e.stunTimer -= dt; continue; }
 
         if (e.flying) {
           e.x += e.vx * dt;
@@ -1290,7 +2092,9 @@
             const txAhead = Math.floor(leadX / TILE_SIZE);
             const tyMid = Math.floor((e.y + e.h * 0.5) / TILE_SIZE);
             const tyFloor = Math.floor((e.y + e.h + 6) / TILE_SIZE);
-            if (this._isSolid(this._tileAt(txAhead, tyMid)) || !this._isSolid(this._tileAt(txAhead, tyFloor))) {
+            const floorAhead = this._tileAt(txAhead, tyFloor);
+            const hasFloorAhead = this._isSolid(floorAhead) || this._isOneWay(floorAhead);
+            if (this._isSolid(this._tileAt(txAhead, tyMid)) || !hasFloorAhead) {
               e.vx = -e.vx;
             }
             e.facing = e.vx >= 0 ? 1 : -1;
@@ -1299,12 +2103,12 @@
           e.y += e.vy * dt;
           const tyB = Math.floor((e.y + e.h) / TILE_SIZE);
           const txC = Math.floor((e.x + e.w * 0.5) / TILE_SIZE);
-          if (this._isSolid(this._tileAt(txC, tyB))) {
+          const under = this._tileAt(txC, tyB);
+          if (this._isSolid(under) || this._isOneWay(under)) {
             e.y = tyB * TILE_SIZE - e.h;
             e.vy = 0;
           }
 
-          // Brute 3-Beat Attack Telegraph -> Fire Hell Orb!
           if (e.shoots) {
             if (e.telegraphTimer > 0) {
               e.telegraphTimer -= dt;
@@ -1313,15 +2117,14 @@
                 const dir = e.facing;
                 this.projectiles.push({
                   fromPlayer: false, kind: 'hell_orb',
-                  x: e.x + e.w / 2, y: e.y + 26,
-                  w: 24, h: 24,
+                  x: e.x + e.w / 2, y: e.y + 26, w: 24, h: 24,
                   vx: dir * 340, vy: 0, dmg: 1, life: 2.8
                 });
                 this.audio.play('fireball', 0.45);
               }
             } else {
               e.shootTimer -= dt;
-              if (e.shootTimer <= 0 && Math.abs(e.x - p.x) < 520) {
+              if (e.shootTimer <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < 520) {
                 e.shootTimer = 2.6;
                 e.telegraphTimer = e.telegraphDuration;
                 e.facing = Math.sign(p.x - e.x) || -1;
@@ -1330,7 +2133,6 @@
           }
         }
 
-        // Player collision (Giant Ram vs Stomp vs Just-Parry/Guard vs Hurt)
         if (aabb(p, e)) {
           if (isGiant) {
             this._damageEnemy(e, 99, p.facing * 420, true);
@@ -1354,7 +2156,6 @@
                 this._shake(0.10, 4.5);
                 this.audio.playCombat('guard_clang');
                 this.vfx.spawnGuardBlock(p.x + p.w / 2 + p.facing * 24, p.y + 34, p.facing);
-                this.vfx.spawnFootDust(p.x + p.w / 2, p.y + p.h, -p.facing, 5, false);
               }
             } else {
               this._hurtPlayer(1);
@@ -1366,17 +2167,24 @@
       }
     }
 
-    _damageEnemy(e, dmg, knockX = 0, isCrit = false) {
+    _damageEnemy(e, dmg, knockX = 0, isCrit = false, fromPet = false) {
       if (!e.alive) return;
       e.hp -= dmg;
       e.hurtTimer = 0.16;
       e.x += knockX * 0.08;
-      this.hitStop = isCrit ? 0.055 : 0.032;
-      this._shake(isCrit ? 0.16 : 0.10, isCrit ? 7.5 : 4.2, Math.sign(knockX));
-      this._registerComboHit();
-      this.audio.playCombat(isCrit ? 'crit' : 'hit');
-      this.vfx.spawnHitImpact(e.x + e.w / 2, e.y + e.h * 0.45, Math.sign(knockX) || this.player.facing, this.rpg.swordTier, isCrit, this.wonderActive && this.stage.wonderType === 'berserk_giant');
-      this.vfx.spawnPopup(e.x + e.w / 2, e.y - 10, isCrit ? `CRIT! -${dmg} ✦` : `-${dmg}`, isCrit ? '#ffe566' : '#ffffff', isCrit ? 'crit' : 'normal');
+      if (!fromPet) {
+        this.hitStop = isCrit ? 0.055 : 0.032;
+        this._shake(isCrit ? 0.16 : 0.10, isCrit ? 7.5 : 4.2, Math.sign(knockX));
+        this._registerComboHit();
+        this.audio.playCombat(isCrit ? 'crit' : 'hit');
+        this.vfx.spawnHitImpact(e.x + e.w / 2, e.y + e.h * 0.45, Math.sign(knockX) || this.player.facing, this.rpg.swordTier, isCrit, this.wonderActive && this.stage.wonderType === 'berserk_giant');
+      }
+      this.vfx.spawnPopup(
+        e.x + e.w / 2, e.y - 10,
+        fromPet ? `-${dmg}` : (isCrit ? `CRIT! -${dmg} ✦` : `-${dmg}`),
+        fromPet ? '#bae6fd' : (isCrit ? '#ffe566' : '#ffffff'),
+        fromPet ? 'pet' : (isCrit ? 'crit' : 'normal')
+      );
 
       if (e.hp <= 0) {
         e.alive = false;
@@ -1387,172 +2195,437 @@
       }
     }
 
-    // === FINAL BOSS: LORD MALAKOR (With 3-Beat Telegraph & Phase 2 Eclipse Fury) ===
+    // === 4 BOSSES AI & PHASE ENGINE (VALTOR, MORGOTH, LUNARIS, MALAKOR 3P) ===
     _updateBoss(dt) {
       const b = this.boss;
       const p = this.player;
       b.animTime += dt * 4;
       if (b.hurtTimer > 0) b.hurtTimer -= dt;
+      if (b.phaseInvuln > 0) b.phaseInvuln -= dt;
       if (b.stunTimer > 0) {
         b.stunTimer -= dt;
+        b.vx *= 0.88;
         return;
       }
 
-      if (b.phase === 1 && b.hp <= b.maxHp * 0.55) {
-        b.phase = 2;
-        this.audio.play('boss_roar', 0.9);
-        this._shake(0.7, 14);
-        this._spawnParticles(b.x + b.w / 2, b.y + b.h / 2, '#ff3344', 45, 380);
-        this._showBanner('🔥 페이즈 2 — 붉은 일식의 분노!', '말라코르가 지옥 유성우와 번개 화염을 해방한다!', 3.0);
+      // Active Lightning Breath Beam (Malakor P2/P3)
+      if (this.bossBreathBeam) {
+        const bm = this.bossBreathBeam;
+        bm.timer -= dt;
+        bm.x = b.facing > 0 ? b.x + b.w - 10 : b.x - bm.w + 10;
+        bm.y = b.y + b.h * 0.44;
+        if (aabb(p, bm)) {
+          if (p.isGuarding && p.justGuardTimer > 0) {
+            this._triggerPerfectParry(p.x + p.w / 2 + p.facing * 24, p.y + 34, null);
+          } else {
+            // Fixed 2 dmg, guard-breaking, unreflectable! (MAJ-05)
+            this._hurtPlayer(2, false, true);
+          }
+        }
+        if (bm.timer <= 0) this.bossBreathBeam = null;
       }
 
       b.facing = p.x < b.x + b.w / 2 ? -1 : 1;
 
-      b.vy = Math.min(880, b.vy + 1500 * dt);
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      const floorY = 10 * TILE_SIZE - b.h;
-      if (b.y >= floorY) {
-        if (b.vy > 360) {
-          this._shake(0.32, 11);
-          this.audio.play('boss_roar', 0.55);
-          this.vfx.spawnStompShockwave(b.x + b.w / 2, 10 * TILE_SIZE - 4);
-          for (const dir of [-1, 1]) {
-            this.projectiles.push({
-              fromPlayer: false, kind: 'shockwave',
-              x: b.x + b.w / 2, y: 10 * TILE_SIZE - 34,
-              w: 44, h: 34, vx: dir * 350, vy: 0, dmg: 1, life: 2.2
-            });
+      if (b.flying) {
+        // Stage 3 Boss: Lunaris (Aerial figure-8 + vertical dive with 1.1s landing punishment!)
+        if (b.diveWait > 0) {
+          b.diveWait -= dt;
+          b.vx = 0; b.vy = 0;
+        } else if (b.diveTimer > 0) {
+          b.diveTimer -= dt;
+          b.y += b.vy * dt;
+          const floorY = (this.stage.bossArenaFloorY || 9 * TILE_SIZE) - b.h;
+          if (b.y >= floorY) {
+            b.y = floorY;
+            b.vy = 0;
+            b.diveTimer = 0;
+            b.diveWait = 1.15; // Clear melee combo punishment window!
+            this._shake(0.28, 9);
+            this.vfx.spawnStompShockwave(b.x + b.w / 2, this.stage.bossArenaFloorY - 4);
+            this.audio.play('boss_roar', 0.55);
           }
-        }
-        b.y = floorY;
-        b.vy = 0;
-        if (b.aiState === 'leap') b.vx = 0;
-      }
-      const arenaMax = this.stage.bossArenaMinX + VW - 28;
-      b.x = Math.max(this.stage.bossArenaMinX + 24, Math.min(arenaMax - b.w, b.x));
-
-      // Boss 3-Beat Telegraph Execution
-      if (b.telegraphTimer > 0) {
-        b.telegraphTimer -= dt;
-        if (b.telegraphTimer <= 0) {
-          this._executeBossTelegraphedAttack();
+        } else {
+          const targetX = this.stage.bossArenaMinX + 6 * TILE_SIZE + Math.sin(this.time * (b.phase >= 2 ? 1.65 : 1.15)) * 5.2 * TILE_SIZE;
+          const targetY = 2.4 * TILE_SIZE + Math.sin(this.time * 2.3) * 1.1 * TILE_SIZE;
+          b.x += (targetX - b.x) * Math.min(1, dt * 3.5);
+          b.y += (targetY - b.y) * Math.min(1, dt * 3.5);
         }
       } else {
-        b.aiTimer -= dt;
-        if (b.aiTimer <= 0) {
-          const roll = Math.random();
-          if (roll < 0.40) {
-            b.telegraphKind = 'orbs';
-            b.telegraphDuration = 0.50;
-            b.telegraphTimer = 0.50;
-            b.vx = 0;
-            b.aiTimer = b.phase === 2 ? 1.55 : 2.15;
-          } else if (roll < 0.72) {
-            b.telegraphKind = 'leap';
-            b.telegraphDuration = 0.42;
-            b.telegraphTimer = 0.42;
-            b.vx = 0;
-            b.aiTimer = 2.05;
-          } else {
-            b.telegraphKind = 'special';
-            b.telegraphDuration = 0.46;
-            b.telegraphTimer = 0.46;
-            b.aiTimer = 2.2;
-          }
+        // Ground Bosses (Valtor, Morgoth, Malakor)
+        if (b.dashTimer > 0) {
+          b.dashTimer -= dt;
+          if (b.dashTimer <= 0) b.vx = 0;
         }
+        b.vy = Math.min(880, b.vy + 1500 * dt);
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        const floorY = 10 * TILE_SIZE - b.h;
+        if (b.y >= floorY) {
+          if (b.vy > 360) {
+            this._shake(0.32, 11);
+            this.audio.play('boss_roar', 0.55);
+            this.vfx.spawnStompShockwave(b.x + b.w / 2, 10 * TILE_SIZE - 4);
+            for (const dir of [-1, 1]) {
+              this.projectiles.push({
+                fromPlayer: false, kind: 'shockwave',
+                x: b.x + b.w / 2, y: 10 * TILE_SIZE - 34,
+                w: 44, h: 34, vx: dir * 360, vy: 0, dmg: 1, life: 2.2
+              });
+            }
+          }
+          b.y = floorY;
+          b.vy = 0;
+          if (b.aiState === 'leap') b.vx = 0;
+        }
+        const arenaMax = Math.min(this.stage.bossArenaMaxX, this.stage.bossArenaMinX + VW - 24);
+        b.x = clamp(b.x, this.stage.bossArenaMinX + 20, arenaMax - b.w);
       }
 
-      if (aabb(p, { x: b.x + 22, y: b.y + 24, w: b.w - 44, h: b.h - 24 })) {
+      // Boss 3-Beat Telegraph & AI Scheduler
+      if (b.telegraphTimer > 0) {
+        b.telegraphTimer -= dt;
+        if (b.telegraphTimer <= 0) this._executeBossAttack();
+      } else if (b.phaseInvuln <= 0 && !this.bossBreathBeam && b.diveTimer <= 0 && b.diveWait <= 0 && b.dashTimer <= 0) {
+        b.aiTimer -= dt;
+        if (b.aiTimer <= 0) this._pickNextBossAttack();
+      }
+
+      // Contact Collision (with Abyss Dash / Armor Rush fixed 2 dmg + guard break + huge parry stun!)
+      const bHit = { x: b.x + 22, y: b.y + 24, w: b.w - 44, h: b.h - 24 };
+      if (aabb(p, bHit)) {
+        const isHeavyDash = b.dashTimer > 0;
         if (p.isGuarding && p.justGuardTimer > 0) {
-          this._triggerPerfectParry(p.x + p.w / 2 + p.facing * 26, p.y + 34, b);
+          const stun = isHeavyDash ? (b.type === 'malakor' ? 2.0 : 1.8) : 1.2;
+          b.dashTimer = 0; b.vx = 0;
+          this._triggerPerfectParry(p.x + p.w / 2 + p.facing * 26, p.y + 34, b, stun);
+        } else if (isHeavyDash && b.type === 'malakor') {
+          // Malakor P3 Abyss Dash breaks regular guard & deals fixed 2 dmg!
+          this._hurtPlayer(2, false, true);
         } else if (p.isGuarding && p.invuln <= 0) {
           p.invuln = 0.45;
           p.vx = -p.facing * 260;
           this.audio.playCombat('guard_clang');
           this.vfx.spawnGuardBlock(p.x + p.w / 2 + p.facing * 26, p.y + 34, p.facing);
         } else {
-          this._hurtPlayer(1);
+          this._hurtPlayer(isHeavyDash ? 2 : 1);
         }
       }
     }
 
-    _executeBossTelegraphedAttack() {
+    _pickNextBossAttack() {
+      const b = this.boss;
+      const roll = Math.random();
+      if (b.type === 'valtor') {
+        const cd = b.phase >= 2 ? 1.65 : 2.15;
+        b.telegraphDuration = b.phase >= 2 ? 0.46 : 0.54;
+        b.telegraphKind = roll < 0.36 ? 'bell_wave' : (roll < 0.70 ? 'censer_arc' : 'ash_pillar');
+        b.telegraphTimer = b.telegraphDuration;
+        b.aiTimer = cd;
+      } else if (b.type === 'morgoth') {
+        const cd = b.phase >= 2 ? 1.55 : 2.05;
+        b.telegraphDuration = b.phase >= 2 ? 0.44 : 0.52;
+        b.telegraphKind = roll < 0.38 ? 'bone_spear' : (roll < 0.70 ? 'bone_spikes' : 'armor_rush');
+        b.telegraphTimer = b.telegraphDuration;
+        b.aiTimer = cd;
+      } else if (b.type === 'lunaris') {
+        const cd = b.phase >= 2 ? 1.60 : 2.10;
+        b.telegraphDuration = b.phase >= 2 ? 0.44 : 0.52;
+        b.telegraphKind = roll < 0.40 ? 'feathers' : (roll < 0.72 ? 'dive' : 'sonic_ring');
+        b.telegraphTimer = b.telegraphDuration;
+        b.aiTimer = cd;
+      } else {
+        // Final Boss Lord Malakor (3 Phases!)
+        if (b.phase === 1) {
+          b.telegraphDuration = 0.54;
+          b.telegraphKind = roll < 0.40 ? 'orbs' : (roll < 0.75 ? 'leap' : 'summon');
+          b.aiTimer = 2.05;
+        } else if (b.phase === 2) {
+          b.telegraphDuration = 0.46;
+          b.telegraphKind = roll < 0.30 ? 'orbs' : (roll < 0.55 ? 'meteors' : (roll < 0.80 ? 'breath' : 'leap'));
+          b.aiTimer = 1.60;
+        } else {
+          // Phase 3: Permanent Eclipse Finale!
+          b.telegraphDuration = 0.40;
+          b.telegraphKind = roll < 0.25 ? 'leap' : (roll < 0.50 ? 'abyss_dash' : (roll < 0.75 ? 'breath_meteor' : 'orbs'));
+          b.aiTimer = 1.30;
+        }
+        b.telegraphTimer = b.telegraphDuration;
+      }
+      b.vx = 0;
+    }
+
+    _executeBossAttack() {
       const b = this.boss;
       const p = this.player;
-      if (b.telegraphKind === 'orbs') {
-        b.aiState = 'orbs';
+      const kind = b.telegraphKind;
+      b.telegraphKind = null;
+      b.aiState = kind;
+
+      if (kind === 'bell_wave') {
+        this.audio.play('boss_roar', 0.65);
+        this.vfx.spawnStompShockwave(b.x + b.w / 2, 10 * TILE_SIZE - 4);
+        const count = b.phase >= 2 ? 2 : 1;
+        for (let k = 0; k < count; k++) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'shockwave',
+            x: b.x + b.w / 2 + b.facing * (20 + k * 56), y: 10 * TILE_SIZE - 36,
+            w: 44, h: 36, vx: b.facing * (340 + k * 60), vy: 0, dmg: 1, life: 2.5
+          });
+        }
+      } else if (kind === 'censer_arc') {
+        this.audio.play('fireball', 0.7);
+        const n = b.phase >= 2 ? 5 : 3;
+        for (let i = 0; i < n; i++) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'hell_orb', gravity: 580,
+            x: b.x + b.w / 2, y: b.y + 42, w: 26, h: 26,
+            vx: b.facing * (210 + i * 75), vy: -290 - i * 35, dmg: 1, life: 3.0
+          });
+        }
+      } else if (kind === 'ash_pillar') {
+        this.audio.play('fireball', 0.65);
+        const n = b.phase >= 2 ? 3 : 2;
+        for (let i = 0; i < n; i++) {
+          const px = clamp(p.x + (i - (n - 1) / 2) * 160, this.stage.bossArenaMinX + 40, this.stage.bossArenaMaxX - 60);
+          this.projectiles.push({
+            fromPlayer: false, kind: 'meteor',
+            x: px, y: 10 * TILE_SIZE - 16, w: 34, h: 92,
+            vx: 0, vy: -340, dmg: 1, life: 1.5
+          });
+        }
+      } else if (kind === 'bone_spear') {
+        this.audio.play('slash', 0.75);
+        const n = b.phase >= 2 ? 5 : 3;
+        for (let i = 0; i < n; i++) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'hell_orb',
+            x: b.x + (b.facing > 0 ? b.w : -20), y: b.y + 38 + i * 24,
+            w: 30, h: 18, vx: b.facing * (410 + i * 30), vy: (i - (n - 1) / 2) * 18, dmg: 1, life: 2.8
+          });
+        }
+      } else if (kind === 'bone_spikes') {
+        this.audio.play('boss_roar', 0.65);
+        const n = b.phase >= 2 ? 5 : 3;
+        for (let i = 0; i < n; i++) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'shockwave',
+            x: b.x + b.w / 2 + b.facing * (60 + i * 115), y: 10 * TILE_SIZE - 42,
+            w: 34, h: 42, vx: b.facing * 260, vy: 0, dmg: 1, life: 1.6
+          });
+        }
+      } else if (kind === 'armor_rush' || kind === 'abyss_dash') {
+        this.audio.play('boss_roar', 0.8);
+        b.vx = b.facing * (kind === 'abyss_dash' ? 560 : 470);
+        b.dashTimer = kind === 'abyss_dash' ? 0.72 : 0.68;
+      } else if (kind === 'feathers') {
+        this.audio.play('fireball', 0.7);
+        const n = b.phase >= 2 ? 7 : 5;
+        const baseA = Math.atan2((p.y + p.h / 2) - (b.y + b.h / 2), (p.x + p.w / 2) - (b.x + b.w / 2));
+        for (let i = 0; i < n; i++) {
+          const a = baseA + (i - (n - 1) / 2) * 0.22;
+          this.projectiles.push({
+            fromPlayer: false, kind: 'hell_orb',
+            x: b.x + b.w / 2, y: b.y + b.h / 2, w: 22, h: 22,
+            vx: Math.cos(a) * 350, vy: Math.sin(a) * 350, dmg: 1, life: 3.0
+          });
+        }
+      } else if (kind === 'dive') {
+        this.audio.play('boss_roar', 0.7);
+        b.x = clamp(p.x - b.w / 2 + p.w / 2, this.stage.bossArenaMinX + 20, this.stage.bossArenaMaxX - b.w - 20);
+        b.vy = 760;
+        b.diveTimer = 1.2;
+      } else if (kind === 'sonic_ring') {
+        this.audio.play('wonder', 0.7);
+        const n = b.phase >= 2 ? 10 : 8;
+        const gapIdx = Math.floor(Math.random() * n);
+        for (let i = 0; i < n; i++) {
+          if (i === gapIdx || i === (gapIdx + 1) % n) continue; // Guaranteed 65° safe gap!
+          const a = (i / n) * Math.PI * 2;
+          this.projectiles.push({
+            fromPlayer: false, kind: 'hell_orb',
+            x: b.x + b.w / 2, y: b.y + b.h / 2, w: 22, h: 22,
+            vx: Math.cos(a) * 260, vy: Math.sin(a) * 260, dmg: 1, life: 3.4
+          });
+        }
+      } else if (kind === 'orbs') {
         this.audio.play('fireball', 0.75);
-        const count = b.phase === 2 ? 4 : 3;
+        const count = b.phase === 3 ? 5 : (b.phase === 2 ? 4 : 3);
         for (let i = 0; i < count; i++) {
           this.projectiles.push({
             fromPlayer: false, kind: 'hell_orb',
-            x: b.x + (b.facing > 0 ? b.w : 0),
-            y: b.y + 52 + i * 28,
+            x: b.x + (b.facing > 0 ? b.w : 0), y: b.y + 48 + i * 26,
             w: 28, h: 28,
-            vx: b.facing * (290 + i * 45),
-            vy: (i - 1) * 38,
+            vx: b.facing * (300 + i * 42), vy: (i - (count - 1) / 2) * 36,
             dmg: 1, life: 3.4
           });
         }
-      } else if (b.telegraphKind === 'leap') {
-        b.aiState = 'leap';
+      } else if (kind === 'leap') {
         b.vy = -660;
-        b.vx = Math.sign(p.x - b.x) * 260;
-      } else {
-        b.aiState = 'special';
-        b.vx = b.facing * 120;
-        if (b.phase === 2) {
-          this.audio.play('boss_roar', 0.65);
-          for (let i = 0; i < 4; i++) {
-            this.projectiles.push({
-              fromPlayer: false, kind: 'meteor',
-              x: this.stage.bossArenaMinX + 120 + i * 280 + Math.random() * 90,
-              y: -60 - i * 80,
-              w: 36, h: 36,
-              vx: -40, vy: 360, dmg: 1, life: 3.2
-            });
-          }
-        } else {
-          const aliveImps = this.enemies.filter(e => e.alive && e.x > this.stage.bossArenaMinX).length;
-          if (aliveImps < 2) {
-            this.enemies.push(this._createEnemy('imp', b.x + b.facing * 80, 8 * TILE_SIZE, Date.now()));
-          }
+        b.vx = Math.sign(p.x - b.x) * (b.phase >= 3 ? 310 : 260);
+      } else if (kind === 'summon') {
+        const aliveImps = this.enemies.filter(e => e.alive && e.x > this.stage.bossArenaMinX).length;
+        if (aliveImps < 2) {
+          this.enemies.push(this._createEnemy('imp', b.x + b.facing * 80, 8 * TILE_SIZE, Date.now()));
         }
+      } else if (kind === 'meteors' || kind === 'breath_meteor') {
+        this.audio.play('boss_roar', 0.75);
+        const mCount = kind === 'breath_meteor' ? 3 : 4;
+        for (let i = 0; i < mCount; i++) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'meteor',
+            x: this.stage.bossArenaMinX + 110 + i * 290 + Math.random() * 80,
+            y: -60 - i * 80, w: 36, h: 36, vx: -40, vy: 360, dmg: 1, life: 3.2
+          });
+        }
+        if (kind === 'breath_meteor') {
+          this.bossBreathBeam = { x: 0, y: 0, w: 540, h: 58, timer: 1.05, maxTimer: 1.05 };
+          this.audio.playCombat('thunder');
+        }
+      } else if (kind === 'breath') {
+        this.audio.playCombat('thunder');
+        this.audio.play('boss_roar', 0.8);
+        this.bossBreathBeam = { x: 0, y: 0, w: 560, h: 62, timer: 1.15, maxTimer: 1.15 };
       }
-      b.telegraphKind = null;
     }
 
-    _damageBoss(dmg, isCrit = false) {
+    _damageBoss(dmg, isCrit = false, fromPet = false) {
       const b = this.boss;
-      if (!b || !b.alive) return;
+      if (!b || !b.alive || b.phaseInvuln > 0) return;
+
+      const prevHp = b.hp;
       b.hp -= dmg;
       b.hurtTimer = 0.14;
-      this.hitStop = isCrit ? 0.06 : 0.038;
-      this._shake(isCrit ? 0.18 : 0.12, isCrit ? 8.5 : 5.5);
-      this._registerComboHit();
-      this.audio.playCombat(isCrit ? 'crit' : 'hit');
-      this.vfx.spawnHitImpact(b.x + b.w / 2, b.y + b.h * 0.45, this.player.facing, this.rpg.swordTier, isCrit, false);
-      this.vfx.spawnPopup(b.x + b.w / 2, b.y + 12, isCrit ? `CRIT! -${dmg} ✦` : `-${dmg}`, isCrit ? '#ffe566' : '#ffffff', isCrit ? 'crit' : 'normal');
+
+      // Phase Threshold Clamping & Dramatic Transitions!
+      if (b.maxPhases === 3) {
+        const p2Thresh = Math.floor(b.maxHp * 0.667); // 132
+        const p3Thresh = Math.floor(b.maxHp * 0.333); // 66
+        if (b.phase === 1 && prevHp > p2Thresh && b.hp <= p2Thresh) {
+          b.hp = p2Thresh;
+          b.phase = 2;
+          b.phaseInvuln = 0.9;
+          this.audio.play('boss_roar', 0.9);
+          this.audio.setBossPhase(2);
+          this._shake(0.7, 14);
+          this._spawnParticles(b.x + b.w / 2, b.y + b.h / 2, '#ff3344', 45, 380);
+          // Princess Seraphina 1st Silver Blessing (+2 HP drop!)
+          this._spawnPotionDrop(this.stage.princessAltar.x, this.stage.princessAltar.y + 40, 2);
+          this._showBanner('🔥 페이즈 2 — 붉은 일식의 분노!', '세라피나: "노팡, 내 은빛 축복을 받아줘! 번개가 쏟아질 땐 발판 위로 피해!"', 4.0);
+        } else if (b.phase === 2 && prevHp > p3Thresh && b.hp <= p3Thresh) {
+          b.hp = p3Thresh;
+          b.phase = 3;
+          b.phaseInvuln = 1.0;
+          b.stunTimer = 1.2; // Princess Dawn Wave shatters Malakor's barrier!
+          this.princessDawnTimer = 2.6;
+          this.dawnBladeTimer = 8.0; // +1 dmg Dawn Aura on Nopang's blade!
+          this.rpg.magicCount = Math.min(9, this.rpg.magicCount + 2);
+          this._spawnPotionDrop(this.stage.princessAltar.x, this.stage.princessAltar.y + 40, 2);
+          this.audio.playCombat('dawn_wave');
+          this.audio.setBossPhase(3); // 0.5s silence + C# Minor (+1 semitone) explosion!
+          this._shake(0.85, 16);
+          this._spawnParticles(this.stage.princessAltar.x, this.stage.princessAltar.y, '#7ef2ff', 55, 420);
+          this._showBanner('👑 페이즈 3 — 공주의 여명의 파동 & 영구 일식!', '세라피나: "더는 묶여만 있지 않겠어! 내 마지막 여명을 받아 모두 함께 끝내자!"', 4.5);
+          if (this.pets.length >= 3) {
+            this._showPetToast('벨리·보니·루루: "공주님의 빛이 돌아왔다! 지금이야, 최후의 일격을!"', 4.0);
+          }
+        }
+      } else if (b.maxPhases === 2) {
+        const half = Math.floor(b.maxHp * 0.5);
+        if (b.phase === 1 && prevHp > half && b.hp <= half) {
+          b.hp = half;
+          b.phase = 2;
+          b.phaseInvuln = 0.85;
+          this.audio.play('boss_roar', 0.9);
+          this.audio.setBossPhase(2);
+          this._shake(0.6, 12);
+          this._spawnParticles(b.x + b.w / 2, b.y + b.h / 2, '#ff6b2b', 38, 340);
+          this._showBanner(`🔥 ${b.name} — 광폭화 페이즈 2!`, '공격 속도와 탄막이 거세집니다! 붉은 안광을 노려 퍼펙트 패리!', 3.2);
+        }
+      }
+
+      if (!fromPet) {
+        this.hitStop = isCrit ? 0.06 : 0.036;
+        this._shake(isCrit ? 0.18 : 0.12, isCrit ? 8.5 : 5.5);
+        this._registerComboHit();
+        this.audio.playCombat(isCrit ? 'crit' : 'hit');
+        this.vfx.spawnHitImpact(b.x + b.w / 2, b.y + b.h * 0.45, this.player.facing, this.rpg.swordTier, isCrit, false);
+      }
+      this.vfx.spawnPopup(
+        b.x + b.w / 2, b.y + 12,
+        fromPet ? `-${dmg}` : (isCrit ? `CRIT! -${dmg} ✦` : `-${dmg}`),
+        fromPet ? '#bae6fd' : (isCrit ? '#ffe566' : '#ffffff'),
+        fromPet ? 'pet' : (isCrit ? 'crit' : 'normal')
+      );
 
       if (b.hp <= 0) {
-        b.alive = false; b.hp = 0;
-        this.rpg.score += 5000; this.rpg.gold += 300;
-        this.audio.play('victory', 0.9);
-        this.audio.stopBgm();
+        b.alive = false;
+        b.hp = 0;
+        this.bossDefeated = true;
+        this.bossBreathBeam = null;
+        this.projectiles = [];
+        this.rpg.score += this.stage.bossRewardScore || 2000;
+        this.rpg.gold += this.stage.bossRewardGold || 100;
+        this.rpg.stagesCleared[this.stageIdx] = true;
+
+        this.audio.stopBgm(true);
         this._shake(0.8, 16);
         this.vfx.spawnPerfectParry(b.x + b.w / 2, b.y + b.h / 2);
-        this._spawnParticles(b.x + b.w / 2, b.y + b.h / 2, '#ffd95a', 65, 420);
-        setTimeout(() => this._showVictory(), 1200);
+        this._spawnParticles(b.x + b.w / 2, b.y + b.h / 2, '#ffd95a', 70, 440);
+
+        const wrap = document.getElementById('stage-wrap');
+        if (wrap) wrap.classList.remove('boss-active');
+
+        if (b.type === 'malakor') {
+          // FINAL BOSS DEFEATED -> PRINCESS SERAPHINA FREED -> TRUE ENDING CUTSCENE!
+          this.princessFreed = true;
+          this.princessDawnTimer = 3.0;
+          this.audio.play('victory', 0.9);
+          this._showBanner('🌟 붉은 일식 붕괴 — 세라피나 공주 해방!', '말라코르가 소멸하고 원더 대륙에 찬란한 여명이 쏟아집니다!', 2.4);
+          setTimeout(() => this._launchTrueEndingCutscene(), 1900);
+        } else {
+          // STAGE 1~3 BOSS PURIFICATION -> MINI-PET RECRUITMENT!
+          const petId = this.stage.rewardPet;
+          if (petId && !this.rpg.pets.includes(petId)) {
+            this.rpg.pets.push(petId);
+            this._initMiniPets();
+          }
+          this.audio.playPurifyJingle(petId);
+          setTimeout(() => {
+            const dlg = STORY.BOSS_DIALOGUES[b.type];
+            if (dlg && dlg.purify) {
+              this.startCutscene({
+                mode: 'compact',
+                entries: dlg.purify,
+                onComplete: () => this._completeStage()
+              });
+            } else {
+              this._completeStage();
+            }
+          }, 950);
+        }
       }
     }
 
-    _hurtPlayer(rawDmg, ignoreInvuln = false) {
+    _hurtPlayer(rawDmg, ignoreInvuln = false, ignoreArmorAndBreakGuard = false) {
       const p = this.player;
       if (!ignoreInvuln && p.invuln > 0) return;
+
+      // Princess Silver Star Shard 1-Hit Barrier!
+      if (p.silverShield && !ignoreInvuln) {
+        p.silverShield = false;
+        p.invuln = 1.0;
+        this.audio.playCombat('just_parry');
+        this._spawnParticles(p.x + p.w / 2, p.y + p.h / 2, '#7ef2ff', 28, 280);
+        this.vfx.spawnPopup(p.x + p.w / 2, p.y - 20, '✧ 은빛 별 보호막 방어!', '#7ef2ff', 'guard');
+        return;
+      }
+
       const armor = this.getArmor();
       const shield = this.getShield();
-      const dmg = Math.max(1, Math.round(rawDmg * (1 - armor.dmgReduce)));
+      const dmg = ignoreArmorAndBreakGuard
+        ? rawDmg
+        : Math.max(1, Math.round(rawDmg * (1 - armor.dmgReduce)));
       p.hp = Math.max(0, p.hp - dmg);
       p.invuln = shield.reflect ? 1.55 : 1.15;
       p.vy = -340;
@@ -1562,6 +2635,12 @@
       this._shake(0.24, 9);
       this.vfx.spawnHurtVignette();
       this._spawnParticles(p.x + p.w / 2, p.y + p.h / 2, '#ff3355', 16, 220);
+
+      if (this.pets.length > 0 && this.petToastCooldown <= 0 && p.hp > 0) {
+        const randPet = this.pets[Math.floor(Math.random() * this.pets.length)];
+        const info = STORY.PET_INFO[randPet.id];
+        if (info && info.quotes.hurt) this._showPetToast(info.quotes.hurt, 2.6);
+      }
       if (p.hp <= 0) {
         this._triggerGameOver('노팡이 디아블로월드의 어둠에 쓰러졌습니다...');
       }
@@ -1570,11 +2649,31 @@
     _updateProjectiles(dt) {
       const p = this.player;
       const shield = this.getShield();
+      const bonyPet = this.pets.find(pt => pt.id === 'bony');
+
       for (const pr of this.projectiles) {
         pr.life -= dt;
         if (pr.life <= 0) continue;
+
+        // Lulu homing starbolt gentle steer
+        if (pr.homing) {
+          let tx = null, ty = null;
+          if (this.boss && this.boss.alive) { tx = this.boss.x + this.boss.w / 2; ty = this.boss.y + this.boss.h * 0.45; }
+          else {
+            const ne = this.enemies.find(e => e.alive && Math.hypot(e.x - pr.x, e.y - pr.y) < 320);
+            if (ne) { tx = ne.x + ne.w / 2; ty = ne.y + ne.h / 2; }
+          }
+          if (tx !== null) {
+            const ang = Math.atan2(ty - pr.y, tx - pr.x);
+            pr.vx += (Math.cos(ang) * 520 - pr.vx) * Math.min(1, dt * 6);
+            pr.vy += (Math.sin(ang) * 520 - pr.vy) * Math.min(1, dt * 6);
+          }
+        }
+
+        if (pr.gravity) pr.vy += pr.gravity * dt;
         pr.x += pr.vx * dt;
         pr.y += pr.vy * dt;
+
         if (pr.kind === 'fireball') {
           if (!pr.trail) pr.trail = [];
           pr.trail.unshift({ x: pr.x + pr.w / 2, y: pr.y + pr.h / 2 });
@@ -1598,26 +2697,42 @@
             for (const e of this.enemies) {
               if (e.alive && aabb(pr, e)) {
                 if (pr.kind === 'fireball') this.vfx.spawnFireballExplosion(pr.x + pr.w / 2, pr.y + pr.h / 2);
-                this._damageEnemy(e, pr.dmg, Math.sign(pr.vx) * 200, pr.kind === 'sword_wave');
+                this._damageEnemy(e, pr.dmg, Math.sign(pr.vx) * 200, pr.kind === 'sword_wave', !!pr.isPet);
                 if (!pr.pierce) pr.life = 0;
               }
             }
             if (this.boss && this.boss.alive && aabb(pr, this.boss)) {
-              if (pr.kind === 'fireball') this.vfx.spawnFireballExplosion(pr.x + pr.w / 2, pr.y + pr.h / 2);
-              this._damageBoss(pr.dmg, pr.kind === 'sword_wave');
-              if (!pr.pierce) pr.life = 0;
+              // Boss sword_wave 0.55x + 1-hit balance fix (UX Section 3.2)
+              if (pr.kind === 'sword_wave') {
+                if (!pr.hitBoss) {
+                  pr.hitBoss = true;
+                  const waveDmg = Math.max(1, Math.round(pr.dmg * 0.55));
+                  this._damageBoss(waveDmg, false, false);
+                }
+              } else {
+                if (pr.kind === 'fireball') this.vfx.spawnFireballExplosion(pr.x + pr.w / 2, pr.y + pr.h / 2);
+                this._damageBoss(Math.min(pr.kind === 'fireball' ? 3 : pr.dmg, pr.dmg), false, !!pr.isPet);
+                if (!pr.pierce) pr.life = 0;
+              }
             }
           }
         } else if (aabb(pr, p)) {
           const incomingFromFront = (pr.vx < 0 && p.facing > 0) || (pr.vx > 0 && p.facing < 0);
           if (p.isGuarding && p.justGuardTimer > 0 && incomingFromFront) {
-            // PERFECT PARRY reflects ANY frontal projectile at 2.2x speed!
             this._triggerPerfectParry(p.x + p.w / 2 + p.facing * 24, p.y + 32, null);
             pr.fromPlayer = true;
             pr.vx = -pr.vx * 2.2;
             pr.vy = -40;
             pr.dmg = 5;
             pr.life = 2.4;
+          } else if (bonyPet && bonyPet.guardCooldown <= 0 && !p.isGuarding && p.justGuardTimer <= 0 && p.invuln <= 0 && pr.kind !== 'meteor') {
+            // MAJ-03 Safe Auto-Guard: NEVER steals Nopang's Perfect Parry!
+            bonyPet.guardCooldown = 9.0;
+            pr.life = 0;
+            this.audio.playCombat('guard_clang');
+            this.vfx.spawnGuardBlock(p.x + p.w / 2, p.y + 30, p.facing);
+            this.vfx.spawnPopup(p.x + p.w / 2, p.y - 20, '🛡 보니 자동 방어!', '#7ef2ff', 'guard');
+            if (this.petToastCooldown <= 0) this._showPetToast(STORY.PET_INFO.bony.quotes.guard, 2.5);
           } else if (incomingFromFront && pr.kind !== 'meteor' && (p.isGuarding || Math.random() <= shield.blockChance)) {
             this.audio.playCombat('guard_clang');
             p.shieldFlash = 0.25;
@@ -1654,16 +2769,22 @@
       }
       for (const d of this.drops) {
         d.life -= dt;
-        d.vy = Math.min(720, d.vy + 1200 * dt);
+        if (d.spiral) {
+          d.vx = Math.sin(d.life * 5) * 110;
+        } else {
+          d.vy = Math.min(720, d.vy + 1200 * dt);
+        }
         d.x += d.vx * dt;
         d.y += d.vy * dt;
-        const ty = Math.floor((d.y + d.h) / TILE_SIZE);
-        const tx = Math.floor((d.x + d.w / 2) / TILE_SIZE);
-        if (this._isSolid(this._tileAt(tx, ty))) {
-          d.y = ty * TILE_SIZE - d.h;
-          d.vy = -d.vy * 0.45;
-          d.vx *= 0.78;
-          if (Math.abs(d.vy) < 40) d.vy = 0;
+        if (!d.ignoreTiles) {
+          const ty = Math.floor((d.y + d.h) / TILE_SIZE);
+          const tx = Math.floor((d.x + d.w / 2) / TILE_SIZE);
+          if (this._isSolid(this._tileAt(tx, ty))) {
+            d.y = ty * TILE_SIZE - d.h;
+            d.vy = -d.vy * 0.45;
+            d.vx *= 0.78;
+            if (Math.abs(d.vy) < 40) d.vy = 0;
+          }
         }
         if (aabb(p, d)) {
           d.life = 0;
@@ -1673,9 +2794,10 @@
             this.audio.play('coin', 0.6);
             this.vfx.spawnPopup(d.x, d.y - 8, `+${d.value}G`, '#ffd95a');
           } else if (d.kind === 'potion') {
-            p.hp = Math.min(p.maxHp, p.hp + 3);
+            const amt = d.healAmount || 3;
+            p.hp = Math.min(p.maxHp, p.hp + amt);
             this.audio.play('buy', 0.7);
-            this.vfx.spawnPopup(d.x, d.y - 10, '❤️ 체력 +3 회복!', '#ff6d88');
+            this.vfx.spawnPopup(d.x, d.y - 10, `❤️ 체력 +${amt} 회복!`, '#ff6d88');
           }
         }
       }
@@ -1696,58 +2818,94 @@
 
     _completeStage() {
       this.state = 'stage_clear';
-      this.audio.stopBgm();
+      this.audio.stopBgm(true);
       this.audio.play('victory', 0.8);
       const timeBonus = Math.round(this.stageTimeLeft * 5);
       this.rpg.score += 1000 + timeBonus;
       this.rpg.gold += 45;
+      const petInfo = this.stage.rewardPet ? STORY.PET_INFO[this.stage.rewardPet] : null;
       document.getElementById('clear-title').textContent = `⚔ ${this.stage.name} 정화 완료!`;
       document.getElementById('clear-stats').innerHTML = `
+        <div style="color:#ffd86b; margin-bottom:6px;">${this.stage.clearQuote}</div>
+        ${petInfo ? `🐾 신규 동반자 미니펫 영입: <b style="color:${petInfo.color}">${petInfo.name} (${petInfo.title})</b> — ${petInfo.desc}<br/>` : ''}
         획득 골드 보너스: <b>+45 G</b> (보유 ${this.rpg.gold} G)<br/>
-        원더 시드: <b>${this.rpg.wonderSeeds[this.stageIdx] ? '🌟 획득 완료!' : '미획득'}</b><br/>
+        원더 시드: <b>${this.rpg.wonderSeeds[this.stageIdx] ? '🌟 획득' : '미획득'}</b> · 은빛 별 조각: <b>${this.rpg.starShards[this.stageIdx] ? '✧ 획득' : '미획득'}</b><br/>
         누적 점수: <b>${this.rpg.score.toLocaleString()} 점</b>
       `;
+      this._renderWorldMapCanvas(document.getElementById('clear-worldmap-canvas'));
       document.getElementById('overlay-stage-clear').classList.remove('hidden');
     }
 
     nextStage() {
       if (this.stageIdx + 1 < STAGES.length) this.loadStage(this.stageIdx + 1);
-      else this._showVictory();
+      else this._launchTrueEndingCutscene();
+    }
+
+    _launchTrueEndingCutscene() {
+      const entries = [];
+      STORY.ENDING_SCENES.forEach(sc => {
+        sc.lines.forEach(line => {
+          entries.push({ sceneKey: sc.sceneKey, speaker: sc.speaker, portrait: sc.portrait, text: line });
+        });
+      });
+      this.audio.startBgm('ending', 0.8);
+      this.startCutscene({
+        mode: 'full',
+        entries,
+        onComplete: () => this._showVictory()
+      });
     }
 
     _showVictory() {
       this.state = 'victory';
       const seeds = this.rpg.wonderSeeds.filter(Boolean).length;
+      const stars = this.rpg.starShards.filter(Boolean).length;
+      const survival = this.rpg.deaths === 0 ? 10 : (this.rpg.deaths <= 2 ? 5 : 0);
+      const rankScore = 40 + seeds * 7.5 + stars * 5 + survival;
+      const rankObj = STORY.ENDING_RANKS.find(r => rankScore >= r.minScore) || STORY.ENDING_RANKS[3];
+
+      const badge = document.getElementById('victory-rank-badge');
+      const title = document.getElementById('victory-rank-title');
+      const quote = document.getElementById('victory-rank-quote');
+      if (badge) { badge.textContent = `${rankObj.rank} RANK`; badge.style.color = rankObj.color; badge.style.borderColor = rankObj.color; }
+      if (title) title.textContent = rankObj.title;
+      if (quote) quote.textContent = rankObj.quote;
+
       document.getElementById('victory-stats').innerHTML = `
-        최종 점수: <b>${this.rpg.score.toLocaleString()} 점</b><br/>
-        보유 골드: <b>${this.rpg.gold} G</b> | 원더 시드: <b>${seeds} / 3 🌟</b><br/>
-        최종 장비: ${this.getSword().name} · ${this.getShield().name} · ${this.getArmor().name}
+        최종 점수: <b>${this.rpg.score.toLocaleString()} 점</b> | 최고 콤보: <b>${this.maxCombo} HIT</b><br/>
+        원더 시드: <b>${seeds} / 4 🌟</b> | 은빛 별 조각: <b>${stars} / 4 ✧</b> | 정화 수호자: <b>${this.rpg.pets.length} / 3 🐾</b><br/>
+        최종 장비: ${this.getSword().name} · ${this.getShield().name} · ${this.getArmor().name} · ${this.getBoots().name}
       `;
       document.getElementById('overlay-victory').classList.remove('hidden');
     }
 
     _triggerGameOver(reason) {
       this.state = 'gameover';
-      this.audio.stopBgm();
+      this.rpg.deaths++;
+      this.audio.startBgm('gameover', 0.4);
       document.getElementById('gameover-reason').textContent = reason;
+      const cpBtn = document.getElementById('btn-retry-checkpoint');
+      if (cpBtn) cpBtn.classList.toggle('hidden', !this.checkpointReached);
       document.getElementById('overlay-gameover').classList.remove('hidden');
     }
 
-    retryStage() { this.loadStage(this.stageIdx); }
+    retryStage() { this.loadStage(this.stageIdx, false); }
+    retryFromCheckpoint() { this.loadStage(this.stageIdx, true); }
 
     returnToTitle() {
       this.state = 'title';
-      this.audio.stopBgm();
       this._hideAllOverlays();
+      const wrap = document.getElementById('stage-wrap');
+      if (wrap) { wrap.classList.remove('boss-active'); wrap.classList.remove('vertical-stage'); }
       document.getElementById('overlay-title').classList.remove('hidden');
+      this.audio.startBgm('title', 0.8);
     }
 
     _syncHud() {
       if (!this.player || !this.stage) return;
       const p = this.player;
-      const hpRatio = Math.max(0, Math.min(1, p.hp / Math.max(1, p.maxHp)));
+      const hpRatio = clamp(p.hp / Math.max(1, p.maxHp), 0, 1);
 
-      // [UI-02] Unified Diablo Vitality Orb + HP Fraction + Color-Coded Gear Tier Pills!
       const orbFill = document.getElementById('orb-liquid');
       const orbTrail = document.getElementById('orb-trail');
       const orbWrap = document.getElementById('vitality-orb');
@@ -1756,7 +2914,10 @@
       if (orbFill) orbFill.style.height = pctStr;
       if (orbTrail) orbTrail.style.height = pctStr;
       if (orbTxt) orbTxt.textContent = `${p.hp}/${p.maxHp}`;
-      if (orbWrap) orbWrap.classList.toggle('low-hp', p.hp <= 2);
+      if (orbWrap) {
+        orbWrap.classList.toggle('low-hp', p.hp <= 2);
+        orbWrap.classList.toggle('silver-shield', !!p.silverShield);
+      }
 
       const syncGearPill = (id, tier) => {
         const el = document.getElementById(id);
@@ -1775,8 +2936,25 @@
       setTxt('hud-stage', `${this.stage.code}: ${this.stage.name}`);
       setTxt('hud-timer', `⏳ ${Math.max(0, Math.ceil(this.stageTimeLeft))}`);
       setTxt('hud-seed', this.rpg.wonderSeeds[this.stageIdx] ? '🌟 SEED' : '☆ SEED');
+      setTxt('hud-star', this.rpg.starShards[this.stageIdx] ? '✦ STAR' : '✧ STAR');
 
-      // [UI-01] Sync Magic Touch Button Dual-State (Fireball vs Thunder!)
+      // Mini-Pet HUD Rack
+      const petHud = document.getElementById('pet-hud');
+      if (petHud && this.pets.length > 0 && this.state === 'playing') {
+        petHud.classList.remove('hidden');
+        const icons = { belli: '🔔', bony: '🛡', lulu: '🦉' };
+        petHud.innerHTML = this.pets.map(pt => {
+          const info = STORY.PET_INFO[pt.id];
+          const extraCls = (pt.id === 'bony' && pt.guardCooldown <= 0) ? ' guard-ready'
+            : ((pt.id === 'lulu' && pt.warnTimer > 0) ? ' warn-flash' : '');
+          const sub = pt.id === 'bony' && pt.guardCooldown > 0 ? ` ${Math.ceil(pt.guardCooldown)}s` : '';
+          return `<span class="pet-slot active${extraCls}">${icons[pt.id]}<span class="pet-lbl">${info.name}${sub}</span></span>`;
+        }).join('');
+      } else if (petHud) {
+        petHud.classList.add('hidden');
+      }
+
+      // Magic Button Dual-State
       const mBtn = document.getElementById('btn-magic');
       const mBadge = document.getElementById('magic-count-badge');
       const mLbl = document.getElementById('magic-btn-label');
@@ -1792,22 +2970,28 @@
       if (svgFire) svgFire.classList.toggle('hidden', isThunder);
       if (svgThunder) svgThunder.classList.toggle('hidden', !isThunder);
 
-      // Slash button 3-Stage Combo Ring indicator
       const sBtn = document.getElementById('btn-slash');
       if (sBtn) sBtn.dataset.combo = String(p.comboWindow > 0 ? p.comboStep : 0);
-
-      // Guard button Just-Guard golden flash ring
       const gBtn = document.getElementById('btn-guard');
       if (gBtn) gBtn.classList.toggle('just-window', p.isGuarding && p.justGuardTimer > 0);
 
-      // [UI-03] Contextual '입장' Door Button dimming during combat
+      // Contextual Door / Drop-Through Button (debounced 0.08s!)
       const upBtn = document.getElementById('btn-up');
-      if (upBtn) upBtn.dataset.doorNearby = this.nearbyDoor ? 'true' : 'false';
+      const upLbl = document.getElementById('btn-up-label');
+      const svgDoor = document.getElementById('svg-btn-door');
+      const svgDrop = document.getElementById('svg-btn-drop');
+      if (upBtn) {
+        const mode = this.nearbyDoor ? 'door' : (p.onOneWayTime >= 0.08 ? 'drop' : 'idle');
+        upBtn.dataset.mode = mode;
+        if (upLbl) upLbl.textContent = mode === 'drop' ? '하강' : '입장';
+        if (svgDoor) svgDoor.classList.toggle('hidden', mode === 'drop');
+        if (svgDrop) svgDrop.classList.toggle('hidden', mode !== 'drop');
+      }
 
       // Live HIT COMBO Meter
       const comboHud = document.getElementById('combo-hud');
       if (comboHud) {
-        if (this.hitCombo >= 2) {
+        if (this.hitCombo >= 2 && this.state === 'playing') {
           comboHud.classList.remove('hidden');
           setTxt('combo-count', `${this.hitCombo}`);
           const rank = this.hitCombo >= 20 ? 'ECLIPSE LORD!!!'
@@ -1821,25 +3005,27 @@
                 : (this.hitCombo >= 5 ? '#ffd23f' : '#7ce8ff'));
           }
           const bar = document.getElementById('combo-bar-fill');
-          if (bar) bar.style.width = `${Math.max(0, Math.min(100, (this.hitComboTimer / 3.2) * 100))}%`;
+          if (bar) bar.style.width = `${clamp((this.hitComboTimer / 3.2) * 100, 0, 100)}%`;
         } else {
           comboHud.classList.add('hidden');
         }
       }
 
-      // [UI-04] Boss HP Bar with delayed trail + shatterable diamond phase gems!
+      // Boss HP Bar with dynamic phase gems
       const bossBar = document.getElementById('boss-hud');
       if (bossBar) {
-        if (this.boss && this.boss.alive) {
+        if (this.boss && this.boss.alive && this.state === 'playing') {
           bossBar.classList.remove('hidden');
           const pct = Math.max(0, (this.boss.hp / this.boss.maxHp) * 100);
-          setTxt('boss-name', this.boss.name + (this.boss.phase === 2 ? ' [붉은 일식 각성]' : ''));
+          const pTag = this.boss.phase === 3 ? ' [영구 일식의 종말]' : (this.boss.phase === 2 ? ' [광폭화 페이즈 2]' : '');
+          setTxt('boss-name', `${this.boss.name}${pTag} (${Math.ceil(this.boss.hp)}/${this.boss.maxHp})`);
           document.getElementById('boss-fill').style.width = `${pct}%`;
           const trail = document.getElementById('boss-trail');
           if (trail) trail.style.width = `${Math.max(0, (this.bossTrailHp / this.boss.maxHp) * 100)}%`;
-          [25, 55, 75].forEach(th => {
-            const g = document.getElementById(`boss-gem-${th}`);
-            if (g) g.classList.toggle('broken', pct < th);
+          const gems = document.querySelectorAll('#boss-gems .boss-gem');
+          gems.forEach(g => {
+            const th = parseFloat(g.dataset.threshold || '50');
+            g.classList.toggle('broken', pct <= th);
           });
         } else {
           bossBar.classList.add('hidden');
@@ -1847,7 +3033,7 @@
       }
     }
 
-    // === RENDER PIPELINE (Full Z0 -> Z11 Diablo + Combat VFX Hierarchy!) ===
+    // === RENDER PIPELINE ===
     _render() {
       const ctx = this.ctx;
       ctx.save();
@@ -1869,7 +3055,6 @@
         return;
       }
 
-      // Micro camera zoom-in on Perfect Parry + directional screen shake
       if (this.vfx.zoomPulse > 0) {
         const z = 1 + (this.vfx.zoomPulse / 0.28) * 0.055;
         ctx.translate(VW / 2, VH / 2);
@@ -1882,19 +3067,22 @@
         ctx.translate(dx, dy);
       }
 
-      // Z0~Z1: Dark Grotesque Diablo Parallax Background
-      const bg = this.images[this.stage.bgKey];
-      if (bg) {
-        const bgW = 1920 * (VH / 540);
-        const scrollX = (this.camX * 0.28) % bgW;
-        ctx.drawImage(bg, -scrollX, 0, bgW, VH);
-        ctx.drawImage(bg, bgW - scrollX, 0, bgW, VH);
+      // Z0~Z1 Background (Vertical Spire Procedural Parallax vs Horizontal Stage BG)
+      if (this.stage.theme === 'spire') {
+        this.art.renderSpireBackground(ctx, VW, VH, this.camX, this.camY, this.stage.height * TILE_SIZE, this.time, this.wonderActive);
       } else {
-        ctx.fillStyle = '#0d0911';
-        ctx.fillRect(0, 0, VW, VH);
+        const bg = this.images[this.stage.bgKey];
+        if (bg) {
+          const bgW = 1920 * (VH / 540);
+          const scrollX = (this.camX * 0.28) % bgW;
+          ctx.drawImage(bg, -scrollX, 0, bgW, VH);
+          ctx.drawImage(bg, bgW - scrollX, 0, bgW, VH);
+        } else {
+          ctx.fillStyle = '#0d0911';
+          ctx.fillRect(0, 0, VW, VH);
+        }
       }
 
-      // Wonder Eclipse sky tint wash
       if (this.wonderActive) {
         const pulse = 0.26 + 0.10 * Math.sin(this.time * 6);
         const wg = ctx.createRadialGradient(VW / 2, VH * 0.3, 60, VW / 2, VH / 2, VW * 0.75);
@@ -1905,68 +3093,81 @@
         ctx.fillRect(0, 0, VW, VH);
       }
 
-      // Z2~Z3: Diablo God-Rays, Stage 3 Eclipse Corona, Wonder Runes, Low Rolling Fog!
       this.vfx.renderBackgroundAtmosphere(
-        ctx, this.stage.id, this.camX, this.time, this.wonderActive,
-        !!(this.boss && this.boss.alive && this.boss.phase === 2)
+        ctx, this.stage.theme, this.camX, this.time, this.wonderActive,
+        !!(this.boss && this.boss.alive && this.boss.phase >= 2)
       );
       this._renderEmbers(ctx);
 
-      // Z4~Z9: WORLD LAYER
-      const camY = 48;
+      // WORLD LAYER (2-Axis Camera!)
       ctx.save();
-      ctx.translate(-Math.round(this.camX), -camY);
+      ctx.translate(-Math.round(this.camX), -Math.round(this.camY));
 
-      // Ornate PIL Gothic Braziers (strict 3-tile solid ground + clearance box!)
       this.vfx.renderWorldBraziers(
         ctx, this.camX, this.stage, this.grid,
         this.doors, this.shrines, this.chests, this.coins,
         this.images.prop_brazier, this.time
       );
-
-      // Stage 2 Undulating Molten Lava inside Pits!
       this.vfx.renderStage2PitLava(ctx, this.camX, this.stage, this.grid, this.time);
 
+      // Stage 3 Wonder Vortex visual wind column
+      if (this.wonderActive && this.stage.wonderVortexBox) {
+        const vb = this.stage.wonderVortexBox;
+        for (let ty = Math.floor(vb.y / TILE_SIZE); ty < Math.ceil((vb.y + vb.h) / TILE_SIZE); ty++) {
+          for (let tx = Math.floor(vb.x / TILE_SIZE); tx < Math.ceil((vb.x + vb.w) / TILE_SIZE); tx++) {
+            this.art.renderUpdraftTile(ctx, tx * TILE_SIZE, ty * TILE_SIZE, TILE_SIZE, this.time, true);
+          }
+        }
+      }
+
+      // Stage 4 Princess Seraphina on Thorn Altar in background of Final Boss Arena!
+      if (this.stage.princessAltar) {
+        this.art.renderPrincessAltar(
+          ctx, this.stage.princessAltar.x, this.stage.princessAltar.y,
+          this.princessFreed, this.princessDawnTimer, this.time
+        );
+      }
+
       this._renderTiles(ctx);
-      this._renderPropsAndGoal(ctx);
+      this._renderPropsAndCheckpoint(ctx);
       this._renderCollectibles(ctx);
+      this._renderPendulums(ctx);
       this._renderEnemies(ctx);
       if (this.boss && this.boss.alive) this._renderBoss(ctx);
+      this._renderBossBreathBeam(ctx);
+      this._renderMiniPets(ctx);
       this._renderPlayer(ctx);
       this._renderProjectiles(ctx);
       this._renderParticles(ctx);
-
-      // L3/L4/L6: High-Impact Combat Slashes, Starbursts, Guard/Parry Bursts, Thunder Bolts, Damage Popups!
       this.vfx.renderWorldCombatVFX(ctx, this.time);
 
       ctx.restore();
 
-      // Z10: Clean Smooth Top Vignette + Edge Vignette + Berserk/Hurt/Parry Screen FX!
       this.vfx.renderForegroundAndScreenFX(
         ctx, this.stage.id, this.camX, this.time,
         this.player && this.player.hp <= 2,
         this.wonderActive && this.stage.wonderType === 'berserk_giant'
       );
 
-      // Story / Wonder Banner
-      if (this.bannerTimer > 0) {
+      // Story / Wonder / Memory Whisper Banner
+      if (this.bannerTimer > 0 && this.state === 'playing') {
         const a = Math.min(1, this.bannerTimer * 1.4);
         ctx.save();
         ctx.globalAlpha = a;
-        ctx.fillStyle = 'rgba(12, 8, 18, 0.88)';
+        ctx.fillStyle = 'rgba(12, 8, 18, 0.90)';
         ctx.strokeStyle = this.wonderActive ? '#6ce5ff' : '#e6b84c';
         ctx.lineWidth = 3;
-        const bw = 760, bh = 86, bx = (VW - bw) / 2, by = 82;
+        const bw = 780, bh = 84, bx = (VW - bw) / 2, by = 82;
         ctx.beginPath();
         ctx.roundRect(bx, by, bw, bh, 14);
         ctx.fill(); ctx.stroke();
         ctx.fillStyle = this.wonderActive ? '#8cf4ff' : '#ffd95a';
-        ctx.font = 'bold 24px "Malgun Gothic", sans-serif';
+        ctx.font = 'bold 22px "Malgun Gothic", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(this.bannerText, VW / 2, by + 35);
+        ctx.fillText(this.bannerText, VW / 2, by + 33);
         ctx.fillStyle = '#f3edf7';
-        ctx.font = '17px "Malgun Gothic", sans-serif';
-        ctx.fillText(this.bannerSub, VW / 2, by + 65);
+        ctx.font = '15.5px "Malgun Gothic", sans-serif';
+        ctx.fillText(this.bannerSub, VW / 2, by + 63);
         ctx.restore();
       }
 
@@ -1985,9 +3186,13 @@
     }
 
     _renderTiles(ctx) {
+      // 2-Axis Viewport Culling (X and Y!)
       const startX = Math.max(0, Math.floor(this.camX / TILE_SIZE) - 1);
       const endX = Math.min(this.stage.width - 1, Math.ceil((this.camX + VW) / TILE_SIZE) + 1);
-      for (let ty = 0; ty < this.stage.height; ty++) {
+      const startY = Math.max(0, Math.floor(this.camY / TILE_SIZE) - 1);
+      const endY = Math.min(this.stage.height - 1, Math.ceil((this.camY + VH) / TILE_SIZE) + 1);
+
+      for (let ty = startY; ty <= endY; ty++) {
         for (let tx = startX; tx <= endX; tx++) {
           const t = this.grid[ty][tx];
           if (t === 0) continue;
@@ -2005,13 +3210,29 @@
             ctx.fillStyle = `rgba(255, 220, 90, ${gAlpha})`;
             ctx.fillRect(x + 4, y + 4, TILE_SIZE - 8, TILE_SIZE - 8);
           } else if (t === 8) ctx.drawImage(this.images.tile_used_block, x, y, TILE_SIZE, TILE_SIZE);
-          else if (t === 6) ctx.drawImage(this.images.tile_platform, x, y, TILE_SIZE, 34);
-          else if (t === 7) ctx.drawImage(this.images.tile_spike, x, y + 32, TILE_SIZE, 32);
+          else if (t === 6) {
+            ctx.drawImage(this.images.tile_platform, x, y, TILE_SIZE, 34);
+            ctx.fillStyle = 'rgba(216, 226, 240, 0.55)';
+            ctx.fillRect(x + 2, y, TILE_SIZE - 4, 2);
+          } else if (t === 7) ctx.drawImage(this.images.tile_spike, x, y + 32, TILE_SIZE, 32);
+          else if (t === 9) this.art.renderUpdraftTile(ctx, x, y, TILE_SIZE, this.time, false);
+          else if (t === 10) this.art.renderBellPadTile(ctx, x, y, TILE_SIZE, this.time, this.bellPadTimers.get(`${tx},${ty}`) || 0);
+          else if (t === 11) this.art.renderCrumbleTile(ctx, x, y, TILE_SIZE, this.crumbleStates.get(`${tx},${ty}`), this.time);
         }
+      }
+
+      // Stage 3 bottom crimson atmospheric blood-mist visual accent
+      if (this.stage.theme === 'spire') {
+        const my = 41 * TILE_SIZE;
+        const mg = ctx.createLinearGradient(0, my, 0, 43 * TILE_SIZE);
+        mg.addColorStop(0, 'rgba(190, 24, 52, 0)');
+        mg.addColorStop(1, 'rgba(190, 24, 52, 0.34)');
+        ctx.fillStyle = mg;
+        ctx.fillRect(TILE_SIZE, my, (this.stage.width - 2) * TILE_SIZE, 2 * TILE_SIZE);
       }
     }
 
-    _renderPropsAndGoal(ctx) {
+    _renderPropsAndCheckpoint(ctx) {
       for (const d of this.doors) {
         const img = this.images.prop_shop_door;
         if (img) ctx.drawImage(img, d.x - 54, d.y - 116, 108, 118);
@@ -2020,10 +3241,10 @@
         ctx.strokeStyle = isNear ? '#ffffff' : '#f2b84b';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(d.x - 66, d.y - 150, 132, 28, 8);
+        ctx.roundRect(d.x - 68, d.y - 150, 136, 28, 8);
         ctx.fill(); ctx.stroke();
         ctx.fillStyle = isNear ? '#160d18' : '#ffe08a';
-        ctx.font = 'bold 14px "Malgun Gothic", sans-serif';
+        ctx.font = 'bold 13.5px "Malgun Gothic", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(isNear ? `▲ 입장: ${d.label}` : d.label, d.x, d.y - 131);
       }
@@ -2052,26 +3273,24 @@
         ctx.restore();
       }
 
-      if (!this.stage.hasBoss) {
-        const gx = this.stage.goalX;
-        const gy = 10 * TILE_SIZE;
-        ctx.fillStyle = '#d7e3f0';
-        ctx.fillRect(gx - 5, gy - 320, 10, 320);
-        ctx.fillStyle = '#ffd95a';
+      // Stage 3 Checkpoint Banner
+      if (this.stage.checkpoint) {
+        const cp = this.stage.checkpoint;
+        const gy = 24 * TILE_SIZE;
+        ctx.save();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(cp.x - 3, gy - 92, 6, 92);
+        ctx.fillStyle = this.checkpointReached ? '#38f5ff' : '#64748b';
         ctx.beginPath();
-        ctx.arc(gx, gy - 326, 16, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#e63946';
-        ctx.beginPath();
-        ctx.moveTo(gx + 5, gy - 310);
-        ctx.lineTo(gx + 96, gy - 282 + Math.sin(this.time * 5) * 6);
-        ctx.lineTo(gx + 5, gy - 252);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#fff5cc';
-        ctx.font = 'bold 14px "Malgun Gothic", sans-serif';
+        ctx.moveTo(cp.x + 3, gy - 90);
+        ctx.lineTo(cp.x + 56, gy - 72);
+        ctx.lineTo(cp.x + 3, gy - 54);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = this.checkpointReached ? '#e0f2fe' : '#cbd5e1';
+        ctx.font = 'bold 11.5px "Malgun Gothic", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('GOAL', gx + 36, gy - 277);
+        ctx.fillText(this.checkpointReached ? '⚑ CHECKPOINT ON' : '⚑ 중층 체크포인트', cp.x + 8, gy - 100);
+        ctx.restore();
       }
     }
 
@@ -2086,6 +3305,9 @@
         const img = d.kind === 'potion' ? this.images.item_potion : this.images.item_coin;
         if (img) ctx.drawImage(img, d.x - 4, d.y - 4, d.w + 8, d.h + 8);
       }
+      if (this.starShard && !this.starShard.taken) {
+        this.art.renderStarShard(ctx, this.starShard, this.time);
+      }
       if (this.wonderFlower && !this.wonderFlower.taken) {
         const wf = this.wonderFlower;
         const bob = Math.sin(this.time * 4) * 8;
@@ -2096,9 +3318,7 @@
         g.addColorStop(0.5, 'rgba(180, 90, 255, 0.42)');
         g.addColorStop(1, 'rgba(180, 90, 255, 0)');
         ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(wf.x + 29, wf.y + 29 + bob, 60, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(wf.x + 29, wf.y + 29 + bob, 60, 0, Math.PI * 2); ctx.fill();
         ctx.globalCompositeOperation = 'source-over';
         ctx.drawImage(this.images.item_wonder_flower, wf.x - 10, wf.y - 10 + bob, 78, 78);
         ctx.restore();
@@ -2109,9 +3329,7 @@
         ctx.save();
         ctx.translate(ws.x + 26, ws.y + 26 + bob);
         ctx.fillStyle = 'rgba(255, 224, 92, 0.35)';
-        ctx.beginPath();
-        ctx.arc(0, 0, 36 + Math.sin(this.time * 8) * 5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, 36 + Math.sin(this.time * 8) * 5, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#ffe566';
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 3;
@@ -2122,9 +3340,15 @@
           if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
           else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
         }
-        ctx.closePath();
-        ctx.fill(); ctx.stroke();
+        ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.restore();
+      }
+    }
+
+    _renderPendulums(ctx) {
+      for (const pn of this.pendulums) {
+        if (pn.bobX === undefined) continue;
+        this.art.renderPendulum(ctx, pn, pn.bobX, pn.bobY, this.time);
       }
     }
 
@@ -2132,99 +3356,48 @@
       for (const e of this.enemies) {
         if (!e.alive) continue;
         if (e.x + e.w < this.camX - 100 || e.x > this.camX + VW + 100) continue;
+        if (e.y + e.h < this.camY - 120 || e.y > this.camY + VH + 120) continue;
         const img = this.images['enemy_' + e.type];
         if (!img) continue;
 
-        // Ground contact shadow
         const floorY = this._findFloorYBelow(e.x + e.w / 2, e.y + e.h);
         this.vfx.renderContactShadow(ctx, e.x + e.w / 2, e.y + e.h, floorY, e.w * 1.15);
 
         ctx.save();
         const jitterX = (e.hurtTimer > 0 || e.stunTimer > 0) ? (Math.sin(this.time * 75) * (e.hurtTimer > 0 ? 4 : 2.5)) : 0;
-        const cx = e.x + e.w / 2 + jitterX;
-        const by = e.y + e.h;
-        ctx.translate(cx, by);
-        // [VFX-02] Stunned recoil tilt back 14° when parried!
+        ctx.translate(e.x + e.w / 2 + jitterX, e.y + e.h);
         if (e.stunTimer > 0) ctx.rotate((e.facing > 0 ? -1 : 1) * 0.24);
-        const flip = e.facing > 0 ? -1 : 1;
         const bob = e.flying ? 0 : Math.abs(Math.sin(e.animTime)) * 4;
-        ctx.scale(flip, 1);
+        ctx.scale(e.facing > 0 ? -1 : 1, 1);
 
-        const drawW = e.w * 1.65;
-        const drawH = e.h * 1.48;
-
-        // [CHAR-02] Subtle Moonlight/Lavender Rim-Light Behind Dark Enemies (makes Purple Gargoyle pop 100%!)
+        const drawW = e.w * 1.65, drawH = e.h * 1.48;
         if (e.type === 'gargoyle' || e.type === 'brute') {
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
           const rimCol = e.type === 'gargoyle' ? 'rgba(216, 180, 254, 0.34)' : 'rgba(251, 146, 60, 0.24)';
           const rg = ctx.createRadialGradient(0, -drawH * 0.52, 8, 0, -drawH * 0.52, drawW * 0.62);
-          rg.addColorStop(0, rimCol);
-          rg.addColorStop(1, 'rgba(0,0,0,0)');
+          rg.addColorStop(0, rimCol); rg.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = rg;
-          ctx.beginPath();
-          ctx.arc(0, -drawH * 0.52, drawW * 0.62, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.beginPath(); ctx.arc(0, -drawH * 0.52, drawW * 0.62, 0, Math.PI * 2); ctx.fill();
           ctx.restore();
         }
-
         if (e.hurtTimer > 0) ctx.filter = 'brightness(3.2)';
         ctx.drawImage(img, -drawW / 2, -drawH - bob + 4, drawW, drawH);
-
-        // [CHAR-02] Glowing Eyes Highlight on Gargoyle so it reads instantaneously in dark catacombs!
-        if (e.type === 'gargoyle') {
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = '#fde047';
-          ctx.beginPath();
-          ctx.arc(-16, -drawH * 0.56 - bob, 3.2, 0, Math.PI * 2);
-          ctx.arc(-6, -drawH * 0.55 - bob, 3.2, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
         ctx.restore();
 
-        // 3-Beat Attack Telegraph
         if (e.telegraphTimer > 0) {
           const prog = 1 - e.telegraphTimer / e.telegraphDuration;
           this.vfx.renderTelegraph(ctx, e.x + e.w / 2, e.y + 18, e.x + e.w / 2 + e.facing * 26, e.y + 28, prog, false);
         }
-
-        // [VFX-02] Crisp Stun Halo (Cyan Orbit Ring + 3 Bold 4-Point Gold Stars + STUN Badge!)
         if (e.stunTimer > 0) {
           ctx.save();
-          const hx = e.x + e.w / 2;
-          const hy = e.y - 16;
-          ctx.strokeStyle = 'rgba(71, 232, 255, 0.68)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.ellipse(hx, hy, 24, 7, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          for (let i = 0; i < 3; i++) {
-            const a = this.time * 7 + (i * Math.PI * 2) / 3;
-            const sx = hx + Math.cos(a) * 24;
-            const sy = hy + Math.sin(a) * 7;
-            ctx.fillStyle = '#ffd84d';
-            ctx.strokeStyle = '#2a1405';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.moveTo(sx, sy - 6); ctx.lineTo(sx + 2.5, sy - 2.5); ctx.lineTo(sx + 6, sy);
-            ctx.lineTo(sx + 2.5, sy + 2.5); ctx.lineTo(sx, sy + 6); ctx.lineTo(sx - 2.5, sy + 2.5);
-            ctx.lineTo(sx - 6, sy); ctx.lineTo(sx - 2.5, sy - 2.5); ctx.closePath();
-            ctx.fill(); ctx.stroke();
-          }
-          // Mini STUN tag
-          ctx.fillStyle = 'rgba(20, 12, 28, 0.88)';
-          ctx.strokeStyle = '#ffd84d';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.roundRect(hx - 10, hy - 26, 44, 15, 5); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#ffe885';
-          ctx.font = '900 10px "Malgun Gothic", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText('STUN!', hx + 12, hy - 15);
+          const hx = e.x + e.w / 2, hy = e.y - 16;
+          ctx.strokeStyle = 'rgba(71, 232, 255, 0.68)'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(hx, hy, 24, 7, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = '#ffe885'; ctx.font = '900 10px "Malgun Gothic", sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('STUN!', hx, hy - 12);
           ctx.restore();
         }
-
         if (e.hp < e.maxHp) {
           ctx.fillStyle = 'rgba(0,0,0,0.78)';
           ctx.fillRect(e.x, e.y - 12, e.w, 6);
@@ -2236,51 +3409,98 @@
 
     _renderBoss(ctx) {
       const b = this.boss;
-      const img = this.images.boss_malakor;
-      const floorY = 10 * TILE_SIZE;
-      this.vfx.renderContactShadow(ctx, b.x + b.w / 2, b.y + b.h, floorY, b.w * 1.25);
+      const floorY = this.stage.bossArenaFloorY || (10 * TILE_SIZE);
+      this.vfx.renderContactShadow(ctx, b.x + b.w / 2, b.y + b.h, floorY, b.w * 1.2);
 
-      // Boss ground danger fissure warning during Leap/Special telegraph!
       if (b.telegraphTimer > 0) {
         const prog = 1 - b.telegraphTimer / b.telegraphDuration;
         ctx.save();
         ctx.fillStyle = `rgba(239, 68, 68, ${0.22 + prog * 0.45})`;
-        ctx.fillRect(this.stage.bossArenaMinX, floorY - 6, VW, 8);
+        ctx.fillRect(this.stage.bossArenaMinX, floorY - 6, this.stage.bossArenaMaxX - this.stage.bossArenaMinX, 8);
         ctx.restore();
       }
 
-      ctx.save();
-      const jitterX = b.hurtTimer > 0 ? Math.sin(this.time * 85) * 5 : 0;
-      const cx = b.x + b.w / 2 + jitterX;
-      const by = b.y + b.h;
-      ctx.translate(cx, by);
-      if (b.phase === 2) {
+      if (b.type === 'valtor') {
+        this.art.renderBossValtor(ctx, b, this.time);
+      } else if (b.type === 'morgoth') {
+        this.art.renderBossMorgoth(ctx, b, this.time);
+      } else if (b.type === 'lunaris') {
+        this.art.renderBossLunaris(ctx, b, this.time);
+      } else {
+        // Stage 4 Final Boss: Lord Malakor (+ P2 crimson fire aura + P3 black-red lightning arcs!)
+        const img = this.images.boss_malakor;
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const g = ctx.createRadialGradient(0, -108, 22, 0, -108, 168);
-        g.addColorStop(0, 'rgba(255, 65, 35, 0.52)');
-        g.addColorStop(1, 'rgba(255, 20, 40, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(0, -108, 168, 0, Math.PI * 2);
-        ctx.fill();
+        const jitterX = b.hurtTimer > 0 ? Math.sin(this.time * 85) * 5 : 0;
+        ctx.translate(b.x + b.w / 2 + jitterX, b.y + b.h);
+        if (b.phase >= 2) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const g = ctx.createRadialGradient(0, -108, 22, 0, -108, b.phase >= 3 ? 196 : 168);
+          g.addColorStop(0, b.phase >= 3 ? 'rgba(255, 45, 75, 0.65)' : 'rgba(255, 65, 35, 0.52)');
+          g.addColorStop(1, 'rgba(255, 20, 40, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(0, -108, b.phase >= 3 ? 196 : 168, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        const breath = 1 + Math.sin(b.animTime) * 0.03;
+        ctx.scale((b.facing > 0 ? -1 : 1) * breath, 2 - breath);
+        if (b.hurtTimer > 0) ctx.filter = 'brightness(2.8)';
+        if (img) ctx.drawImage(img, -128, -244, 256, 252);
+        ctx.restore();
+        if (b.phase >= 3) this.art.renderMalakorPhase3Aura(ctx, b, this.time);
+      }
+
+      if (b.stunTimer > 0) {
+        ctx.save();
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#120a18';
+        ctx.lineWidth = 4;
+        ctx.font = '900 18px "Malgun Gothic", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeText('★ STUNNED! 공격 찬스! ★', b.x + b.w / 2, b.y - 16);
+        ctx.fillText('★ STUNNED! 공격 찬스! ★', b.x + b.w / 2, b.y - 16);
         ctx.restore();
       }
-      const breath = 1 + Math.sin(b.animTime) * 0.03;
-      ctx.scale((b.facing > 0 ? -1 : 1) * breath, 2 - breath);
-      if (b.hurtTimer > 0) ctx.filter = 'brightness(2.8)';
-      if (img) ctx.drawImage(img, -125, -238, 250, 246);
-      ctx.restore();
 
-      // Boss 3-Beat Telegraph (Crimson Eye Glint + Contracting Demon Rune Circle + Gold Parry Window!)
       if (b.telegraphTimer > 0) {
         const prog = 1 - b.telegraphTimer / b.telegraphDuration;
         this.vfx.renderTelegraph(
           ctx,
-          b.x + b.w / 2 + b.facing * 26, b.y + 52,
-          b.x + b.w / 2 + b.facing * 88, b.y + 92,
+          b.x + b.w / 2 + b.facing * 26, b.y + 48,
+          b.x + b.w / 2 + b.facing * 88, b.y + 88,
           prog, true
         );
+      }
+    }
+
+    _renderBossBreathBeam(ctx) {
+      const bm = this.bossBreathBeam;
+      if (!bm) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createLinearGradient(bm.x, bm.y, bm.x, bm.y + bm.h);
+      g.addColorStop(0, 'rgba(220, 38, 38, 0.25)');
+      g.addColorStop(0.5, 'rgba(255, 65, 54, 0.92)');
+      g.addColorStop(1, 'rgba(220, 38, 38, 0.25)');
+      ctx.fillStyle = g;
+      ctx.fillRect(bm.x, bm.y, bm.w, bm.h);
+      // Crackling white-gold Diablo lightning hose core!
+      ctx.strokeStyle = '#fff5cc';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      const segs = 14;
+      for (let i = 0; i <= segs; i++) {
+        const lx = bm.x + (i / segs) * bm.w;
+        const ly = bm.y + bm.h / 2 + Math.sin(this.time * 42 + i * 2.1) * 14;
+        if (i === 0) ctx.moveTo(lx, ly); else ctx.lineTo(lx, ly);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _renderMiniPets(ctx) {
+      for (const pet of this.pets) {
+        this.art.renderMiniPet(ctx, pet, this.time);
       }
     }
 
@@ -2289,10 +3509,7 @@
       const isGiant = this.wonderActive && this.stage.wonderType === 'berserk_giant';
       const floorY = this._findFloorYBelow(p.x + p.w / 2, p.y + p.h);
 
-      // Dynamic Contact Shadow
       this.vfx.renderContactShadow(ctx, p.x + p.w / 2, p.y + p.h, floorY, p.w * (isGiant ? 1.8 : 1.25));
-
-      // Behind-Hero Overlays (Afterimages, Double-Jump Wings, T2/T3 Flowing Cape Trail)
       this.vfx.renderHeroBehind(ctx, p, this.images, this.rpg.swordTier, this.rpg.armorTier, isGiant, this.time);
 
       ctx.save();
@@ -2302,19 +3519,27 @@
       const by = p.y + p.h;
       ctx.translate(cx, by);
 
-      if (isGiant || this.frenzyTimer > 0 || p.parryBuffTimer > 0) {
-        const rad = isGiant ? 92 : 60;
+      if (isGiant || this.frenzyTimer > 0 || p.parryBuffTimer > 0 || this.dawnBladeTimer > 0) {
+        const rad = isGiant ? 92 : 62;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         const g = ctx.createRadialGradient(0, -45, 10, 0, -45, rad);
         const auraCol = isGiant ? 'rgba(210, 95, 255, 0.65)'
-          : (p.parryBuffTimer > 0 ? 'rgba(255, 214, 72, 0.58)' : 'rgba(90, 240, 255, 0.52)');
+          : (this.dawnBladeTimer > 0 ? 'rgba(255, 240, 140, 0.68)'
+            : (p.parryBuffTimer > 0 ? 'rgba(255, 214, 72, 0.58)' : 'rgba(90, 240, 255, 0.52)'));
         g.addColorStop(0, auraCol);
         g.addColorStop(1, 'rgba(150, 40, 255, 0)');
         ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(0, -45, rad, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(0, -45, rad, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      // Silver Star Shard 1-hit protective ring
+      if (p.silverShield) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(126, 242, 255, 0.78)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(0, -38, 42 + Math.sin(this.time * 6) * 2.5, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
       }
 
@@ -2326,14 +3551,12 @@
       const img = this.images[key];
       const giantScale = isGiant ? 1.55 : 1.0;
       const runBob = (p.onGround && Math.abs(p.vx) > 25) ? Math.abs(Math.sin(p.animTime * 1.4)) * 5 : 0;
-      // 3-Hit Whirlwind spin visual flip!
       const spinFlip = (p.comboStep === 3 && p.slashTimer > 0) ? (Math.floor(this.time * 28) % 2 === 0 ? 1 : -1) : 1;
       ctx.scale(p.facing * spinFlip * p.scaleX * giantScale, p.scaleY * giantScale);
 
       if (img) ctx.drawImage(img, -58, -104 - runBob, 116, 108);
       ctx.restore();
 
-      // Front-Hero Overlays (T2/T3 Sword & Shield Rune Gleams + Hexagonal Rune Shield Dome!)
       this.vfx.renderHeroFrontOverlays(
         ctx, p, this.rpg.swordTier, this.rpg.shieldTier,
         p.isGuarding, p.justGuardTimer > 0, p.guardExpand, this.time
@@ -2344,7 +3567,17 @@
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       for (const pr of this.projectiles) {
-        if (pr.kind === 'sword_wave') {
+        if (pr.isPet) {
+          // MAJ-03 Cool-Tone Translucent Pet Projectiles (alpha 0.70, r <= 8px)
+          const cx = pr.x + pr.w / 2, cy = pr.y + pr.h / 2;
+          ctx.save();
+          ctx.globalAlpha = 0.70;
+          ctx.fillStyle = pr.kind === 'pet_starbolt' ? '#d8b4fe' : '#bae6fd';
+          ctx.beginPath(); ctx.arc(cx, cy, 7.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(cx, cy, 3.2, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        } else if (pr.kind === 'sword_wave') {
           const pal = this.vfx.getTierPalette(pr.tier || this.rpg.swordTier, false);
           const dir = pr.vx >= 0 ? 1 : -1;
           const cx = pr.x + pr.w / 2, cy = pr.y + pr.h / 2;
@@ -2352,12 +3585,9 @@
           ctx.beginPath();
           ctx.arc(cx, cy, 28, dir > 0 ? -1.15 : Math.PI - 1.15, dir > 0 ? 1.15 : Math.PI + 1.15);
           ctx.stroke();
-          ctx.strokeStyle = pal.mid; ctx.lineWidth = 7;
-          ctx.stroke();
-          ctx.strokeStyle = pal.core; ctx.lineWidth = 3;
-          ctx.stroke();
+          ctx.strokeStyle = pal.mid; ctx.lineWidth = 7; ctx.stroke();
+          ctx.strokeStyle = pal.core; ctx.lineWidth = 3; ctx.stroke();
         } else if (pr.kind === 'fireball') {
-          // 8-node wavy hellfire ribbon tail + 3-layer core!
           if (pr.trail && pr.trail.length > 1) {
             for (let i = 0; i < pr.trail.length - 1; i++) {
               const a = 1 - i / pr.trail.length;
@@ -2372,14 +3602,11 @@
           }
           const cx = pr.x + pr.w / 2, cy = pr.y + pr.h / 2;
           const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 22);
-          g.addColorStop(0, '#fff9db');
-          g.addColorStop(0.42, '#ff8c1a');
-          g.addColorStop(0.75, '#c41212');
-          g.addColorStop(1, 'rgba(196,18,18,0)');
+          g.addColorStop(0, '#fff9db'); g.addColorStop(0.42, '#ff8c1a');
+          g.addColorStop(0.75, '#c41212'); g.addColorStop(1, 'rgba(196,18,18,0)');
           ctx.fillStyle = g;
           ctx.beginPath(); ctx.arc(cx, cy, 22, 0, Math.PI * 2); ctx.fill();
         } else {
-          // [VFX-03] Serrated Demonic Fireball (replaces blurry red dots!)
           const cx = pr.x + pr.w / 2, cy = pr.y + pr.h / 2;
           this.vfx.renderSerratedFireball(ctx, cx, cy, pr.vx, pr.vy, pr.w * 0.56, pr.fromPlayer, this.time);
         }

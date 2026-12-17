@@ -30,6 +30,8 @@ jobs:
       - name: Check JavaScript Engine Syntax & Required Assets
         run: |
           node --check game/src/audio.js
+          node --check game/src/story_data.js
+          node --check game/src/art_gothic.js
           node --check game/src/levels.js
           node --check game/src/vfx.js
           node --check game/src/engine.js

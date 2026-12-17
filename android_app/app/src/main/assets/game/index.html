@@ -26,7 +26,7 @@
       background: #0d0911;
     }
 
-    /* === [UI-02] TOP GOTHIC HUD — ORNATE DIABLO VITALITY ORB + COLOR-CODED TIER BADGES === */
+    /* === TOP GOTHIC HUD === */
     #hud {
       position: absolute; top: 8px; left: 12px; right: 12px;
       display: flex; align-items: center; justify-content: space-between;
@@ -50,6 +50,10 @@
       overflow: hidden;
       box-shadow: inset 0 0 12px #000, 0 0 14px rgba(217, 26, 56, 0.55), 0 2px 8px rgba(0,0,0,0.9);
       display: flex; align-items: center; justify-content: center;
+    }
+    #vitality-orb.silver-shield {
+      border-color: #7ef2ff;
+      box-shadow: inset 0 0 12px #000, 0 0 18px rgba(126, 242, 255, 0.9);
     }
     #orb-trail {
       position: absolute; left: 0; right: 0; bottom: 0; height: 100%;
@@ -99,16 +103,69 @@
 
     .hud-center { text-align: center; padding: 5px 16px; }
     #hud-stage { font-size: 14px; font-weight: 800; color: #ffd95a; }
-    .hud-subrow { display: flex; gap: 12px; justify-content: center; font-size: 12.5px; margin-top: 2px; font-weight: 700; }
+    .hud-subrow { display: flex; gap: 11px; justify-content: center; font-size: 12.5px; margin-top: 2px; font-weight: 700; }
     #hud-seed { color: #7ef2ff; }
-    .hud-right { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; }
+    #hud-star { color: #e0f2fe; }
+    .hud-right { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 14.5px; }
     #hud-gold { color: #ffd95a; }
     #hud-magic { color: #ff9c54; }
     .mini-btn {
       background: #281b36; color: #f6effa; border: 1.5px solid #a98344;
-      border-radius: 7px; padding: 4px 9px; font-size: 13px; font-weight: 700; cursor: pointer;
+      border-radius: 7px; padding: 4px 8px; font-size: 13px; font-weight: 700; cursor: pointer;
     }
     .mini-btn:active { transform: scale(0.94); }
+
+    /* === MINI-PET COMPANION HUD RACK & CONTEXTUAL TOAST === */
+    #pet-hud {
+      position: absolute; top: 66px; left: 16px; z-index: 21;
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(14, 9, 24, 0.84); border: 1.5px solid #8a6ea8; border-radius: 10px;
+      padding: 4px 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.65);
+    }
+    .pet-slot {
+      display: flex; align-items: center; gap: 4px;
+      padding: 2px 7px; border-radius: 7px; font-size: 11.5px; font-weight: 800;
+      border: 1px solid #4c3b63; background: rgba(26, 18, 38, 0.9); color: #9a8cb0;
+    }
+    .pet-slot.active { border-color: #ffd86b; color: #fff5d6; background: rgba(46, 30, 68, 0.95); }
+    .pet-slot.guard-ready { border-color: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.55); }
+    .pet-slot.warn-flash { border-color: #fde047; box-shadow: 0 0 10px rgba(253, 224, 71, 0.85); }
+
+    #pet-toast {
+      position: absolute; top: 108px; left: 16px; z-index: 21; pointer-events: none;
+      max-width: 310px; background: rgba(15, 10, 26, 0.90);
+      border-left: 3px solid #ffd86b; border-radius: 6px;
+      padding: 5px 10px; font-size: 12px; font-weight: 700; color: #f6effa;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.75);
+    }
+
+    /* === LIVE IN-GAME MINIMAP (AUTO HORIZONTAL / VERTICAL SWITCH) === */
+    #minimap-hud {
+      position: absolute; z-index: 24; cursor: pointer;
+      background: rgba(11, 7, 20, 0.88);
+      border: 2px solid #c99d42; border-radius: 10px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.82);
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden;
+    }
+    #minimap-hud[data-dir="h"] {
+      left: 50%; transform: translateX(-50%);
+      bottom: 12px; width: 420px; height: 46px;
+      padding: 3px 6px;
+    }
+    #minimap-hud[data-dir="v"] {
+      right: 12px; top: 152px; width: 54px; height: 440px;
+      padding: 4px 3px; flex-direction: column;
+    }
+    #minimap-canvas { display: block; width: 100%; height: 100%; }
+    #minimap-pct {
+      position: absolute; bottom: 2px; right: 5px;
+      font-size: 9.5px; font-weight: 900; color: #ffd95a;
+      text-shadow: 0 1px 3px #000; pointer-events: none;
+    }
+    #minimap-hud[data-dir="v"] #minimap-pct {
+      position: static; margin-top: 2px; font-size: 10px;
+    }
 
     /* === LIVE HIT COMBO METER === */
     #combo-hud {
@@ -132,7 +189,7 @@
     .combo-bar-track { width: 108px; height: 4px; background: rgba(255,255,255,0.14); border-radius: 2px; margin-top: 4px; overflow: hidden; margin-left: auto; }
     #combo-bar-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #3df5ff, #ffd23f); transition: width 0.08s linear; }
 
-    /* === [UI-04] BOSS HP BAR — 16px BREATHING ROOM + GOTHIC BRACKETS + DIAMOND PHASE GEMS === */
+    /* === BOSS HP BAR WITH DYNAMIC PHASE GEMS === */
     #boss-hud {
       position: absolute; top: 76px; left: 50%; transform: translateX(-50%);
       width: min(560px, 74vw); z-index: 22; pointer-events: none;
@@ -160,14 +217,14 @@
       background: linear-gradient(90deg, #b80f24, #ff3e2c, #ff8f2b); transition: width 0.09s;
     }
     .boss-gem {
-      position: absolute; top: -3px; width: 8px; height: 8px;
+      position: absolute; top: -3px; width: 9px; height: 9px;
       transform: translateX(-50%) rotate(45deg);
       background: #ffd86b; border: 1.5px solid #3b100a; z-index: 4;
       box-shadow: 0 0 6px rgba(255, 216, 107, 0.75);
     }
     .boss-gem.broken { background: #4a353b; box-shadow: none; }
 
-    /* === [UI-01 & UI-03] LOW-PROFILE COMPACT 4-BUTTON TACTILE CONTROLS + BOLD SVGs === */
+    /* === TOUCH CONTROLS === */
     #touch-controls {
       position: absolute; bottom: 0; left: 14px; right: 14px; height: 92px;
       display: flex; justify-content: space-between; align-items: flex-end;
@@ -199,21 +256,25 @@
       100% { transform: scale(1.42); opacity: 0; }
     }
 
-    /* Contextual Door Button (Dimmed during combat, glowing violet-gold when at a door!) */
+    /* Contextual Door / Drop-Through Button */
     #btn-up { width: 54px; height: 54px; }
-    #btn-up[data-door-nearby="false"] {
+    #btn-up[data-mode="idle"] {
       opacity: 0.24; filter: saturate(0.2); border: 1.5px dashed rgba(180, 175, 205, 0.45);
       box-shadow: none; pointer-events: none;
     }
-    #btn-up[data-door-nearby="true"] {
+    #btn-up[data-mode="door"] {
       opacity: 1.0; border: 2.5px solid #ffd95a; color: #160c18;
       background: radial-gradient(circle at 35% 30%, #ffe680, #d98c1c);
       box-shadow: 0 0 18px rgba(255, 214, 90, 0.85);
       animation: pulseDoor 0.85s infinite alternate;
     }
+    #btn-up[data-mode="drop"] {
+      opacity: 1.0; border: 2.5px solid #38bdf8; color: #e0f2fe;
+      background: radial-gradient(circle at 35% 30%, rgba(14, 116, 144, 0.92), rgba(15, 23, 42, 0.92));
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.78);
+    }
     @keyframes pulseDoor { from { transform: scale(1); } to { transform: scale(1.08); } }
 
-    /* Low-Profile Right-Hand 4-Button Arc (Tucked neatly inside bottom stone ground band — 0% lane overlap!) */
     #btn-jump {
       position: absolute; right: 2px; bottom: 2px; width: 64px; height: 64px;
       border-color: #f5c542; color: #fff6d6;
@@ -242,7 +303,6 @@
       box-shadow: 0 0 26px rgba(255, 216, 77, 0.95);
     }
 
-    /* [UI-01] Dual-State Fireball vs Thunder Magic Button */
     #btn-magic {
       position: absolute; right: 218px; bottom: 2px; width: 58px; height: 58px;
       border-color: #ff6b2b; color: #ffd7b5;
@@ -254,9 +314,6 @@
       background: radial-gradient(circle at 38% 30%, rgba(56, 217, 255, 0.42), rgba(10, 18, 34, 0.92) 76%);
       box-shadow: 0 0 15px rgba(71, 232, 255, 0.65), inset 0 0 10px rgba(255, 216, 77, 0.35);
     }
-    #btn-magic[data-magic="thunder"] #magic-count-badge {
-      background: #0b2538; border-color: #47e8ff; color: #fff6a8;
-    }
     #btn-magic.depleted { filter: grayscale(0.85) brightness(0.55); box-shadow: none; }
     #magic-count-badge {
       position: absolute; top: -4px; right: -4px; min-width: 21px; height: 21px; padding: 0 4px;
@@ -264,78 +321,138 @@
       color: #ffd166; font-size: 10.5px; font-weight: 900; display: flex; align-items: center; justify-content: center;
     }
 
-    /* === FULLSCREEN OVERLAYS === */
+    /* === OVERLAYS === */
     .overlay {
       position: absolute; inset: 0; z-index: 40;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      background: rgba(8, 5, 13, 0.62);
+      background: rgba(8, 5, 13, 0.68);
       padding: 16px;
     }
     .overlay.hidden, .hidden { display: none !important; }
-    #overlay-title { background: transparent; justify-content: space-between; padding: 24px 20px 28px; }
-    .title-logo-box { text-align: center; margin-top: 6px; }
+    #overlay-title { background: transparent; justify-content: space-between; padding: 22px 20px 24px; }
+    .title-logo-box { text-align: center; margin-top: 4px; }
     .title-badge {
       display: inline-block; background: rgba(185, 28, 44, 0.9); border: 1.5px solid #ffd95a;
       border-radius: 999px; padding: 3px 14px; font-size: 12px; font-weight: 800; letter-spacing: 1px; color: #fff0c2;
     }
     .title-main {
-      margin: 6px 0 2px; font-size: clamp(28px, 5vw, 56px); font-weight: 900; letter-spacing: 2px;
+      margin: 6px 0 2px; font-size: clamp(28px, 5vw, 54px); font-weight: 900; letter-spacing: 2px;
       background: linear-gradient(180deg, #fff5cc 0%, #f7be42 52%, #d95a2b 100%);
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
       filter: drop-shadow(0 4px 10px rgba(0,0,0,0.95));
     }
-    .title-sub { font-size: clamp(13px, 1.8vw, 19px); font-weight: 800; color: #8cf2ff; text-shadow: 0 2px 8px #000; }
+    .title-sub { font-size: clamp(12.5px, 1.8vw, 18px); font-weight: 800; color: #8cf2ff; text-shadow: 0 2px 8px #000; }
     .title-actions {
-      display: flex; flex-direction: column; align-items: center; gap: 10px;
-      background: rgba(12, 8, 18, 0.84); border: 2px solid #c99d42; border-radius: 16px;
-      padding: 14px 22px; box-shadow: 0 10px 30px rgba(0,0,0,0.85);
+      display: flex; flex-direction: column; align-items: center; gap: 9px;
+      background: rgba(12, 8, 18, 0.86); border: 2px solid #c99d42; border-radius: 16px;
+      padding: 13px 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.85);
     }
     .btn-primary {
       background: linear-gradient(180deg, #f7c948 0%, #c97718 100%);
       color: #160c14; border: 2px solid #fff3c2; border-radius: 12px;
-      padding: 11px 34px; font-size: 18px; font-weight: 900; cursor: pointer;
+      padding: 10px 28px; font-size: 17px; font-weight: 900; cursor: pointer;
       box-shadow: 0 4px 16px rgba(247, 190, 66, 0.45);
     }
     .btn-primary:active { transform: scale(0.96); }
-    .stage-picks { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .stage-picks { display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; }
     .btn-secondary {
       background: rgba(34, 22, 48, 0.92); color: #f1e6ff; border: 1.5px solid #8a6ea8;
-      border-radius: 9px; padding: 7px 13px; font-size: 13px; font-weight: 700; cursor: pointer;
+      border-radius: 9px; padding: 6px 11px; font-size: 12.5px; font-weight: 700; cursor: pointer;
     }
     .btn-secondary:hover { border-color: #ffd95a; color: #ffd95a; }
-    .controls-hint { font-size: 12px; color: #cfc3db; text-align: center; }
+    .controls-hint { font-size: 11.5px; color: #cfc3db; text-align: center; }
+
+    #btn-bgm-status {
+      background: rgba(34, 20, 48, 0.92); color: #ffd95a; border: 1.5px solid #ffd95a;
+      border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    #btn-bgm-status.pulse-hint { animation: pulseDoor 0.9s infinite alternate; }
 
     /* === MODAL CARDS === */
     .card {
-      width: min(620px, 92vw); max-height: 86vh; overflow-y: auto;
+      width: min(640px, 92vw); max-height: 88vh; overflow-y: auto;
       background: linear-gradient(180deg, #1b1124 0%, #100917 100%);
       border: 2.5px solid #d4a644; border-radius: 16px;
-      padding: 18px 20px; box-shadow: 0 12px 40px rgba(0,0,0,0.9);
+      padding: 16px 20px; box-shadow: 0 12px 40px rgba(0,0,0,0.9);
       text-align: center;
     }
-    .card h2 { margin: 0 0 8px; color: #ffd95a; font-size: 22px; }
+    .card h2 { margin: 0 0 8px; color: #ffd95a; font-size: 21px; }
     .shop-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
     .shop-quote {
       background: rgba(255, 217, 90, 0.08); border-left: 3px solid #ffd95a;
       padding: 8px 10px; font-size: 13px; color: #efe4ff; text-align: left; margin-bottom: 10px;
     }
-    #shop-items { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+    #shop-items { display: flex; flex-direction: column; gap: 7px; margin-bottom: 14px; }
     .shop-row {
       display: flex; justify-content: space-between; align-items: center; gap: 10px;
       background: rgba(35, 23, 48, 0.85); border: 1.5px solid #594370; border-radius: 10px;
-      padding: 8px 12px; text-align: left;
+      padding: 7px 12px; text-align: left;
     }
+    .shop-row.locked { opacity: 0.58; border-style: dashed; }
     .shop-row-info { display: flex; align-items: center; gap: 10px; }
-    .shop-ico { font-size: 22px; }
-    .shop-name { font-weight: 800; font-size: 14px; color: #fff5d6; }
-    .shop-desc { font-size: 12px; color: #b9acc9; }
+    .shop-ico { font-size: 21px; }
+    .shop-name { font-weight: 800; font-size: 13.5px; color: #fff5d6; }
+    .shop-desc { font-size: 11.5px; color: #b9acc9; }
     .shop-buy-btn {
       background: #e5aa32; color: #1a0f14; border: none; border-radius: 8px;
-      padding: 7px 14px; font-weight: 900; font-size: 13px; cursor: pointer; white-space: nowrap;
+      padding: 7px 13px; font-weight: 900; font-size: 12.5px; cursor: pointer; white-space: nowrap;
     }
     .shop-buy-btn:disabled { background: #3c3247; color: #8c8099; cursor: not-allowed; }
-    .stat-box { font-size: 15px; line-height: 1.7; color: #f0e8fa; margin: 12px 0 16px; }
+    .stat-box { font-size: 14.5px; line-height: 1.65; color: #f0e8fa; margin: 10px 0 14px; }
     .btn-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+    /* === WORLD CAMPAIGN MAP MODAL === */
+    .worldmap-canvas-wrap {
+      width: 100%; background: #0c0714; border: 1.5px solid #6b4e8e; border-radius: 12px;
+      padding: 6px; margin: 8px 0 10px;
+    }
+    #worldmap-canvas, #clear-worldmap-canvas { width: 100%; height: auto; display: block; border-radius: 8px; }
+    .worldmap-summary {
+      display: flex; justify-content: space-around; flex-wrap: wrap; gap: 8px;
+      font-size: 12.5px; font-weight: 800; color: #e2d9f3;
+      background: rgba(255,255,255,0.04); border-radius: 9px; padding: 7px 10px; margin-bottom: 12px;
+    }
+
+    /* === STORY CUTSCENE OVERLAY (FULL CINEMATIC + COMPACT IN-GAME) === */
+    #overlay-cutscene { z-index: 48; background: rgba(7, 4, 12, 0.92); justify-content: center; gap: 10px; }
+    #overlay-cutscene.mode-compact {
+      background: linear-gradient(180deg, rgba(8,5,14,0.08) 0%, rgba(8,5,14,0.52) 65%, rgba(8,5,14,0.88) 100%);
+      justify-content: flex-end; padding-bottom: 18px;
+    }
+    #overlay-cutscene.mode-compact #cutscene-stage-wrap { display: none; }
+    #cutscene-stage-wrap {
+      position: relative; width: min(920px, 92vw); aspect-ratio: 16 / 7;
+      border: 2.5px solid #c99d42; border-radius: 14px; overflow: hidden;
+      box-shadow: 0 10px 34px rgba(0,0,0,0.9); background: #0c0714;
+    }
+    #cutscene-stage-canvas { width: 100%; height: 100%; display: block; }
+    .cutscene-box {
+      position: relative; width: min(920px, 92vw);
+      background: linear-gradient(180deg, rgba(24, 14, 36, 0.96), rgba(11, 7, 18, 0.96));
+      border: 2.5px solid #d4a644; border-radius: 14px;
+      padding: 12px 16px; display: flex; align-items: center; gap: 14px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.9); cursor: pointer;
+    }
+    #cutscene-portrait-canvas {
+      width: 96px; height: 96px; flex-shrink: 0;
+      border: 2px solid #e6b84c; border-radius: 10px; background: #120b1d;
+    }
+    .cutscene-text-col { flex: 1; text-align: left; min-height: 82px; display: flex; flex-direction: column; justify-content: space-between; }
+    #cutscene-speaker { font-size: 14px; font-weight: 900; color: #ffd95a; margin-bottom: 4px; }
+    #cutscene-text { font-size: 15px; line-height: 1.55; color: #f7f1ff; }
+    .cutscene-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 11.5px; color: #9fc5e8; }
+    #btn-cutscene-skip {
+      position: absolute; top: 12px; right: 16px; z-index: 50;
+      background: rgba(24, 16, 36, 0.9); color: #ffd95a; border: 1.5px solid #c99d42;
+      border-radius: 8px; padding: 5px 11px; font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+
+    /* === VICTORY RANK BADGE === */
+    .rank-badge {
+      display: inline-block; font-size: 32px; font-weight: 900; padding: 4px 18px;
+      border-radius: 12px; border: 2px solid #ffd84d; background: rgba(255, 216, 77, 0.14);
+      margin-bottom: 6px; text-shadow: 0 2px 10px rgba(0,0,0,0.9);
+    }
 
     /* === AUTO-UPDATE BAR & MODAL === */
     .title-top-bar {
@@ -353,8 +470,7 @@
     }
     .update-ver-diff {
       display: inline-block; background: rgba(108, 229, 255, 0.14); border: 1.5px solid #6ce5ff;
-      border-radius: 999px; padding: 4px 16px; font-size: 15px; font-weight: 900; color: #8cf4ff;
-      margin: 4px 0 8px;
+      border-radius: 999px; padding: 4px 16px; font-size: 15px; font-weight: 900; color: #8cf4ff; margin: 4px 0 8px;
     }
     .update-notes-box {
       background: rgba(255, 255, 255, 0.05); border: 1px solid #4d3b63; border-radius: 10px;
@@ -362,22 +478,72 @@
       color: #e9dff5; white-space: pre-wrap; max-height: 140px; overflow-y: auto; margin: 8px 0 14px;
     }
     .update-progress-track {
-      width: 100%; height: 14px; background: #231733; border: 1px solid #6ce5ff;
-      border-radius: 7px; overflow: hidden; margin-bottom: 6px;
+      width: 100%; height: 14px; background: #231733; border: 1px solid #6ce5ff; border-radius: 7px; overflow: hidden; margin-bottom: 6px;
     }
     #update-progress-fill {
-      height: 100%; width: 0%;
-      background: linear-gradient(90deg, #2fb8ff, #7ef6ff, #ffd95a); transition: width 0.12s;
+      height: 100%; width: 0%; background: linear-gradient(90deg, #2fb8ff, #7ef6ff, #ffd95a); transition: width 0.12s;
     }
     #update-progress-text { font-size: 12px; color: #8cf4ff; font-weight: 700; margin-bottom: 10px; }
     #update-status-msg { font-size: 13px; font-weight: 700; margin: 6px 0 12px; }
+
+    /* === [CRIT-04] QA-VERIFIED MOBILE LANDSCAPE ZERO-OVERLAP CSS (667x375) === */
+    @media (max-width: 900px) {
+      #hud { top: 4px; left: 6px; right: 6px; gap: 4px; }
+      #vitality-orb { width: 42px; height: 42px; border-width: 2.5px; }
+      #orb-hp-text { font-size: 11px; }
+      .gear-rack { height: 34px; padding: 3px 6px 3px 14px; gap: 3px; }
+      .gear-pill { min-width: 34px; height: 22px; padding: 0 4px; font-size: 10px; }
+      .gear-pill svg { width: 10px; height: 10px; }
+      .hud-box { padding: 4px 8px; }
+      #hud-stage { font-size: 11px; }
+      .hud-subrow { font-size: 10px; gap: 6px; }
+      .hud-right { gap: 5px; font-size: 11.5px; }
+      .mini-btn { padding: 3px 6px; font-size: 11px; }
+
+      #pet-hud { top: 50px; left: 8px; padding: 2px 5px; gap: 3px; }
+      .pet-slot { padding: 1px 4px; font-size: 10px; }
+      .pet-slot span.pet-lbl { display: none; }
+      #pet-toast { top: 82px; left: 8px; max-width: 142px; font-size: 10px; padding: 3px 6px; }
+
+      #boss-hud { top: 50px; width: min(520px, 54vw); padding: 4px 10px 6px; }
+      #boss-name { font-size: 11px; }
+      .boss-track { height: 11px; }
+
+      /* Horizontal minimap docks cleanly below center HUD; auto-hides during boss! */
+      #minimap-hud[data-dir="h"] {
+        top: 48px; bottom: auto; width: min(260px, 44vw); height: 24px; padding: 2px 4px;
+      }
+      #minimap-hud[data-dir="v"] {
+        right: 6px; top: 50px; bottom: 88px; width: 38px; height: auto; padding: 3px 2px;
+      }
+      #stage-wrap.boss-active #minimap-hud { display: none !important; }
+
+      /* Combo shifts left ONLY when vertical minimap is visible (QA Note #2!) */
+      #combo-hud { top: 50px; right: 12px; padding: 3px 8px 4px 10px; }
+      #stage-wrap.vertical-stage:not(.boss-active) #combo-hud { right: 50px; }
+      #combo-count { font-size: 22px; }
+
+      /* Compact Touch Controls */
+      #touch-controls { height: 76px; left: 8px; right: 8px; padding-bottom: 6px; }
+      .tbtn { width: 48px; height: 48px; }
+      .tbtn svg { width: 20px; height: 20px; }
+      #btn-up { width: 46px; height: 46px; }
+      .ctrl-right { width: 244px; height: 72px; }
+      #btn-jump { width: 54px; height: 54px; right: 0; }
+      #btn-slash { width: 58px; height: 58px; right: 60px; }
+      #btn-guard { width: 50px; height: 50px; right: 124px; }
+      #btn-magic { width: 48px; height: 48px; right: 180px; }
+
+      #cutscene-portrait-canvas { width: 68px; height: 68px; }
+      #cutscene-text { font-size: 13px; }
+    }
   </style>
 </head>
 <body>
   <div id="stage-wrap">
     <canvas id="game-canvas" width="1280" height="720"></canvas>
 
-    <!-- [UI-02] TOP HUD: UNIFIED DIABLO VITALITY ORB (HP FRACTION) + COLOR-CODED GEAR TIER BADGES -->
+    <!-- TOP HUD -->
     <div id="hud" class="hidden">
       <div class="hud-left-wrap">
         <div id="vitality-orb">
@@ -409,16 +575,28 @@
         <div id="hud-stage">STAGE 1: 잿빛 대성당 외곽</div>
         <div class="hud-subrow">
           <span id="hud-seed">☆ SEED</span>
-          <span id="hud-timer">⏳ 240</span>
+          <span id="hud-star">✧ STAR</span>
+          <span id="hud-timer">⏳ 260</span>
         </div>
       </div>
 
       <div class="hud-box hud-right">
         <span id="hud-gold">35 G</span>
-        <span id="hud-magic">🔥 x4</span>
+        <span id="hud-magic">🔥 x5</span>
+        <button class="mini-btn" id="btn-worldmap" title="월드 진행 지도 (M)" onclick="window.game && window.game.toggleWorldMap()">🗺</button>
         <button class="mini-btn" id="btn-mute" onclick="const m=window.game.audio.toggleMute(); this.textContent=m?'🔇':'🔊';">🔊</button>
         <button class="mini-btn" onclick="window.game.togglePause()">⏸</button>
       </div>
+    </div>
+
+    <!-- MINI-PET COMPANION HUD RACK & SPEECH TOAST -->
+    <div id="pet-hud" class="hidden"></div>
+    <div id="pet-toast" class="hidden"></div>
+
+    <!-- LIVE IN-GAME MINIMAP (CLICK TO OPEN WORLD MAP) -->
+    <div id="minimap-hud" class="hidden" data-dir="h" title="클릭하여 전체 진행 지도 보기 (M)" onclick="window.game && window.game.toggleWorldMap()">
+      <canvas id="minimap-canvas" width="408" height="38"></canvas>
+      <span id="minimap-pct">0%</span>
     </div>
 
     <!-- LIVE HIT COMBO METER -->
@@ -428,7 +606,7 @@
       <div class="combo-bar-track"><div id="combo-bar-fill"></div></div>
     </div>
 
-    <!-- [UI-04] BOSS BAR WITH 16px GAP + GOTHIC EMBLEMS + DIAMOND PHASE GEMS -->
+    <!-- BOSS BAR WITH DYNAMIC PHASE GEMS -->
     <div id="boss-hud" class="hidden">
       <div class="boss-header-row">
         <span class="boss-emblem">☠</span>
@@ -440,22 +618,21 @@
           <div id="boss-trail"></div>
           <div id="boss-fill"></div>
         </div>
-        <div class="boss-gem" id="boss-gem-25" style="left:25%"></div>
-        <div class="boss-gem" id="boss-gem-55" style="left:55%"></div>
-        <div class="boss-gem" id="boss-gem-75" style="left:75%"></div>
+        <div id="boss-gems"></div>
       </div>
     </div>
 
-    <!-- [UI-01 & UI-03] LOW-PROFILE 4-BUTTON TACTILE CONTROLS WITH UNIFIED BOLD SVGs -->
+    <!-- TOUCH CONTROLS -->
     <div id="touch-controls" class="hidden">
       <div class="ctrl-group">
         <button class="tbtn" id="btn-left">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 4.5L7 12l8.5 7.5z"/></svg>
           <small>좌</small>
         </button>
-        <button class="tbtn" id="btn-up" data-door-nearby="false">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 20V7a7 7 0 0114 0v13h-3V7a4 4 0 00-8 0v13H5zm6-7h2v3h-2v-3z"/></svg>
-          <small>입장</small>
+        <button class="tbtn" id="btn-up" data-mode="idle">
+          <svg id="svg-btn-door" viewBox="0 0 24 24" fill="currentColor"><path d="M5 20V7a7 7 0 0114 0v13h-3V7a4 4 0 00-8 0v13H5zm6-7h2v3h-2v-3z"/></svg>
+          <svg id="svg-btn-drop" class="hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21l8-9h-5V3H9v9H4z"/></svg>
+          <small id="btn-up-label">입장</small>
         </button>
         <button class="tbtn" id="btn-right">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.5 4.5L17 12l-8.5 7.5z"/></svg>
@@ -468,7 +645,7 @@
           <svg id="svg-magic-fire" viewBox="0 0 24 24" fill="#ffb86c"><path d="M12.8 2.2c.6 3.4-2.1 5.1-2.1 7.6 0 1.4 1.1 2.4 2.4 2.4 1.8 0 2.9-1.6 2.7-3.8 2.5 1.8 4.2 4.7 4.2 7.8A8 8 0 014 16.2c0-4.7 3.6-8.4 8.8-14z"/></svg>
           <svg id="svg-magic-thunder" class="hidden" viewBox="0 0 24 24" fill="#ffe866"><path d="M13.8 2L4.5 13.5h6.1L9.2 22l10.3-12h-6.2L13.8 2z"/></svg>
           <small id="magic-btn-label">화염</small>
-          <span id="magic-count-badge">x4</span>
+          <span id="magic-count-badge">x5</span>
         </button>
 
         <button class="tbtn" id="btn-guard">
@@ -494,28 +671,63 @@
     <!-- TITLE SCREEN -->
     <div id="overlay-title" class="overlay">
       <div class="title-top-bar">
-        <span class="ver-pill" id="app-version-badge">v0.3.0</span>
-        <button class="mini-btn" id="btn-check-update" onclick="window.nopangUpdaterUI && window.nopangUpdaterUI.check(false)">🔄 업데이트 확인</button>
+        <button id="btn-bgm-status" class="pulse-hint" onclick="window.game && window.game.toggleTitleAudio()">🔇 음악 켜기 (터치 시 자동 재생)</button>
+        <span class="ver-pill" id="app-version-badge">v0.4.0</span>
+        <button class="mini-btn" id="btn-check-update" onclick="window.nopangUpdaterUI && window.nopangUpdaterUI.check(false)">🔄 업데이트</button>
       </div>
       <div id="update-toast" class="hidden"></div>
 
       <div class="title-logo-box">
-        <div class="title-badge">SUPER MARIO WONDER × WONDER BOY × DIABLO WORLD</div>
+        <div class="title-badge">DARK GOTHIC ACTION RPG · PRINCESS RESCUE EDITION</div>
         <h1 class="title-main">SUPER NOPANG</h1>
-        <div class="title-sub">이클립스 원더랜드 — 흑기사 노팡의 디아블로월드 대모험</div>
+        <div class="title-sub">이클립스 원더랜드 — 세라피나 공주 구출과 세 수호자의 정화</div>
         <div id="loading-tag" style="margin-top:6px; font-size:12px; color:#ffd95a;">에셋 불러오는 중...</div>
       </div>
 
       <div class="title-actions">
-        <button class="btn-primary" id="btn-start-game" onclick="window.game.startNewGame(0)">⚔ 모험 시작 (STAGE 1)</button>
+        <button class="btn-primary" id="btn-start-game" onclick="window.game.startCampaignWithPrologue()">⚔ 모험 시작 (프롤로그 · STAGE 1)</button>
         <div class="stage-picks">
           <button class="btn-secondary" onclick="window.game.startNewGame(0)">Stage 1 · 잿빛 대성당</button>
           <button class="btn-secondary" onclick="window.game.startNewGame(1)">Stage 2 · 피의 지하묘지</button>
-          <button class="btn-secondary" onclick="window.game.startNewGame(2)">Stage 3 · 최종 보스전</button>
+          <button class="btn-secondary" onclick="window.game.startNewGame(2)">Stage 3 · 통곡의 종탑 ▲</button>
+          <button class="btn-secondary" onclick="window.game.startNewGame(3)">Stage 4 · 최종 결전 👑</button>
         </div>
         <div class="controls-hint">
-          모바일: 하단 터치 버튼 | PC: 이동(←→/AD) · 점프(Space/Z) · 3연타 대검(X/J) · 가드/저스트패리(Shift/S) · 마법(C/K) · 입장(↑/E)
+          PC: 이동(←→/AD) · 점프(Space/Z) · 하향통과(↓+Space) · 3연타 대검(X/J) · 가드/패리(Shift) · 마법(C/K) · 입장(↑/E) · 지도(M)
         </div>
+      </div>
+    </div>
+
+    <!-- STORY CUTSCENE OVERLAY (FULLSCREEN PROLOGUE/ENDING & COMPACT BOSS DIALOGUE) -->
+    <div id="overlay-cutscene" class="overlay hidden">
+      <button id="btn-cutscene-skip" onclick="window.game && window.game.skipCutscene()">SKIP ⏭ (ESC)</button>
+      <div id="cutscene-stage-wrap">
+        <canvas id="cutscene-stage-canvas" width="920" height="400"></canvas>
+      </div>
+      <div class="cutscene-box" onclick="window.game && window.game.advanceCutscene()">
+        <canvas id="cutscene-portrait-canvas" width="124" height="124"></canvas>
+        <div class="cutscene-text-col">
+          <div>
+            <div id="cutscene-speaker">세라피나 공주</div>
+            <div id="cutscene-text"></div>
+          </div>
+          <div class="cutscene-footer">
+            <span id="cutscene-progress">1 / 4</span>
+            <span>클릭 / Space / Enter ➔ 다음</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CAMPAIGN WORLD PROGRESS MAP MODAL -->
+    <div id="overlay-worldmap" class="overlay hidden" style="z-index:46;">
+      <div class="card" style="width:min(740px, 94vw);">
+        <h2>🗺 원더 대륙 공주 구출 진행 지도</h2>
+        <div class="worldmap-canvas-wrap">
+          <canvas id="worldmap-canvas" width="680" height="270"></canvas>
+        </div>
+        <div class="worldmap-summary" id="worldmap-summary"></div>
+        <button class="btn-primary" onclick="window.game.toggleWorldMap()">지도를 닫고 계속하기 (M)</button>
       </div>
     </div>
 
@@ -539,17 +751,20 @@
         <div class="stat-box">디아블로월드의 여정을 잠시 멈췄습니다.</div>
         <div class="btn-row">
           <button class="btn-primary" onclick="window.game.togglePause()">계속하기</button>
+          <button class="btn-secondary" onclick="window.game.togglePause(); window.game.toggleWorldMap();">🗺 진행 지도</button>
           <button class="btn-secondary" onclick="window.game.retryStage()">스테이지 재시작</button>
-          <button class="btn-secondary" onclick="window.nopangUpdaterUI && window.nopangUpdaterUI.check(false)">🔄 업데이트 확인</button>
           <button class="btn-secondary" onclick="window.game.returnToTitle()">타이틀로</button>
         </div>
       </div>
     </div>
 
-    <!-- STAGE CLEAR -->
+    <!-- STAGE CLEAR (WITH EMBEDDED WORLD PROGRESS WIDGET) -->
     <div id="overlay-stage-clear" class="overlay hidden">
-      <div class="card" style="max-width:480px;">
+      <div class="card" style="max-width:560px;">
         <h2 id="clear-title">⚔ 스테이지 정화 완료!</h2>
+        <div class="worldmap-canvas-wrap" style="margin:6px 0 8px;">
+          <canvas id="clear-worldmap-canvas" width="520" height="160"></canvas>
+        </div>
         <div id="clear-stats" class="stat-box"></div>
         <button class="btn-primary" onclick="window.game.nextStage()">다음 스테이지로 ➔</button>
       </div>
@@ -557,26 +772,29 @@
 
     <!-- GAME OVER -->
     <div id="overlay-gameover" class="overlay hidden">
-      <div class="card" style="max-width:460px;">
+      <div class="card" style="max-width:470px;">
         <h2 style="color:#ff5b6a;">💀 YOU DIED</h2>
         <div id="gameover-reason" class="stat-box"></div>
         <div class="btn-row">
-          <button class="btn-primary" onclick="window.game.retryStage()">다시 도전하기</button>
+          <button class="btn-primary hidden" id="btn-retry-checkpoint" onclick="window.game.retryFromCheckpoint()">⚑ 중층 체크포인트에서 재도전</button>
+          <button class="btn-primary" onclick="window.game.retryStage()">스테이지 처음부터 도전</button>
           <button class="btn-secondary" onclick="window.game.returnToTitle()">타이틀로</button>
         </div>
       </div>
     </div>
 
-    <!-- VICTORY -->
+    <!-- VICTORY (PRINCESS RESCUED + ENDING RANK) -->
     <div id="overlay-victory" class="overlay hidden">
-      <div class="card" style="max-width:540px;">
-        <h2>🌟 붉은 일식 해방 — VICTORY!</h2>
-        <div class="stat-box">
-          흑기사 <b>노팡(Nopang)</b>이 사도 군주 말라코르를 쓰러뜨리고<br/>
-          디아블로월드의 저주를 풀어 원더 대륙에 찬란한 여명을 되찾았습니다!
-        </div>
+      <div class="card" style="max-width:580px;">
+        <h2>👑 세라피나 공주 구출 — THE DAWN RETURNS!</h2>
+        <div id="victory-rank-badge" class="rank-badge">S RANK</div>
+        <div id="victory-rank-title" style="font-size:16px; font-weight:900; color:#ffd95a; margin-bottom:4px;">여명의 전설</div>
+        <div id="victory-rank-quote" style="font-size:13px; color:#d8cef0; font-style:italic; margin-bottom:10px;"></div>
         <div id="victory-stats" class="stat-box"></div>
-        <button class="btn-primary" onclick="window.game.returnToTitle()">타이틀로 돌아가기</button>
+        <div class="btn-row">
+          <button class="btn-primary" onclick="window.game.returnToTitle()">타이틀로 돌아가기</button>
+          <button class="btn-secondary" onclick="window.game.startCampaignWithPrologue()">처음부터 다시 모험</button>
+        </div>
       </div>
     </div>
 
@@ -584,8 +802,8 @@
     <div id="overlay-update" class="overlay hidden" style="z-index:55;">
       <div class="card" style="max-width:500px;">
         <h2>✨ 새로운 업데이트 발견!</h2>
-        <div class="update-ver-diff" id="update-ver-diff">v0.2.0 ➔ v0.3.0</div>
-        <div id="update-rel-title" style="font-size:13px; color:#ffd95a; font-weight:700;">Super Nopang v0.3.0</div>
+        <div class="update-ver-diff" id="update-ver-diff">v0.3.0 ➔ v0.4.0</div>
+        <div id="update-rel-title" style="font-size:13px; color:#ffd95a; font-weight:700;">Super Nopang v0.4.0</div>
         <div id="update-notes" class="update-notes-box"></div>
         <div id="update-progress-wrap" class="hidden">
           <div class="update-progress-track"><div id="update-progress-fill"></div></div>
@@ -603,6 +821,8 @@
   </div>
 
   <script src="src/audio.js"></script>
+  <script src="src/story_data.js"></script>
+  <script src="src/art_gothic.js"></script>
   <script src="src/levels.js"></script>
   <script src="src/vfx.js"></script>
   <script src="src/engine.js"></script>

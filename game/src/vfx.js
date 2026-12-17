@@ -439,14 +439,14 @@
       this.popups = this.popups.filter(pp => pp.life > 0);
     }
 
-    // === [ENV-02] DIABLO II BACKGROUND ATMOSPHERE (NO MISALIGNED RING, NO CAD CIRCLES!) ===
-    renderBackgroundAtmosphere(ctx, stageId, camX, time, wonderActive, bossPhase2) {
+    // === [ENV-02] DIABLO II BACKGROUND ATMOSPHERE (THEME-DRIVEN FOR ALL 4 STAGES!) ===
+    renderBackgroundAtmosphere(ctx, stageTheme, camX, time, wonderActive, bossPhase2) {
       const VW = this.VW, VH = this.VH;
       ctx.save();
 
-      // 1. Stage 3 Soft Atmospheric Crimson Eclipse Sky Pulse (Zero hardcoded misaligned ring!)
-      if (stageId === 3) {
-        const boost = bossPhase2 ? 0.07 : 0;
+      // 1. Stage 4 ('eclipse') Soft Atmospheric Crimson Eclipse Sky Pulse
+      if (stageTheme === 'eclipse' || stageTheme === 3) {
+        const boost = bossPhase2 ? 0.08 : 0;
         const pulse = 0.08 + 0.04 * Math.sin(time * 2.2) + boost;
         const eg = ctx.createLinearGradient(0, 0, VW * 0.65, VH * 0.65);
         eg.addColorStop(0, `rgba(190, 28, 28, ${pulse})`);
@@ -459,8 +459,9 @@
       // 2. Volumetric Diagonal God-Rays
       const rayColor = wonderActive
         ? 'rgba(168, 85, 247, 0.09)'
-        : (stageId === 1 ? 'rgba(148, 170, 196, 0.07)'
-          : (stageId === 2 ? 'rgba(190, 38, 38, 0.07)' : 'rgba(215, 42, 36, 0.09)'));
+        : (stageTheme === 'cathedral' ? 'rgba(148, 170, 196, 0.07)'
+          : (stageTheme === 'catacombs' ? 'rgba(190, 38, 38, 0.07)'
+            : (stageTheme === 'spire' ? 'rgba(192, 132, 252, 0.06)' : 'rgba(215, 42, 36, 0.09)')));
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
       for (let i = 0; i < 4; i++) {
@@ -482,14 +483,16 @@
       }
       ctx.restore();
 
-      // 3. Rolling Low-Lying Catacomb / Graveyard Fog
-      const fogOffset = (camX * 0.45 + time * 18) % 512;
-      ctx.save();
-      ctx.globalAlpha = stageId === 2 ? 0.36 : 0.32;
-      for (let x = -fogOffset; x < VW + 512; x += 512) {
-        ctx.drawImage(this.texFog, x, VH - 208, 512, 108);
+      // 3. Rolling Low-Lying Catacomb / Graveyard Fog (skipped in vertical spire sky)
+      if (stageTheme !== 'spire') {
+        const fogOffset = (camX * 0.45 + time * 18) % 512;
+        ctx.save();
+        ctx.globalAlpha = stageTheme === 'catacombs' ? 0.36 : 0.32;
+        for (let x = -fogOffset; x < VW + 512; x += 512) {
+          ctx.drawImage(this.texFog, x, VH - 208, 512, 108);
+        }
+        ctx.restore();
       }
-      ctx.restore();
 
       // 4. Thunder brief dramatic sky dim
       if (this.thunderDim > 0) {
@@ -499,10 +502,30 @@
       ctx.restore();
     }
 
-    // === [ENV-01] ORNATE PIL GOTHIC BRAZIERS WITH STRICT 3-TILE SOLID GROUND & CLEARANCE GUARD ===
+    // === [ENV-01] ORNATE PIL GOTHIC BRAZIERS (VERTICAL SPIRE SANCTUARY SUPPORT INCLUDED!) ===
     renderWorldBraziers(ctx, camX, stage, grid, doors, shrines, chests, coins, brazierImg, time) {
       if (!brazierImg) return;
       const TS = 64;
+      if (stage.scrollMode === 'vertical') {
+        // Place sanctuary braziers cleanly on Stage 3 mid-level sanctuary floor (ty=24)
+        const gy = 24 * TS;
+        [2, 8, 17, 23].forEach((tx, idx) => {
+          const bx = tx * TS + 32;
+          const flicker = 0.86 + 0.09 * Math.sin(time * 7.5 + idx * 2.3);
+          this.renderContactShadow(ctx, bx, gy, gy, 44);
+          ctx.drawImage(brazierImg, bx - 24, gy - 83, 48, 84);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const glowR = 132 * flicker;
+          ctx.drawImage(this.texTorch, bx - glowR, gy - 76 - glowR, glowR * 2, glowR * 2);
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.ellipse(bx, gy - 70, 5 * flicker, 8 * flicker, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        });
+        return;
+      }
       const spacing = 460;
       const groundRow = 10;
       const groundY = groundRow * TS;
@@ -1257,6 +1280,14 @@
           ctx.fill(); ctx.stroke();
           ctx.fillStyle = '#b8faff';
           ctx.fillText(pp.text, 0, 1);
+        } else if (pp.style === 'pet') {
+          ctx.globalAlpha = fade * 0.72;
+          ctx.font = '800 13px "Malgun Gothic", sans-serif';
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#120a18';
+          ctx.strokeText(pp.text, 0, 0);
+          ctx.fillStyle = pp.color;
+          ctx.fillText(pp.text, 0, 0);
         } else {
           ctx.font = pp.style === 'crit'
             ? '900 26px "Malgun Gothic", sans-serif'
