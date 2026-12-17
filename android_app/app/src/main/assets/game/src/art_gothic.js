@@ -139,10 +139,10 @@
       ctx.restore();
     }
 
-    // === PRINCESS SERAPHINA (CAPTIVE ON THORN ALTAR / FREED) ===
-    renderPrincessAltar(ctx, x, y, freed, dawnBurstTimer, time, showLabel = true) {
+    // === PRINCESS SERAPHINA (CAPTIVE ON THORN ALTAR / FREED — MATCHING NOPANG SPRITE ART!) ===
+    renderPrincessAltar(ctx, x, y, freed, dawnBurstTimer, time, showLabel = true, images = null) {
       ctx.save();
-      const bob = freed ? 0 : Math.sin(time * 2.4) * 6;
+      const bob = freed ? 0 : Math.sin(time * 2.4) * 5;
       const py = y + bob;
 
       // Golden dawn god-rays when freed or surging Dawn Wave!
@@ -163,42 +163,67 @@
         ctx.restore();
       }
 
-      // 4 Diagonal Crimson Thorn Chains when captive
+      // 4 Diagonal Forged Crimson-Iron Chain Links when captive (drawn BEHIND sprite)
       if (!freed) {
-        const anchors = [[-130, -140], [130, -140], [-140, 90], [140, 90]];
+        const anchors = [[-136, -138], [136, -138], [-144, 88], [144, 88]];
         const pulse = 0.55 + 0.45 * Math.sin(time * 5.2);
         anchors.forEach(([ax, ay]) => {
-          ctx.strokeStyle = '#3b0912';
-          ctx.lineWidth = 7;
-          ctx.beginPath(); ctx.moveTo(x, py); ctx.lineTo(x + ax, py + ay); ctx.stroke();
-          ctx.strokeStyle = `rgba(239, 68, 68, ${0.45 + pulse * 0.4})`;
-          ctx.lineWidth = 2.5;
-          ctx.setLineDash([8, 8]);
-          ctx.stroke();
-          ctx.setLineDash([]);
+          const dist = Math.hypot(ax, ay);
+          const ang = Math.atan2(ay, ax);
+          const links = Math.floor(dist / 16);
+          ctx.save();
+          ctx.translate(x, py);
+          ctx.rotate(ang);
+          for (let i = 1; i <= links; i++) {
+            const lx = i * 16;
+            ctx.strokeStyle = '#18060c';
+            ctx.lineWidth = 4.8;
+            ctx.beginPath(); ctx.ellipse(lx, 0, 7.5, i % 2 === 0 ? 4.2 : 2.6, 0, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = i % 2 === 0 ? `rgba(220, 38, 38, ${0.65 + pulse * 0.3})` : '#7f1d1d';
+            ctx.lineWidth = 2.0;
+            ctx.stroke();
+          }
+          ctx.restore();
         });
 
-        // Thorn Cage Halo behind Princess
-        ctx.strokeStyle = '#5c111e';
-        ctx.lineWidth = 5;
+        // Subtle dark-crimson magic seal halo behind Princess
+        ctx.strokeStyle = `rgba(185, 28, 60, ${0.42 + pulse * 0.25})`;
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.ellipse(x, py, 56, 78, 0, 0, Math.PI * 2);
+        ctx.ellipse(x, py + 4, 62, 80, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
 
       // Silver Dawn Core Rim-Light Aura
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const ag = ctx.createRadialGradient(x, py, 10, x, py, freed ? 84 : 68);
-      ag.addColorStop(0, freed ? 'rgba(255, 245, 190, 0.75)' : 'rgba(126, 242, 255, 0.55)');
-      ag.addColorStop(0.55, freed ? 'rgba(255, 210, 80, 0.28)' : 'rgba(165, 243, 252, 0.22)');
+      const ag = ctx.createRadialGradient(x, py, 12, x, py, freed ? 86 : 74);
+      ag.addColorStop(0, freed ? 'rgba(255, 245, 190, 0.62)' : 'rgba(126, 242, 255, 0.46)');
+      ag.addColorStop(0.55, freed ? 'rgba(255, 210, 80, 0.22)' : 'rgba(165, 243, 252, 0.16)');
       ag.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = ag;
-      ctx.beginPath(); ctx.arc(x, py, freed ? 84 : 68, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, py, freed ? 86 : 74, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
 
-      // Princess Silhouette (Detailed Gothic-Anime Royal Gown, Flowing Golden Hair, Clasped Hands & Star Pendant)
       ctx.translate(x, py);
+
+      const spr = images && (freed ? images.princess_freed : images.princess_captive);
+      if (spr) {
+        const w = 112, h = 132;
+        ctx.drawImage(spr, -w / 2, -h / 2 - 2, w, h);
+        if (showLabel) {
+          ctx.font = 'bold 12px "Malgun Gothic", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgba(14, 9, 22, 0.88)';
+          ctx.strokeStyle = freed ? '#ffd84d' : '#7ef2ff';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.roundRect(-52, -88, 104, 20, 7); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = freed ? '#fff4b8' : '#e0f2fe';
+          ctx.fillText(freed ? '👑 세라피나 해방!' : '👑 세라피나 공주', 0, -74);
+        }
+        ctx.restore();
+        return;
+      }
 
       // Flowing Golden Hair Back (layered curls)
       const hairG = ctx.createLinearGradient(0, -44, 0, 42);
@@ -323,8 +348,8 @@
       ctx.restore();
     }
 
-    // === STAGE 1 BOSS: VALTOR (BELL KEEPER OF ASH) ===
-    renderBossValtor(ctx, b, time) {
+    // === STAGE 1 BOSS: VALTOR (BELL KEEPER OF ASH — SPRITE FIRST!) ===
+    renderBossValtor(ctx, b, time, images = null) {
       const cx = b.x + b.w / 2;
       const by = b.y + b.h;
       ctx.save();
@@ -337,12 +362,18 @@
       // Warm Amber-Orange Rim Light
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const rg = ctx.createRadialGradient(0, -96, 18, 0, -96, 128);
-      rg.addColorStop(0, b.phase >= 2 ? 'rgba(255, 160, 40, 0.52)' : 'rgba(255, 140, 36, 0.30)');
+      const rg = ctx.createRadialGradient(0, -96, 18, 0, -96, 134);
+      rg.addColorStop(0, b.phase >= 2 ? 'rgba(255, 160, 40, 0.52)' : 'rgba(255, 140, 36, 0.28)');
       rg.addColorStop(1, 'rgba(255, 80, 0, 0)');
       ctx.fillStyle = rg;
-      ctx.beginPath(); ctx.arc(0, -96, 128, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -96, 134, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
+
+      if (images && images.boss_valtor) {
+        ctx.drawImage(images.boss_valtor, -112, -214, 224, 220);
+        ctx.restore();
+        return;
+      }
 
       // Tattered Ashen Priest Robe Body
       const robeG = ctx.createLinearGradient(0, -145, 0, 0);
@@ -423,8 +454,8 @@
       ctx.restore();
     }
 
-    // === STAGE 2 BOSS: MORGOTH (BONE WARDEN KNIGHT) ===
-    renderBossMorgoth(ctx, b, time) {
+    // === STAGE 2 BOSS: MORGOTH (BONE WARDEN KNIGHT — SPRITE FIRST!) ===
+    renderBossMorgoth(ctx, b, time, images = null) {
       const cx = b.x + b.w / 2;
       const by = b.y + b.h;
       ctx.save();
@@ -437,12 +468,18 @@
       // Soul-Cyan Rim Light
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const rg = ctx.createRadialGradient(0, -104, 20, 0, -104, 136);
+      const rg = ctx.createRadialGradient(0, -104, 20, 0, -104, 142);
       rg.addColorStop(0, b.phase >= 2 ? 'rgba(56, 189, 248, 0.50)' : 'rgba(163, 230, 255, 0.28)');
       rg.addColorStop(1, 'rgba(56, 189, 248, 0)');
       ctx.fillStyle = rg;
-      ctx.beginPath(); ctx.arc(0, -104, 136, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -104, 142, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
+
+      if (images && images.boss_morgoth) {
+        ctx.drawImage(images.boss_morgoth, -118, -228, 236, 234);
+        ctx.restore();
+        return;
+      }
 
       // 4 Fan-Shaped Glowing Bone Spears on Back
       for (let i = 0; i < 4; i++) {
@@ -524,24 +561,32 @@
       ctx.restore();
     }
 
-    // === STAGE 3 BOSS: LUNARIS (PALE CHOIRMASTER GARGOYLE ANGEL) ===
-    renderBossLunaris(ctx, b, time) {
+    // === STAGE 3 BOSS: LUNARIS (PALE CHOIRMASTER GARGOYLE ANGEL — SPRITE FIRST!) ===
+    renderBossLunaris(ctx, b, time, images = null) {
       const cx = b.x + b.w / 2;
       const cy = b.y + b.h / 2;
       ctx.save();
       const jitterX = b.hurtTimer > 0 ? Math.sin(time * 85) * 5 : 0;
-      ctx.translate(cx + jitterX, cy);
+      ctx.translate(cx + jitterX, cy + Math.sin(time * 4.5) * 5);
       if (b.hurtTimer > 0) ctx.filter = 'brightness(2.8)';
 
       // Lavender Rim-Light Halo
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const rg = ctx.createRadialGradient(0, 0, 18, 0, 0, 134);
-      rg.addColorStop(0, b.phase >= 2 ? 'rgba(232, 121, 249, 0.55)' : 'rgba(216, 180, 254, 0.38)');
+      const rg = ctx.createRadialGradient(0, 0, 18, 0, 0, 140);
+      rg.addColorStop(0, b.phase >= 2 ? 'rgba(232, 121, 249, 0.55)' : 'rgba(216, 180, 254, 0.36)');
       rg.addColorStop(1, 'rgba(139, 92, 246, 0)');
       ctx.fillStyle = rg;
-      ctx.beginPath(); ctx.arc(0, 0, 134, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, 140, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
+
+      if (images && images.boss_lunaris) {
+        const wingScale = 1 + Math.sin(time * (b.phase >= 2 ? 9 : 5.5)) * 0.04;
+        ctx.scale((b.facing > 0 ? -1 : 1) * wingScale, 2 - wingScale);
+        ctx.drawImage(images.boss_lunaris, -118, -112, 236, 224);
+        ctx.restore();
+        return;
+      }
 
       // Wide Petrified Marble Razor Wings (Flapping!)
       const flap = Math.sin(time * (b.phase >= 2 ? 9.5 : 6.2)) * 22;
@@ -636,11 +681,56 @@
       ctx.restore();
     }
 
-    // === PURIFIED MINI-PET COMPANIONS (3 GUARDIANS) ===
-    renderMiniPet(ctx, pet, time) {
+    // === PURIFIED MINI-PET COMPANIONS (3 GUARDIANS — NOPANG CHIBI SPRITES FIRST!) ===
+    renderMiniPet(ctx, pet, time, images = null) {
       ctx.save();
       ctx.translate(pet.x, pet.y);
       const f = pet.facing >= 0 ? 1 : -1;
+
+      const spr = images && images['pet_' + pet.id];
+      if (spr) {
+        // Signature status auras behind sprite
+        if (pet.id === 'bony' && pet.guardCooldown <= 0) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(56, 217, 255, 0.52)';
+          ctx.lineWidth = 2;
+          ctx.rotate(time * 1.8);
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = (i * Math.PI) / 3;
+            const px = Math.cos(a) * 28, py = Math.sin(a) * 28;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath(); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.save();
+        const wobble = pet.id === 'belli'
+          ? Math.sin(time * 5 + (pet.attackAnim > 0 ? 8 : 0)) * (pet.attackAnim > 0 ? 0.24 : 0.08)
+          : (pet.id === 'bony' ? Math.sin(time * 9) * 0.08 : Math.sin(time * 6) * 0.06);
+        ctx.scale(f, 1);
+        ctx.rotate(wobble);
+        const sz = pet.id === 'bony' ? 56 : 54;
+        ctx.drawImage(spr, -sz / 2, -sz / 2, sz, sz);
+        ctx.restore();
+
+        if (pet.id === 'belli' && pet.attackAnim > 0) {
+          ctx.strokeStyle = 'rgba(147, 197, 253, 0.78)';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.arc(0, 0, 26 + (1 - pet.attackAnim / 0.25) * 18, 0, Math.PI * 2); ctx.stroke();
+        }
+        if (pet.id === 'lulu' && pet.warnTimer > 0) {
+          ctx.fillStyle = '#fde047';
+          ctx.strokeStyle = '#120a18';
+          ctx.lineWidth = 3;
+          ctx.font = '900 20px "Malgun Gothic", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.strokeText('!', 0, -28);
+          ctx.fillText('!', 0, -28);
+        }
+        ctx.restore();
+        return;
+      }
 
       if (pet.id === 'belli') {
         // Golden Bronze Mini-Bell Ghost Cleric
@@ -1008,30 +1098,30 @@
         ctx.closePath(); ctx.fill();
       }
 
-      // Scene Actors Composition
+      // Scene Actors Composition (using matching Nopang-style sprites!)
       if (sceneKey === 'prologue_1') {
-        if (images.nopang_idle) ctx.drawImage(images.nopang_idle, W * 0.36 - 48, H - 180, 108, 108);
-        this.renderPrincessAltar(ctx, W * 0.62, H - 135, true, 0, time, false);
+        if (images.nopang_idle) ctx.drawImage(images.nopang_idle, W * 0.35 - 48, H - 188, 120, 120);
+        this.renderPrincessAltar(ctx, W * 0.62, H - 134, true, 0, time, false, images);
       } else if (sceneKey === 'prologue_2') {
-        if (images.boss_malakor) ctx.drawImage(images.boss_malakor, W * 0.56, H - 290, 240, 230);
-        this.renderPrincessAltar(ctx, W * 0.48, H * 0.46, false, 0, time, false);
-        if (images.nopang_idle) ctx.drawImage(images.nopang_idle, W * 0.24, H - 175, 104, 104);
+        if (images.boss_malakor) ctx.drawImage(images.boss_malakor, W * 0.57, H - 290, 240, 230);
+        this.renderPrincessAltar(ctx, W * 0.47, H * 0.46, false, 0, time, false, images);
+        if (images.nopang_idle) ctx.drawImage(images.nopang_idle, W * 0.23, H - 182, 114, 114);
       } else if (sceneKey === 'prologue_3' || sceneKey === 'prologue_4') {
-        if (images.nopang_slash) ctx.drawImage(images.nopang_slash, W * 0.44, H - 195, 132, 128);
+        if (images.nopang_slash) ctx.drawImage(images.nopang_slash, W * 0.44, H - 196, 134, 130);
       } else if (sceneKey === 'ending_1' || sceneKey === 'ending_2') {
         if (images.nopang_victory || images.nopang_idle) {
-          ctx.drawImage(images.nopang_victory || images.nopang_idle, W * 0.38, H - 186, 114, 114);
+          ctx.drawImage(images.nopang_victory || images.nopang_idle, W * 0.37, H - 190, 122, 122);
         }
-        this.renderPrincessAltar(ctx, W * 0.58, H - 136, true, 1, time, false);
+        this.renderPrincessAltar(ctx, W * 0.59, H - 134, true, 1, time, false, images);
       } else {
         // Ending 3 & 4: Nopang + Seraphina + all 3 purified mini-pets together!
         if (images.nopang_victory || images.nopang_idle) {
-          ctx.drawImage(images.nopang_victory || images.nopang_idle, W * 0.38, H - 186, 112, 112);
+          ctx.drawImage(images.nopang_victory || images.nopang_idle, W * 0.37, H - 190, 120, 120);
         }
-        this.renderPrincessAltar(ctx, W * 0.56, H - 136, true, 1, time, false);
-        this.renderMiniPet(ctx, { id: 'belli', x: W * 0.30, y: H - 150, facing: 1, attackAnim: 0 }, time);
-        this.renderMiniPet(ctx, { id: 'bony',  x: W * 0.48, y: H - 96,  facing: 1, guardCooldown: 0 }, time);
-        this.renderMiniPet(ctx, { id: 'lulu',  x: W * 0.67, y: H - 165, facing: -1, warnTimer: 0 }, time);
+        this.renderPrincessAltar(ctx, W * 0.57, H - 134, true, 1, time, false, images);
+        this.renderMiniPet(ctx, { id: 'belli', x: W * 0.28, y: H - 150, facing: 1, attackAnim: 0 }, time, images);
+        this.renderMiniPet(ctx, { id: 'bony',  x: W * 0.48, y: H - 102, facing: 1, guardCooldown: 0 }, time, images);
+        this.renderMiniPet(ctx, { id: 'lulu',  x: W * 0.69, y: H - 165, facing: -1, warnTimer: 0 }, time, images);
       }
     }
 
@@ -1046,33 +1136,21 @@
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
 
-      const t = performance.now() * 0.001;
       if (portraitKey === 'nopang' && images.nopang_idle) {
         ctx.drawImage(images.nopang_idle, 6, 8, W - 12, H - 12);
       } else if (portraitKey === 'malakor' && images.boss_malakor) {
         ctx.drawImage(images.boss_malakor, 4, 4, W - 8, H - 8);
-      } else if (portraitKey === 'seraphina_gentle' || portraitKey === 'seraphina_captive') {
-        ctx.save();
-        ctx.translate(W / 2, H * 0.64);
-        ctx.scale(1.08, 1.08);
-        this.renderPrincessAltar(ctx, 0, 0, portraitKey === 'seraphina_gentle', 0, t, false);
-        ctx.restore();
-      } else if (portraitKey === 'valtor') {
-        ctx.save(); ctx.translate(W / 2, H + 12); ctx.scale(0.58, 0.58);
-        this.renderBossValtor(ctx, { x: -62, y: -150, w: 124, h: 150, facing: 1, phase: 1, hurtTimer: 0, animTime: t }, t);
-        ctx.restore();
-      } else if (portraitKey === 'morgoth') {
-        ctx.save(); ctx.translate(W / 2, H + 12); ctx.scale(0.54, 0.54);
-        this.renderBossMorgoth(ctx, { x: -67, y: -162, w: 134, h: 162, facing: 1, phase: 1, hurtTimer: 0, animTime: t }, t);
-        ctx.restore();
-      } else if (portraitKey === 'lunaris') {
-        ctx.save(); ctx.translate(W / 2, H * 0.56); ctx.scale(0.55, 0.55);
-        this.renderBossLunaris(ctx, { x: -70, y: -74, w: 140, h: 148, facing: 1, phase: 1, hurtTimer: 0, animTime: t }, t);
-        ctx.restore();
-      } else if (portraitKey === 'belli' || portraitKey === 'bony' || portraitKey === 'lulu') {
-        ctx.save(); ctx.translate(W / 2, H * 0.54); ctx.scale(2.1, 2.1);
-        this.renderMiniPet(ctx, { id: portraitKey, x: 0, y: 0, facing: 1, attackAnim: 0, guardCooldown: 0, warnTimer: 0 }, t);
-        ctx.restore();
+      } else if ((portraitKey === 'seraphina_gentle' || portraitKey === 'seraphina_captive') && (images.princess_freed || images.princess_captive)) {
+        const img = portraitKey === 'seraphina_gentle' ? images.princess_freed : images.princess_captive;
+        ctx.drawImage(img, 10, 4, W - 20, H - 4);
+      } else if (portraitKey === 'valtor' && images.boss_valtor) {
+        ctx.drawImage(images.boss_valtor, 4, 4, W - 8, H - 8);
+      } else if (portraitKey === 'morgoth' && images.boss_morgoth) {
+        ctx.drawImage(images.boss_morgoth, 4, 4, W - 8, H - 8);
+      } else if (portraitKey === 'lunaris' && images.boss_lunaris) {
+        ctx.drawImage(images.boss_lunaris, 4, 4, W - 8, H - 8);
+      } else if ((portraitKey === 'belli' || portraitKey === 'bony' || portraitKey === 'lulu') && images['pet_' + portraitKey]) {
+        ctx.drawImage(images['pet_' + portraitKey], 10, 10, W - 20, H - 20);
       } else {
         // Blacksmith Godo portrait
         ctx.fillStyle = '#cbd5e1';

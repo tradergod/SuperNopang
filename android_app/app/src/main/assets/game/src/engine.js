@@ -25,6 +25,14 @@
     enemy_gargoyle: 'assets/images/enemy_gargoyle.png',
     enemy_brute: 'assets/images/enemy_brute.png',
     boss_malakor: 'assets/images/boss_malakor.png',
+    boss_valtor: 'assets/images/boss_valtor.png',
+    boss_morgoth: 'assets/images/boss_morgoth.png',
+    boss_lunaris: 'assets/images/boss_lunaris.png',
+    princess_captive: 'assets/images/princess_captive.png',
+    princess_freed: 'assets/images/princess_freed.png',
+    pet_belli: 'assets/images/pet_belli.png',
+    pet_bony: 'assets/images/pet_bony.png',
+    pet_lulu: 'assets/images/pet_lulu.png',
     item_coin: 'assets/images/item_coin.png',
     item_potion: 'assets/images/item_potion.png',
     item_wonder_flower: 'assets/images/item_wonder_flower.png',
@@ -3124,7 +3132,7 @@
       if (this.stage.princessAltar) {
         this.art.renderPrincessAltar(
           ctx, this.stage.princessAltar.x, this.stage.princessAltar.y,
-          this.princessFreed, this.princessDawnTimer, this.time
+          this.princessFreed, this.princessDawnTimer, this.time, true, this.images
         );
       }
 
@@ -3421,11 +3429,11 @@
       }
 
       if (b.type === 'valtor') {
-        this.art.renderBossValtor(ctx, b, this.time);
+        this.art.renderBossValtor(ctx, b, this.time, this.images);
       } else if (b.type === 'morgoth') {
-        this.art.renderBossMorgoth(ctx, b, this.time);
+        this.art.renderBossMorgoth(ctx, b, this.time, this.images);
       } else if (b.type === 'lunaris') {
-        this.art.renderBossLunaris(ctx, b, this.time);
+        this.art.renderBossLunaris(ctx, b, this.time, this.images);
       } else {
         // Stage 4 Final Boss: Lord Malakor (+ P2 crimson fire aura + P3 black-red lightning arcs!)
         const img = this.images.boss_malakor;
@@ -3500,7 +3508,7 @@
 
     _renderMiniPets(ctx) {
       for (const pet of this.pets) {
-        this.art.renderMiniPet(ctx, pet, this.time);
+        this.art.renderMiniPet(ctx, pet, this.time, this.images);
       }
     }
 
