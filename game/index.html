@@ -26,26 +26,80 @@
       background: #0d0911;
     }
 
-    /* === TOP GOTHIC HUD === */
+    /* === [UI-02] TOP GOTHIC HUD — ORNATE DIABLO VITALITY ORB + COLOR-CODED TIER BADGES === */
     #hud {
       position: absolute; top: 8px; left: 12px; right: 12px;
-      display: flex; align-items: flex-start; justify-content: space-between;
+      display: flex; align-items: center; justify-content: space-between;
       pointer-events: none; z-index: 20; gap: 8px;
     }
     .hud-box {
-      background: rgba(14, 9, 20, 0.84);
+      background: linear-gradient(180deg, rgba(22, 14, 32, 0.92), rgba(10, 6, 16, 0.90));
       border: 2px solid #c99d42;
-      border-radius: 10px;
+      border-radius: 12px;
       padding: 6px 12px;
-      box-shadow: 0 4px 14px rgba(0,0,0,0.65);
+      box-shadow: inset 0 1px 0 rgba(255, 236, 179, 0.25), 0 4px 14px rgba(0,0,0,0.78);
       pointer-events: auto;
     }
-    .hud-left { display: flex; flex-direction: column; gap: 3px; min-width: 190px; }
-    #hud-hearts { font-size: 16px; letter-spacing: 1px; line-height: 1.1; }
-    #hud-gear { font-size: 12px; color: #8ceeff; font-weight: 700; }
-    .hud-center { text-align: center; }
+    .hud-left-wrap {
+      position: relative; display: flex; align-items: center; pointer-events: auto;
+    }
+    #vitality-orb {
+      position: relative; width: 54px; height: 54px; border-radius: 50%; flex-shrink: 0; z-index: 3;
+      background: #1a060b;
+      border: 3.5px solid #d9b056;
+      overflow: hidden;
+      box-shadow: inset 0 0 12px #000, 0 0 14px rgba(217, 26, 56, 0.55), 0 2px 8px rgba(0,0,0,0.9);
+      display: flex; align-items: center; justify-content: center;
+    }
+    #orb-trail {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 100%;
+      background: linear-gradient(180deg, #ffe6a8, #f5b942);
+      transition: height 0.38s ease-out;
+    }
+    #orb-liquid {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 100%;
+      background: linear-gradient(180deg, #ff3b5c 0%, #c80828 52%, #590010 100%);
+      transition: height 0.14s ease-out;
+    }
+    #vitality-orb::after {
+      content: ""; position: absolute; top: 6px; left: 9px; width: 15px; height: 8px;
+      border-radius: 50%; background: rgba(255, 255, 255, 0.48); transform: rotate(-28deg); z-index: 2;
+    }
+    #orb-hp-text {
+      position: relative; z-index: 3; font-size: 14px; font-weight: 900; color: #ffffff;
+      text-shadow: 0 1px 4px #000, 0 0 6px #4a000c; letter-spacing: -0.3px;
+    }
+    #vitality-orb.low-hp { animation: orbHeartbeat 0.85s infinite alternate; }
+    #vitality-orb.low-hp #orb-hp-text { color: #ffd84d; }
+    @keyframes orbHeartbeat {
+      from { box-shadow: inset 0 0 10px #000, 0 0 10px rgba(255, 30, 56, 0.45); }
+      to   { box-shadow: inset 0 0 10px #000, 0 0 22px rgba(255, 30, 56, 0.95); }
+    }
+
+    .gear-rack {
+      display: flex; align-items: center; gap: 6px;
+      margin-left: -12px; padding: 6px 12px 6px 20px; height: 42px;
+      border-radius: 0 12px 12px 0;
+    }
+    .gear-pill {
+      display: inline-flex; align-items: center; gap: 3px;
+      min-width: 46px; height: 26px; padding: 0 7px; border-radius: 6px;
+      font-size: 12px; font-weight: 900; letter-spacing: 0.3px;
+      border: 1px solid #6e7e94; background: rgba(38, 48, 66, 0.85); color: #dce6f2;
+    }
+    .gear-pill svg { width: 13px; height: 13px; flex-shrink: 0; }
+    .gear-pill[data-tier="2"] {
+      color: #5ceeff; border-color: #28c2e8; background: rgba(12, 48, 68, 0.88);
+      box-shadow: 0 0 7px rgba(56, 217, 255, 0.35);
+    }
+    .gear-pill[data-tier="3"] {
+      color: #ffd84d; border-color: #e8a825; background: rgba(62, 40, 10, 0.90);
+      box-shadow: 0 0 8px rgba(255, 210, 63, 0.48);
+    }
+
+    .hud-center { text-align: center; padding: 5px 16px; }
     #hud-stage { font-size: 14px; font-weight: 800; color: #ffd95a; }
-    .hud-subrow { display: flex; gap: 12px; justify-content: center; font-size: 13px; margin-top: 2px; font-weight: 700; }
+    .hud-subrow { display: flex; gap: 12px; justify-content: center; font-size: 12.5px; margin-top: 2px; font-weight: 700; }
     #hud-seed { color: #7ef2ff; }
     .hud-right { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; }
     #hud-gold { color: #ffd95a; }
@@ -56,51 +110,161 @@
     }
     .mini-btn:active { transform: scale(0.94); }
 
-    /* === BOSS HP BAR (DIABLO STYLE) === */
-    #boss-hud {
-      position: absolute; top: 64px; left: 50%; transform: translateX(-50%);
-      width: min(560px, 78vw); z-index: 22; pointer-events: none;
-      background: rgba(18, 8, 14, 0.9); border: 2px solid #d94136; border-radius: 10px;
-      padding: 6px 12px; text-align: center; box-shadow: 0 0 24px rgba(220, 30, 40, 0.5);
+    /* === LIVE HIT COMBO METER === */
+    #combo-hud {
+      position: absolute; top: 68px; right: 18px; z-index: 24; pointer-events: none;
+      text-align: right;
+      background: rgba(14, 8, 22, 0.80); border-right: 4px solid #ffd23f;
+      border-radius: 8px 4px 4px 8px; padding: 5px 12px 6px 16px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.65);
     }
-    #boss-name { font-size: 13px; font-weight: 800; color: #ffcf6e; margin-bottom: 4px; letter-spacing: 0.5px; }
-    .boss-track { width: 100%; height: 14px; background: #260d12; border-radius: 7px; overflow: hidden; border: 1px solid #8a2626; }
-    #boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #a81020, #ff4030, #ff9933); transition: width 0.12s; }
+    #combo-hud.combo-pop { animation: comboPop 0.16s ease-out; }
+    @keyframes comboPop { 0% { transform: scale(1.26); } 100% { transform: scale(1.0); } }
+    .combo-top { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; }
+    #combo-count {
+      font-size: 30px; font-weight: 900; font-style: italic; line-height: 1;
+      background: linear-gradient(180deg, #fff8cc, #ffd23f 55%, #ff6b2b);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 2px 6px rgba(0,0,0,0.9));
+    }
+    .combo-hit-lbl { font-size: 12px; font-weight: 900; color: #ffe8a3; }
+    #combo-rank { font-size: 11.5px; font-weight: 900; letter-spacing: 1px; margin-top: 1px; }
+    .combo-bar-track { width: 108px; height: 4px; background: rgba(255,255,255,0.14); border-radius: 2px; margin-top: 4px; overflow: hidden; margin-left: auto; }
+    #combo-bar-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #3df5ff, #ffd23f); transition: width 0.08s linear; }
 
-    /* === MOBILE MULTI-TOUCH CONTROLS === */
+    /* === [UI-04] BOSS HP BAR — 16px BREATHING ROOM + GOTHIC BRACKETS + DIAMOND PHASE GEMS === */
+    #boss-hud {
+      position: absolute; top: 76px; left: 50%; transform: translateX(-50%);
+      width: min(560px, 74vw); z-index: 22; pointer-events: none;
+      background: linear-gradient(180deg, rgba(24, 10, 16, 0.94), rgba(14, 6, 10, 0.92));
+      border: 2px solid #d93829; border-radius: 10px;
+      padding: 7px 14px 9px; text-align: center;
+      box-shadow: inset 0 0 0 1px rgba(232, 185, 91, 0.35), 0 6px 26px rgba(200, 24, 34, 0.50);
+    }
+    .boss-header-row {
+      display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 5px;
+    }
+    .boss-emblem { color: #ff9b54; font-size: 13px; }
+    #boss-name { font-size: 13px; font-weight: 900; color: #ffcf6e; letter-spacing: 0.5px; }
+    .boss-track {
+      position: relative; width: 100%; height: 15px; background: #260d12;
+      border-radius: 7px; overflow: visible; border: 1.5px solid #8a2626;
+    }
+    .boss-clip { position: absolute; inset: 0; border-radius: 6px; overflow: hidden; }
+    #boss-trail {
+      position: absolute; inset: 0 auto 0 0; width: 100%;
+      background: linear-gradient(90deg, #ffe8a3, #fff8dc); transition: width 0.35s ease-out;
+    }
+    #boss-fill {
+      position: absolute; inset: 0 auto 0 0; width: 100%;
+      background: linear-gradient(90deg, #b80f24, #ff3e2c, #ff8f2b); transition: width 0.09s;
+    }
+    .boss-gem {
+      position: absolute; top: -3px; width: 8px; height: 8px;
+      transform: translateX(-50%) rotate(45deg);
+      background: #ffd86b; border: 1.5px solid #3b100a; z-index: 4;
+      box-shadow: 0 0 6px rgba(255, 216, 107, 0.75);
+    }
+    .boss-gem.broken { background: #4a353b; box-shadow: none; }
+
+    /* === [UI-01 & UI-03] LOW-PROFILE COMPACT 4-BUTTON TACTILE CONTROLS + BOLD SVGs === */
     #touch-controls {
-      position: absolute; bottom: 12px; left: 16px; right: 16px;
+      position: absolute; bottom: 0; left: 14px; right: 14px; height: 92px;
       display: flex; justify-content: space-between; align-items: flex-end;
-      pointer-events: none; z-index: 25;
+      padding-bottom: 10px; pointer-events: none; z-index: 25;
     }
     .ctrl-group { display: flex; gap: 10px; align-items: flex-end; pointer-events: none; }
+    .ctrl-right { position: relative; width: 292px; height: 86px; pointer-events: none; }
     .tbtn {
-      pointer-events: auto;
-      width: 66px; height: 66px; border-radius: 50%;
-      border: 2.5px solid rgba(242, 198, 92, 0.72);
-      background: rgba(18, 12, 26, 0.58);
-      color: #fff6dc; font-size: 20px; font-weight: 900;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.6);
-      backdrop-filter: blur(2px);
+      position: relative; pointer-events: auto;
+      width: 58px; height: 58px; border-radius: 50%;
+      border: 2.5px solid rgba(242, 198, 92, 0.80);
+      background: radial-gradient(circle at 34% 28%, rgba(44, 30, 62, 0.86), rgba(14, 9, 22, 0.84));
+      color: #fff6dc; font-weight: 900;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+      box-shadow: inset 0 2px 6px rgba(255,255,255,0.22), inset 0 -4px 8px rgba(0,0,0,0.72), 0 4px 12px rgba(0,0,0,0.68);
+      transition: transform 55ms cubic-bezier(0.2, 0.9, 0.3, 1), filter 55ms, opacity 180ms;
+      overflow: visible;
     }
-    .tbtn small { font-size: 10px; font-weight: 700; opacity: 0.88; }
-    .tbtn.active, .tbtn:active {
-      background: rgba(242, 198, 92, 0.45);
-      border-color: #ffffff;
-      transform: scale(0.93);
+    .tbtn svg { width: 24px; height: 24px; display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.8)); }
+    .tbtn small { font-size: 9.5px; font-weight: 900; opacity: 0.94; line-height: 1; }
+    .tbtn.active, .tbtn:active { transform: scale(0.90); filter: brightness(1.34); border-color: #ffffff; }
+    .tbtn::after {
+      content: ""; position: absolute; inset: -4px; border-radius: 50%;
+      border: 2.5px solid currentColor; opacity: 0; pointer-events: none;
     }
-    #btn-slash { width: 74px; height: 74px; border-color: #6ce5ff; background: rgba(18, 42, 58, 0.65); }
-    #btn-jump { width: 74px; height: 74px; border-color: #ffd95a; background: rgba(56, 36, 16, 0.65); }
-    #btn-magic { width: 58px; height: 58px; border-color: #ff7744; background: rgba(58, 20, 18, 0.65); }
-    #btn-up { width: 58px; height: 58px; border-color: #b7a4c9; }
-    #btn-up.door-ready {
-      border-color: #ffd95a; background: rgba(255, 196, 54, 0.78); color: #160c18;
-      animation: pulseDoor 0.8s infinite alternate;
+    .tbtn.ripple-pop::after { animation: btnRipple 260ms ease-out; }
+    @keyframes btnRipple {
+      0% { transform: scale(0.88); opacity: 0.85; }
+      100% { transform: scale(1.42); opacity: 0; }
     }
-    @keyframes pulseDoor { from { transform: scale(1); } to { transform: scale(1.1); } }
 
-    /* === FULLSCREEN OVERLAYS (TITLE / SHOP / PAUSE / CLEAR) === */
+    /* Contextual Door Button (Dimmed during combat, glowing violet-gold when at a door!) */
+    #btn-up { width: 54px; height: 54px; }
+    #btn-up[data-door-nearby="false"] {
+      opacity: 0.24; filter: saturate(0.2); border: 1.5px dashed rgba(180, 175, 205, 0.45);
+      box-shadow: none; pointer-events: none;
+    }
+    #btn-up[data-door-nearby="true"] {
+      opacity: 1.0; border: 2.5px solid #ffd95a; color: #160c18;
+      background: radial-gradient(circle at 35% 30%, #ffe680, #d98c1c);
+      box-shadow: 0 0 18px rgba(255, 214, 90, 0.85);
+      animation: pulseDoor 0.85s infinite alternate;
+    }
+    @keyframes pulseDoor { from { transform: scale(1); } to { transform: scale(1.08); } }
+
+    /* Low-Profile Right-Hand 4-Button Arc (Tucked neatly inside bottom stone ground band — 0% lane overlap!) */
+    #btn-jump {
+      position: absolute; right: 2px; bottom: 2px; width: 64px; height: 64px;
+      border-color: #f5c542; color: #fff6d6;
+      background: radial-gradient(circle at 34% 28%, rgba(78, 50, 20, 0.88), rgba(24, 15, 8, 0.88));
+      box-shadow: inset 0 2px 6px rgba(255,255,255,0.22), 0 0 14px rgba(245, 197, 66, 0.36);
+    }
+    #btn-slash {
+      position: absolute; right: 74px; bottom: 6px; width: 68px; height: 68px;
+      border-color: #35d6ff; color: #e6faff;
+      background: radial-gradient(circle at 34% 28%, rgba(20, 58, 82, 0.90), rgba(10, 22, 34, 0.88));
+      box-shadow: inset 0 2px 6px rgba(255,255,255,0.25), 0 0 16px rgba(53, 214, 255, 0.44);
+    }
+    #btn-slash svg { width: 27px; height: 27px; }
+    #btn-slash[data-combo="1"] { border-color: #7ce8ff; box-shadow: 0 0 20px rgba(124, 232, 255, 0.72); }
+    #btn-slash[data-combo="2"] { border-color: #ffd23f; box-shadow: 0 0 24px rgba(255, 210, 63, 0.85); color: #fff0a6; }
+    #btn-slash[data-combo="3"] { border-color: #ff6b2b; box-shadow: 0 0 28px rgba(255, 107, 43, 0.95); color: #ffd95a; }
+
+    #btn-guard {
+      position: absolute; right: 150px; bottom: 4px; width: 60px; height: 60px;
+      border-color: #3df5ff; color: #dffbff;
+      background: radial-gradient(circle at 34% 28%, rgba(18, 46, 70, 0.88), rgba(10, 18, 30, 0.88));
+      box-shadow: inset 0 2px 6px rgba(255,255,255,0.22), 0 0 14px rgba(61, 245, 255, 0.40);
+    }
+    #btn-guard.just-window {
+      border-color: #ffd84d; color: #fff6b8;
+      box-shadow: 0 0 26px rgba(255, 216, 77, 0.95);
+    }
+
+    /* [UI-01] Dual-State Fireball vs Thunder Magic Button */
+    #btn-magic {
+      position: absolute; right: 218px; bottom: 2px; width: 58px; height: 58px;
+      border-color: #ff6b2b; color: #ffd7b5;
+      background: radial-gradient(circle at 38% 30%, rgba(255, 120, 40, 0.42), rgba(28, 10, 12, 0.90) 76%);
+      box-shadow: 0 0 14px rgba(255, 107, 43, 0.56), inset 0 0 8px rgba(255, 190, 80, 0.28);
+    }
+    #btn-magic[data-magic="thunder"] {
+      border-color: #47e8ff; color: #b8faff;
+      background: radial-gradient(circle at 38% 30%, rgba(56, 217, 255, 0.42), rgba(10, 18, 34, 0.92) 76%);
+      box-shadow: 0 0 15px rgba(71, 232, 255, 0.65), inset 0 0 10px rgba(255, 216, 77, 0.35);
+    }
+    #btn-magic[data-magic="thunder"] #magic-count-badge {
+      background: #0b2538; border-color: #47e8ff; color: #fff6a8;
+    }
+    #btn-magic.depleted { filter: grayscale(0.85) brightness(0.55); box-shadow: none; }
+    #magic-count-badge {
+      position: absolute; top: -4px; right: -4px; min-width: 21px; height: 21px; padding: 0 4px;
+      border-radius: 999px; background: #3d1408; border: 1.5px solid #ff6b2b;
+      color: #ffd166; font-size: 10.5px; font-weight: 900; display: flex; align-items: center; justify-content: center;
+    }
+
+    /* === FULLSCREEN OVERLAYS === */
     .overlay {
       position: absolute; inset: 0; z-index: 40;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -120,13 +284,10 @@
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
       filter: drop-shadow(0 4px 10px rgba(0,0,0,0.95));
     }
-    .title-sub {
-      font-size: clamp(13px, 1.8vw, 19px); font-weight: 800; color: #8cf2ff;
-      text-shadow: 0 2px 8px #000;
-    }
+    .title-sub { font-size: clamp(13px, 1.8vw, 19px); font-weight: 800; color: #8cf2ff; text-shadow: 0 2px 8px #000; }
     .title-actions {
       display: flex; flex-direction: column; align-items: center; gap: 10px;
-      background: rgba(12, 8, 18, 0.82); border: 2px solid #c99d42; border-radius: 16px;
+      background: rgba(12, 8, 18, 0.84); border: 2px solid #c99d42; border-radius: 16px;
       padding: 14px 22px; box-shadow: 0 10px 30px rgba(0,0,0,0.85);
     }
     .btn-primary {
@@ -216,12 +377,34 @@
   <div id="stage-wrap">
     <canvas id="game-canvas" width="1280" height="720"></canvas>
 
-    <!-- TOP HUD -->
+    <!-- [UI-02] TOP HUD: UNIFIED DIABLO VITALITY ORB (HP FRACTION) + COLOR-CODED GEAR TIER BADGES -->
     <div id="hud" class="hidden">
-      <div class="hud-box hud-left">
-        <div id="hud-hearts">❤️❤️❤️❤️❤️❤️</div>
-        <div id="hud-gear">⚔T1 🛡T1 🧥T1 👢T1</div>
+      <div class="hud-left-wrap">
+        <div id="vitality-orb">
+          <div id="orb-trail"></div>
+          <div id="orb-liquid"></div>
+          <span id="orb-hp-text">6/6</span>
+        </div>
+        <div class="hud-box gear-rack">
+          <span class="gear-pill" id="gear-sword" data-tier="1">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.5 3.5L15 4.2 6.8 12.4 5 10.6 3.5 12.1 6.4 15 3.5 17.9 6.1 20.5 9 17.6 11.9 20.5 13.4 19 11.6 17.2 19.8 9z"/></svg>
+            <span id="gear-sword-txt">T1</span>
+          </span>
+          <span class="gear-pill" id="gear-shield" data-tier="1">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5L4 5.8v5.7c0 5.1 3.4 9.6 8 11 4.6-1.4 8-5.9 8-11V5.8L12 2.5z"/></svg>
+            <span id="gear-shield-txt">T1</span>
+          </span>
+          <span class="gear-pill" id="gear-armor" data-tier="1">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 3l5 3-2 5-3-1.5V21H8V9.5L5 11 3 6l5-3 4 2.5L16 3z"/></svg>
+            <span id="gear-armor-txt">T1</span>
+          </span>
+          <span class="gear-pill" id="gear-boots" data-tier="1">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 3h7v9l5 2.5c1 .5 1.5 1.5 1.5 2.5v3H4v-5l3-2V3z"/></svg>
+            <span id="gear-boots-txt">T1</span>
+          </span>
+        </div>
       </div>
+
       <div class="hud-box hud-center">
         <div id="hud-stage">STAGE 1: 잿빛 대성당 외곽</div>
         <div class="hud-subrow">
@@ -229,6 +412,7 @@
           <span id="hud-timer">⏳ 240</span>
         </div>
       </div>
+
       <div class="hud-box hud-right">
         <span id="hud-gold">35 G</span>
         <span id="hud-magic">🔥 x4</span>
@@ -237,30 +421,80 @@
       </div>
     </div>
 
-    <!-- BOSS BAR -->
-    <div id="boss-hud" class="hidden">
-      <div id="boss-name">사도 군주 말라코르</div>
-      <div class="boss-track"><div id="boss-fill"></div></div>
+    <!-- LIVE HIT COMBO METER -->
+    <div id="combo-hud" class="hidden">
+      <div class="combo-top"><span id="combo-count">5</span><span class="combo-hit-lbl">HIT</span></div>
+      <div id="combo-rank">SAVAGE!</div>
+      <div class="combo-bar-track"><div id="combo-bar-fill"></div></div>
     </div>
 
-    <!-- MULTI-TOUCH CONTROLS -->
+    <!-- [UI-04] BOSS BAR WITH 16px GAP + GOTHIC EMBLEMS + DIAMOND PHASE GEMS -->
+    <div id="boss-hud" class="hidden">
+      <div class="boss-header-row">
+        <span class="boss-emblem">☠</span>
+        <div id="boss-name">사도 군주 말라코르</div>
+        <span class="boss-emblem">☠</span>
+      </div>
+      <div class="boss-track">
+        <div class="boss-clip">
+          <div id="boss-trail"></div>
+          <div id="boss-fill"></div>
+        </div>
+        <div class="boss-gem" id="boss-gem-25" style="left:25%"></div>
+        <div class="boss-gem" id="boss-gem-55" style="left:55%"></div>
+        <div class="boss-gem" id="boss-gem-75" style="left:75%"></div>
+      </div>
+    </div>
+
+    <!-- [UI-01 & UI-03] LOW-PROFILE 4-BUTTON TACTILE CONTROLS WITH UNIFIED BOLD SVGs -->
     <div id="touch-controls" class="hidden">
       <div class="ctrl-group">
-        <button class="tbtn" id="btn-left">◀<small>좌</small></button>
-        <button class="tbtn" id="btn-up">▲<small>입장</small></button>
-        <button class="tbtn" id="btn-right">▶<small>우</small></button>
+        <button class="tbtn" id="btn-left">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 4.5L7 12l8.5 7.5z"/></svg>
+          <small>좌</small>
+        </button>
+        <button class="tbtn" id="btn-up" data-door-nearby="false">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 20V7a7 7 0 0114 0v13h-3V7a4 4 0 00-8 0v13H5zm6-7h2v3h-2v-3z"/></svg>
+          <small>입장</small>
+        </button>
+        <button class="tbtn" id="btn-right">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.5 4.5L17 12l-8.5 7.5z"/></svg>
+          <small>우</small>
+        </button>
       </div>
-      <div class="ctrl-group">
-        <button class="tbtn" id="btn-magic">🔥<small>마법</small></button>
-        <button class="tbtn" id="btn-slash">⚔<small>대검</small></button>
-        <button class="tbtn" id="btn-jump">⬆<small>점프</small></button>
+
+      <div class="ctrl-right">
+        <button class="tbtn" id="btn-magic" data-magic="fire">
+          <svg id="svg-magic-fire" viewBox="0 0 24 24" fill="#ffb86c"><path d="M12.8 2.2c.6 3.4-2.1 5.1-2.1 7.6 0 1.4 1.1 2.4 2.4 2.4 1.8 0 2.9-1.6 2.7-3.8 2.5 1.8 4.2 4.7 4.2 7.8A8 8 0 014 16.2c0-4.7 3.6-8.4 8.8-14z"/></svg>
+          <svg id="svg-magic-thunder" class="hidden" viewBox="0 0 24 24" fill="#ffe866"><path d="M13.8 2L4.5 13.5h6.1L9.2 22l10.3-12h-6.2L13.8 2z"/></svg>
+          <small id="magic-btn-label">화염</small>
+          <span id="magic-count-badge">x4</span>
+        </button>
+
+        <button class="tbtn" id="btn-guard">
+          <svg viewBox="0 0 24 24">
+            <path fill="currentColor" d="M12 2.5L4 5.8v5.7c0 5.1 3.4 9.6 8 11 4.6-1.4 8-5.9 8-11V5.8L12 2.5z"/>
+            <path fill="#10293d" d="M11 6.5h2v3.5h3v2h-3v5.5h-2V12H8v-2h3z"/>
+          </svg>
+          <small>가드</small>
+        </button>
+
+        <button class="tbtn" id="btn-slash" data-combo="0">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.5 3.5L15 4.2 6.8 12.4 5 10.6 3.5 12.1 6.4 15 3.5 17.9 6.1 20.5 9 17.6 11.9 20.5 13.4 19 11.6 17.2 19.8 9z"/></svg>
+          <small>대검</small>
+        </button>
+
+        <button class="tbtn" id="btn-jump">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3L4 12h5v9h6v-9h5z"/></svg>
+          <small>점프</small>
+        </button>
       </div>
     </div>
 
     <!-- TITLE SCREEN -->
     <div id="overlay-title" class="overlay">
       <div class="title-top-bar">
-        <span class="ver-pill" id="app-version-badge">v0.2.0</span>
+        <span class="ver-pill" id="app-version-badge">v0.3.0</span>
         <button class="mini-btn" id="btn-check-update" onclick="window.nopangUpdaterUI && window.nopangUpdaterUI.check(false)">🔄 업데이트 확인</button>
       </div>
       <div id="update-toast" class="hidden"></div>
@@ -280,7 +514,7 @@
           <button class="btn-secondary" onclick="window.game.startNewGame(2)">Stage 3 · 최종 보스전</button>
         </div>
         <div class="controls-hint">
-          모바일: 하단 터치 버튼 | PC: 이동(←→/AD) · 점프(Space/Z) · 대검(X/J) · 마법(C/K) · 상점입장(↑/E)
+          모바일: 하단 터치 버튼 | PC: 이동(←→/AD) · 점프(Space/Z) · 3연타 대검(X/J) · 가드/저스트패리(Shift/S) · 마법(C/K) · 입장(↑/E)
         </div>
       </div>
     </div>
@@ -300,7 +534,7 @@
 
     <!-- PAUSE MODAL -->
     <div id="overlay-pause" class="overlay hidden">
-      <div class="card" style="max-width:420px;">
+      <div class="card" style="max-width:440px;">
         <h2>⏸ 일시정지</h2>
         <div class="stat-box">디아블로월드의 여정을 잠시 멈췄습니다.</div>
         <div class="btn-row">
@@ -345,20 +579,19 @@
         <button class="btn-primary" onclick="window.game.returnToTitle()">타이틀로 돌아가기</button>
       </div>
     </div>
+
     <!-- AUTO-UPDATE MODAL -->
     <div id="overlay-update" class="overlay hidden" style="z-index:55;">
       <div class="card" style="max-width:500px;">
         <h2>✨ 새로운 업데이트 발견!</h2>
-        <div class="update-ver-diff" id="update-ver-diff">v0.1.0 ➔ v0.2.0</div>
-        <div id="update-rel-title" style="font-size:13px; color:#ffd95a; font-weight:700;">Super Nopang v0.2.0</div>
+        <div class="update-ver-diff" id="update-ver-diff">v0.2.0 ➔ v0.3.0</div>
+        <div id="update-rel-title" style="font-size:13px; color:#ffd95a; font-weight:700;">Super Nopang v0.3.0</div>
         <div id="update-notes" class="update-notes-box"></div>
-
         <div id="update-progress-wrap" class="hidden">
           <div class="update-progress-track"><div id="update-progress-fill"></div></div>
           <div id="update-progress-text">다운로드 준비 중...</div>
         </div>
         <div id="update-status-msg" class="hidden"></div>
-
         <div class="btn-row">
           <button class="btn-primary" id="btn-update-download" onclick="window.nopangUpdaterUI.startDownload()">⬇ 지금 업데이트 (자동 설치)</button>
           <button class="btn-primary hidden" id="btn-update-retry" onclick="window.nopangUpdaterUI.retryInstall()">⚙ 권한 허용 후 설치 재시도</button>
@@ -371,6 +604,7 @@
 
   <script src="src/audio.js"></script>
   <script src="src/levels.js"></script>
+  <script src="src/vfx.js"></script>
   <script src="src/engine.js"></script>
   <script src="src/updater.js"></script>
 </body>

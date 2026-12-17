@@ -31,11 +31,13 @@ jobs:
         run: |
           node --check game/src/audio.js
           node --check game/src/levels.js
+          node --check game/src/vfx.js
           node --check game/src/engine.js
           node --check game/src/updater.js
           test -f game/index.html
           test -f game/assets/images/nopang_idle.png
           test -f game/assets/images/boss_malakor.png
+          test -f game/assets/images/prop_brazier.png
           test -f game/assets/images/bg_stage1.jpg
           test -f game/assets/sfx/sfx_jump.wav
           echo "All core game files and assets verified!"
