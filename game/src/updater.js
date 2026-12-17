@@ -1,4 +1,4 @@
-// Super Nopang: Eclipse Wonderland ??GitHub Releases Auto-Updater UI Controller
+// Super Nopang: Eclipse Wonderland — GitHub Releases Auto-Updater UI Controller
 (function () {
   const REPO_OWNER = 'tradergod';
   const REPO_NAME = 'SuperNopang';
@@ -22,7 +22,7 @@
   }
 
   function fmtMb(bytes) {
-    if (!bytes || bytes <= 0) return '?�기 ?�인 �?;
+    if (!bytes || bytes <= 0) return '크기 확인 중';
     return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
   }
 
@@ -56,7 +56,7 @@
           currentVersion: '0.1.0',
           tagName: 'v0.2.0',
           releaseName: 'Super Nopang v0.2.0 (Android APK)',
-          releaseNotes: '??GitHub Releases 기반 ?�동 ???�데?�트 기능 추�?\n???�트리밍 APK ?�운로드 진행�?& ?�터�??�드로이???�치\n???�구 릴리�??�명?�로 기존 ?�이???��? ??��?�기 ?�데?�트 지??,
+          releaseNotes: '• GitHub Releases 기반 자동 앱 업데이트 기능 추가\n• 스트리밍 APK 다운로드 진행률 & 원터치 안드로이드 설치\n• 영구 릴리즈 서명으로 기존 데이터 유지 덮어쓰기 업데이트 지원',
           apkFileName: 'SuperNopang-v0.2.0.apk',
           apkDownloadUrl: `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/v0.2.0/SuperNopang-v0.2.0.apk`,
           apkSizeBytes: 1756000,
@@ -86,7 +86,7 @@
     check(silent = false) {
       if (this.isChecking || this.isDownloading) return;
       this.isChecking = true;
-      if (!silent) this._setToast('?�� 최신 버전???�인?�는 �?..');
+      if (!silent) this._setToast('🔄 최신 버전을 확인하는 중...');
 
       if (this.native && typeof this.native.checkForUpdate === 'function') {
         this.native.checkForUpdate(!!silent);
@@ -112,7 +112,7 @@
             updateAvailable,
             tagName: tag,
             releaseName: rel.name || tag,
-            releaseNotes: (rel.body || '최신 버전 ?�데?�트가 출시?�었?�니??').slice(0, 420),
+            releaseNotes: (rel.body || '최신 버전 업데이트가 출시되었습니다.').slice(0, 420),
             htmlUrl: rel.html_url || `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases`,
             apkFileName: apk ? apk.name : '',
             apkDownloadUrl: apk ? apk.browser_download_url : '',
@@ -124,7 +124,7 @@
             type: 'check_result',
             silent,
             success: false,
-            error: '?�트?�크 ?�류: ' + (err.message || err)
+            error: '네트워크 오류: ' + (err.message || err)
           });
         });
     }
@@ -135,14 +135,14 @@
       if (ev.type === 'check_result') {
         this.isChecking = false;
         if (!ev.success) {
-          if (!ev.silent) this._setToast('?�️ ' + (ev.error || '?�데?�트 ?�인 ?�패'), true);
+          if (!ev.silent) this._setToast('⚠️ ' + (ev.error || '업데이트 확인 실패'), true);
           return;
         }
         if (ev.updateAvailable) {
           this.latestRelease = ev;
           this._openUpdateModal(ev);
         } else if (!ev.silent) {
-          this._setToast(`??최신 버전?�니??(v${this.currentVersion})`);
+          this._setToast(`✅ 최신 버전입니다 (v${this.currentVersion})`);
         }
       } else if (ev.type === 'download_progress') {
         const pct = Math.round((ev.progress || 0) * 100);
@@ -152,7 +152,7 @@
         if (txt) {
           const dl = fmtMb(ev.downloadedBytes);
           const tot = fmtMb(ev.totalBytes);
-          txt.textContent = `?�운로드 �?.. ${pct}% (${dl} / ${tot})`;
+          txt.textContent = `다운로드 중... ${pct}% (${dl} / ${tot})`;
         }
       } else if (ev.type === 'install_status') {
         this.isDownloading = false;
@@ -168,7 +168,7 @@
           if (retryBtn) retryBtn.classList.remove('hidden');
           if (dlBtn) dlBtn.classList.add('hidden');
         } else if (!ev.ok) {
-          if (dlBtn) { dlBtn.disabled = false; dlBtn.textContent = '�??�시 ?�운로드'; }
+          if (dlBtn) { dlBtn.disabled = false; dlBtn.textContent = '⬇ 다시 다운로드'; }
         }
       }
     }
@@ -178,11 +178,11 @@
       const modal = document.getElementById('overlay-update');
       if (!modal) return;
       document.getElementById('update-ver-diff').textContent =
-        `v${info.currentVersion || this.currentVersion}  ?? ${info.tagName}`;
+        `v${info.currentVersion || this.currentVersion}  ➔  ${info.tagName}`;
       document.getElementById('update-rel-title').textContent =
         `${info.releaseName || info.tagName} (${fmtMb(info.apkSizeBytes)})`;
       document.getElementById('update-notes').textContent =
-        info.releaseNotes || '최신 버전 ?�데?�트가 준비되?�습?�다.';
+        info.releaseNotes || '최신 버전 업데이트가 준비되었습니다.';
 
       const progWrap = document.getElementById('update-progress-wrap');
       const statusMsg = document.getElementById('update-status-msg');
@@ -194,7 +194,7 @@
       if (dlBtn) {
         dlBtn.classList.remove('hidden');
         dlBtn.disabled = false;
-        dlBtn.textContent = '�?지�??�데?�트 (?�동 ?�치)';
+        dlBtn.textContent = '⬇ 지금 업데이트 (자동 설치)';
       }
       modal.classList.remove('hidden');
     }
@@ -208,10 +208,10 @@
         const progWrap = document.getElementById('update-progress-wrap');
         const bar = document.getElementById('update-progress-fill');
         const txt = document.getElementById('update-progress-text');
-        if (dlBtn) { dlBtn.disabled = true; dlBtn.textContent = '?�운로드 �?..'; }
+        if (dlBtn) { dlBtn.disabled = true; dlBtn.textContent = '다운로드 중...'; }
         if (progWrap) progWrap.classList.remove('hidden');
         if (bar) bar.style.width = '0%';
-        if (txt) txt.textContent = 'GitHub?�서 APK ?�운로드 ?�작...';
+        if (txt) txt.textContent = 'GitHub에서 APK 다운로드 시작...';
         this.native.downloadAndInstall(info.apkDownloadUrl, info.apkFileName || 'SuperNopang-update.apk', info.apkSizeBytes || 0);
       } else {
         // PC browser direct download fallback
