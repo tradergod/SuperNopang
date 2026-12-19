@@ -40,6 +40,7 @@ public class AppUpdaterBridge {
     private volatile boolean isDownloading = false;
     private volatile String pendingApkFileName = null;
     private volatile boolean waitingForInstallPermission = false;
+    private volatile boolean destroyed = false;
 
     public AppUpdaterBridge(Activity activity, WebView webView) {
         this.activity = activity;
@@ -55,7 +56,7 @@ public class AppUpdaterBridge {
             }
         } catch (Exception ignored) {
         }
-        return "0.3.0";
+        return "0.4.3";
     }
 
     @JavascriptInterface
@@ -239,10 +240,16 @@ public class AppUpdaterBridge {
     }
 
     public void onActivityResumed() {
+        if (destroyed) return;
         if (waitingForInstallPermission && pendingApkFileName != null && ApkInstaller.canInstallPackages(activity)) {
             waitingForInstallPermission = false;
             retryInstall();
         }
+    }
+
+    public void shutdown() {
+        destroyed = true;
+        executor.shutdownNow();
     }
 
     private HttpURLConnection openConnectionWithRedirects(String urlStr, int timeoutMs, boolean isApi) throws Exception {
@@ -333,7 +340,14 @@ public class AppUpdaterBridge {
     }
 
     private void emitToJs(final JSONObject payload) {
+        if (destroyed || activity.isFinishing() || activity.isDestroyed()) return;
         final String js = "if(window.onNopangUpdateEvent){window.onNopangUpdateEvent(" + payload.toString() + ");}";
-        activity.runOnUiThread(() -> webView.evaluateJavascript(js, null));
+        activity.runOnUiThread(() -> {
+            if (destroyed || activity.isFinishing() || activity.isDestroyed()) return;
+            try {
+                webView.evaluateJavascript(js, null);
+            } catch (Exception ignored) {
+            }
+        });
     }
 }

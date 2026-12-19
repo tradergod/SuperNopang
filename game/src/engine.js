@@ -149,6 +149,7 @@
       this._initEmbers();
       this._bindInput();
       this._bindTitleAutoplay();
+      this._bindAppLifecycle();
 
       this._loadAssets().then(() => {
         this.ready = true;
@@ -210,6 +211,54 @@
       };
       window.addEventListener('pointerdown', firstGesture, { passive: true });
       window.addEventListener('keydown', firstGesture);
+    }
+
+    _bindAppLifecycle() {
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          this.onAppBackground();
+        } else {
+          this.onAppForeground();
+        }
+      });
+      window.addEventListener('pagehide', (e) => {
+        if (e && e.persisted) {
+          this.onAppBackground();
+        } else {
+          this.onAppShutdown();
+        }
+      });
+      window.addEventListener('beforeunload', () => this.onAppShutdown());
+      window.addEventListener('unload', () => this.onAppShutdown());
+      document.addEventListener('freeze', () => this.onAppBackground());
+      document.addEventListener('resume', () => this.onAppForeground());
+    }
+
+    onAppBackground() {
+      for (const k of Object.keys(this.keys)) {
+        this.keys[k] = false;
+      }
+      if (this.state === 'playing') {
+        this.togglePause();
+      }
+      if (this.audio && typeof this.audio.pauseForBackground === 'function') {
+        this.audio.pauseForBackground();
+      }
+    }
+
+    onAppForeground() {
+      if (this.audio && typeof this.audio.resumeFromBackground === 'function') {
+        this.audio.resumeFromBackground();
+      }
+    }
+
+    onAppShutdown() {
+      for (const k of Object.keys(this.keys)) {
+        this.keys[k] = false;
+      }
+      if (this.audio && typeof this.audio.shutdown === 'function') {
+        this.audio.shutdown();
+      }
     }
 
     toggleTitleAudio() {

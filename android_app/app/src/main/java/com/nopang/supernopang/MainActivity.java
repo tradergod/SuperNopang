@@ -6,6 +6,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.WindowManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -23,6 +25,9 @@ public class MainActivity extends Activity {
     private static final String VIRTUAL_HOST = "nopang.local";
     private WebView webView;
     private AppUpdaterBridge updaterBridge;
+    private boolean isActivityResumed = false;
+    private boolean webViewPaused = false;
+    private boolean webViewDestroyed = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -37,6 +42,7 @@ public class MainActivity extends Activity {
         }
 
         webView = new WebView(this);
+        webView.resumeTimers();
         webView.setBackgroundColor(Color.parseColor("#09060D"));
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -126,20 +132,114 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void pauseWebViewNow() {
+        if (webView == null || webViewDestroyed || webViewPaused) return;
+        webViewPaused = true;
+        webView.onPause();
+        webView.pauseTimers();
+    }
+
+    private void resumeWebViewNow() {
+        if (webView == null || webViewDestroyed) return;
+        webView.resumeTimers();
+        webView.onResume();
+        webViewPaused = false;
+    }
+
+    private void destroyWebViewNow() {
+        if (webViewDestroyed) return;
+        webViewDestroyed = true;
+        if (updaterBridge != null) {
+            updaterBridge.shutdown();
+            updaterBridge = null;
+        }
+        if (webView != null) {
+            WebView wv = webView;
+            webView = null;
+            try {
+                wv.evaluateJavascript("if(window.game && window.game.onAppShutdown){window.game.onAppShutdown();}", null);
+            } catch (Exception ignored) {
+            }
+            try {
+                wv.stopLoading();
+                wv.removeJavascriptInterface("NopangUpdater");
+                wv.loadUrl("about:blank");
+                wv.onPause();
+                wv.pauseTimers();
+                wv.clearHistory();
+                ViewParent parent = wv.getParent();
+                if (parent instanceof ViewGroup) {
+                    ((ViewGroup) parent).removeView(wv);
+                }
+                wv.removeAllViews();
+                wv.destroy();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     @Override
     protected void onPause() {
+        isActivityResumed = false;
+        if (webView != null && !webViewDestroyed) {
+            final String js = isFinishing()
+                    ? "if(window.game && window.game.onAppShutdown){window.game.onAppShutdown();}"
+                    : "if(window.game && window.game.onAppBackground){window.game.onAppBackground();}else if(window.game && window.game.state==='playing'){window.game.togglePause();}";
+            try {
+                webView.evaluateJavascript(js, value -> {
+                    if (!isActivityResumed) {
+                        pauseWebViewNow();
+                    }
+                });
+                webView.postDelayed(() -> {
+                    if (!isActivityResumed) {
+                        pauseWebViewNow();
+                    }
+                }, 120);
+            } catch (Exception ignored) {
+                pauseWebViewNow();
+            }
+        }
         super.onPause();
-        if (webView != null) {
-            webView.evaluateJavascript("if(window.game && window.game.state==='playing'){window.game.togglePause();}", null);
-            webView.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (!isActivityResumed) {
+            if (webView != null && !webViewDestroyed) {
+                try {
+                    webView.evaluateJavascript(
+                            isFinishing()
+                                    ? "if(window.game && window.game.onAppShutdown){window.game.onAppShutdown();}"
+                                    : "if(window.game && window.game.onAppBackground){window.game.onAppBackground();}",
+                            null
+                    );
+                } catch (Exception ignored) {
+                }
+            }
+            pauseWebViewNow();
+            if (isFinishing()) {
+                destroyWebViewNow();
+            }
+        }
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN && !isActivityResumed) {
+            pauseWebViewNow();
         }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (webView != null) {
-            webView.onResume();
+        isActivityResumed = true;
+        if (webView != null && !webViewDestroyed) {
+            resumeWebViewNow();
+            webView.evaluateJavascript("if(window.game && window.game.onAppForeground){window.game.onAppForeground();}", null);
         }
         if (updaterBridge != null) {
             updaterBridge.onActivityResumed();
@@ -148,8 +248,14 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+        destroyWebViewNow();
+        super.onDestroy();
+    }
+
+    @Override
     public void onBackPressed() {
-        if (webView != null) {
+        if (webView != null && !webViewDestroyed) {
             webView.evaluateJavascript(
                     "(function(){if(!window.game)return 'exit';if(window.game.state==='shop'){window.game.closeShop();return 'ok';}if(window.game.state==='playing'){window.game.togglePause();return 'ok';}return 'exit';})()",
                     result -> {

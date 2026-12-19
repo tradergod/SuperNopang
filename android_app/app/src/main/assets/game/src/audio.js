@@ -6,12 +6,15 @@ class NopangAudio {
   constructor() {
     this.ctx = null;
     this.master = null;
+    this.outputGain = null;
     this.bgmMaster = null;
     this.trackGain = null;
     this.delaySend = null;
     this.reverbSend = null;
     this.muted = false;
     this.unlocked = false;
+    this.bgPaused = false;
+    this.shuttingDown = false;
 
     this.buffers = {};
     this.sharedNoiseBuf = null;
@@ -45,19 +48,27 @@ class NopangAudio {
   }
 
   unlock() {
+    if (this.shuttingDown) return false;
+    if (typeof document !== 'undefined' && document.hidden) return false;
+    if (this.bgPaused) {
+      this.resumeFromBackground();
+    }
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return false;
       this.ctx = new AC();
 
-      // Master Dynamics Compressor
+      // Master Dynamics Compressor -> Output Kill-Switch Gain -> Destination
       const comp = this.ctx.createDynamicsCompressor();
       comp.threshold.value = -14;
       comp.knee.value = 18;
       comp.ratio.value = 6;
       comp.attack.value = 0.004;
       comp.release.value = 0.14;
-      comp.connect(this.ctx.destination);
+      this.outputGain = this.ctx.createGain();
+      this.outputGain.gain.value = 1.0;
+      comp.connect(this.outputGain);
+      this.outputGain.connect(this.ctx.destination);
       this.master = comp;
 
       // Pre-generate shared noise buffer (2.0s) and cathedral reverb IR (1.8s) ONCE
@@ -213,7 +224,7 @@ class NopangAudio {
     this.pool = {
       drone1, drone2, droneLP, droneGain,
       choir1, choir2, choirBP, choirGain,
-      windBP, windGain
+      windSrc, windBP, windGain
     };
   }
 
@@ -245,7 +256,7 @@ class NopangAudio {
 
   // === COMBAT PROCEDURAL SFX (Zero per-call buffer allocations!) ===
   playCombat(kind, comboStep = 1) {
-    if (this.muted) return;
+    if (this.muted || this.bgPaused || this.shuttingDown || (typeof document !== 'undefined' && document.hidden)) return;
     this.unlock();
     if (!this.ctx || !this.master || !this.sharedNoiseBuf) return;
     const now = this.ctx.currentTime;
@@ -415,7 +426,7 @@ class NopangAudio {
   }
 
   play(name, volume = 0.6) {
-    if (this.muted) return;
+    if (this.muted || this.bgPaused || this.shuttingDown || (typeof document !== 'undefined' && document.hidden)) return;
     this.unlock();
     if (!this.ctx) return;
     const dest = this.master || this.ctx.destination;
@@ -677,7 +688,7 @@ class NopangAudio {
 
   // Standard Track #13: Purification Jingle (Picardy 3rd resolution + Pet signature chime)
   playPurifyJingle(petId = 'belli') {
-    if (this.muted) return;
+    if (this.muted || this.bgPaused || this.shuttingDown || (typeof document !== 'undefined' && document.hidden)) return;
     this.unlock();
     if (!this.ctx || !this.master) return;
     const now = this.ctx.currentTime;
@@ -898,7 +909,38 @@ class NopangAudio {
     }
   }
 
+  _startScheduler() {
+    if (this.schedulerTimer) {
+      clearInterval(this.schedulerTimer);
+      this.schedulerTimer = null;
+    }
+    this.schedulerTimer = setInterval(() => {
+      if (!this.ctx || this.ctx.state !== 'running' || !this.bgmMode) return;
+      if (this.muted || this.bgPaused || this.shuttingDown) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const now = this.ctx.currentTime;
+      if (this.nextNoteTime < now - 0.25) {
+        this.nextNoteTime = now + 0.05;
+      }
+      const horizon = now + this.scheduleAheadTime;
+      while (this.nextNoteTime < horizon) {
+        this._scheduleStep(this.bgmMode, this.currentStep, this.nextNoteTime);
+        this.nextNoteTime += this._getStepDuration(this.bgmMode);
+        this.currentStep++;
+      }
+    }, this.lookaheadMs);
+  }
+
   startBgm(mode = 'stage1', fadeInSec = 0.35) {
+    if (this.shuttingDown) return;
+    if (this.bgPaused || (typeof document !== 'undefined' && document.hidden)) {
+      if (this.schedulerTimer) {
+        clearInterval(this.schedulerTimer);
+        this.schedulerTimer = null;
+      }
+      this.pendingMode = mode;
+      return;
+    }
     if (this.bgmMode === mode && this.schedulerTimer) return;
     if (!this.ctx || this.ctx.state !== 'running') {
       this.pendingMode = mode;
@@ -924,16 +966,7 @@ class NopangAudio {
     g.setValueAtTime(Math.max(0.0001, g.value), now);
     g.linearRampToValueAtTime(this.muted ? 0.0001 : 1.0, now + Math.max(0.15, fadeInSec));
 
-    this.schedulerTimer = setInterval(() => {
-      if (!this.ctx || this.ctx.state !== 'running' || !this.bgmMode) return;
-      if (this.muted) return;
-      const horizon = this.ctx.currentTime + this.scheduleAheadTime;
-      while (this.nextNoteTime < horizon) {
-        this._scheduleStep(this.bgmMode, this.currentStep, this.nextNoteTime);
-        this.nextNoteTime += this._getStepDuration(this.bgmMode);
-        this.currentStep++;
-      }
-    }, this.lookaheadMs);
+    this._startScheduler();
   }
 
   stopBgm(fadeOut = true) {
@@ -951,6 +984,93 @@ class NopangAudio {
       if (fadeOut) g.linearRampToValueAtTime(0.0001, now + 0.45);
       else g.setValueAtTime(0.0001, now);
     }
+  }
+
+  pauseForBackground() {
+    this.bgPaused = true;
+    if (this.schedulerTimer) {
+      clearInterval(this.schedulerTimer);
+      this.schedulerTimer = null;
+    }
+    if (!this.ctx) return;
+    try {
+      const now = this.ctx.currentTime;
+      if (this.outputGain) {
+        this.outputGain.gain.cancelScheduledValues(now);
+        this.outputGain.gain.setValueAtTime(0.0, now);
+      }
+      if (this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  resumeFromBackground() {
+    if (this.shuttingDown) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const wasBgPaused = this.bgPaused;
+    this.bgPaused = false;
+    if (!this.ctx) return;
+    if (!wasBgPaused && this.ctx.state === 'running') return;
+
+    const finishResume = () => {
+      if (this.bgPaused || this.shuttingDown || (typeof document !== 'undefined' && document.hidden)) return;
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      if (this.outputGain) {
+        this.outputGain.gain.cancelScheduledValues(now);
+        this.outputGain.gain.setValueAtTime(0.0001, now);
+        this.outputGain.gain.linearRampToValueAtTime(1.0, now + 0.08);
+      }
+      if (this.pendingMode) {
+        const m = this.pendingMode;
+        this.pendingMode = null;
+        this.startBgm(m, 0.35);
+      } else if (this.bgmMode && !this.schedulerTimer) {
+        this.nextNoteTime = now + 0.08;
+        this._startScheduler();
+      }
+    };
+
+    try {
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().then(finishResume).catch(() => {});
+      } else if (this.ctx.state === 'running') {
+        finishResume();
+      }
+    } catch (_) {}
+  }
+
+  shutdown() {
+    this.shuttingDown = true;
+    this.bgPaused = true;
+    this.stopBgm(false);
+    if (!this.ctx) return;
+    try {
+      const now = this.ctx.currentTime;
+      if (this.outputGain) {
+        this.outputGain.gain.cancelScheduledValues(now);
+        this.outputGain.gain.setValueAtTime(0.0, now);
+      }
+      if (this.pool) {
+        ['drone1', 'drone2', 'choir1', 'choir2', 'windSrc'].forEach((k) => {
+          try { if (this.pool[k]) this.pool[k].stop(); } catch (_) {}
+        });
+      }
+      try { if (this.outputGain) this.outputGain.disconnect(); } catch (_) {}
+      try { if (this.master) this.master.disconnect(); } catch (_) {}
+      const ctxToClose = this.ctx;
+      this.ctx = null;
+      this.pool = null;
+      this.master = null;
+      this.outputGain = null;
+      this.bgmMaster = null;
+      this.trackGain = null;
+      this.delaySend = null;
+      this.reverbSend = null;
+      this.unlocked = false;
+      ctxToClose.close().catch(() => {});
+    } catch (_) {}
   }
 
   toggleMute() {
