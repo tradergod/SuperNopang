@@ -34,6 +34,7 @@ jobs:
           node --check game/src/art_gothic.js
           node --check game/src/levels.js
           node --check game/src/vfx.js
+          node --check game/src/parallax.js
           node --check game/src/engine.js
           node --check game/src/updater.js
           test -f game/index.html

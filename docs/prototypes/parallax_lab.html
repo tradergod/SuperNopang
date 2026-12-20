@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Super Nopang — 멀티 레이어 패럴랙스 배경 시안 (Parallax Lab)</title>
+<style>
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
+  html, body { margin: 0; background: #07050a; color: #efe6f5; font-family: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 14px; border-bottom: 1px solid #2c2236; background: #0e0a14; }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; color: #f2c869; letter-spacing: .3px; }
+  .grp { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .grp > span { font-size: 12px; color: #9d8fae; margin-right: 2px; }
+  button.tab { background: #1a1322; color: #cbbcdc; border: 1px solid #3a2c48; border-radius: 8px; padding: 6px 11px; font-size: 13px; cursor: pointer; }
+  button.tab.on { background: #4a2a12; color: #ffd98a; border-color: #c99d42; }
+  label.chk { font-size: 12.5px; color: #cbbcdc; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  #fps { font: 12px ui-monospace, Consolas, monospace; color: #8ef0b2; margin-left: auto; }
+  #wrap { position: relative; width: 100%; max-width: 1280px; margin: 10px auto 0; aspect-ratio: 16 / 9; background: #000; }
+  canvas { width: 100%; height: 100%; display: block; image-rendering: auto; }
+  #layers { max-width: 1280px; margin: 8px auto; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; border: 1px solid #2c2236; border-radius: 10px; background: #0e0a14; }
+  #layers b { font-size: 12px; color: #f2c869; width: 100%; }
+  #help { max-width: 1280px; margin: 0 auto 16px; font-size: 12.5px; color: #9d8fae; padding: 0 12px; line-height: 1.6; }
+  .touch { position: absolute; bottom: 10px; display: flex; gap: 10px; pointer-events: auto; }
+  .touch button { width: 64px; height: 64px; border-radius: 50%; border: 2px solid rgba(201,157,66,.7); background: rgba(20,12,28,.55); color: #ffd98a; font-size: 22px; touch-action: none; }
+  #tl { left: 12px; } #tr { right: 12px; }
+  @media (hover: hover) and (pointer: fine) { .touch { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎨 Parallax Lab — 배경 레이어 시안</h1>
+  <div class="grp"><span>스테이지</span>
+    <button class="tab" data-theme="cathedral">1 잿빛 대성당</button>
+    <button class="tab" data-theme="catacombs">2 피의 지하묘지</button>
+    <button class="tab" data-theme="eclipse">4 일식 성소</button>
+  </div>
+  <div class="grp"><span>비교</span>
+    <button class="tab" data-mode="current">현재 (단일 JPG)</button>
+    <button class="tab" data-mode="proposed">제안 (멀티 레이어)</button>
+  </div>
+  <div class="grp">
+    <label class="chk"><input type="checkbox" id="optAuto" /> 자동 달리기</label>
+    <label class="chk"><input type="checkbox" id="optDebug" /> 레이어 라벨</label>
+  </div>
+  <span id="fps">-- fps</span>
+</header>
+
+<div id="wrap">
+  <canvas id="cv" width="1280" height="720"></canvas>
+  <div class="touch" id="tl"><button data-k="left">◀</button><button data-k="right">▶</button></div>
+  <div class="touch" id="tr"><button data-k="jump">⤒</button></div>
+</div>
+
+<div id="layers"><b>레이어 ON/OFF (하나씩 꺼보면 각 레이어의 역할을 확인할 수 있어요)</b></div>
+<div id="help">조작: ← → / A D 이동 · Space / ↑ / W 점프 (2단 점프) · 박쥐 근처를 달리면 박쥐가 놀라 흩어지고, 풀숲은 캐릭터를 피해 휘어지며, 착지하면 충격파가 풀을 눕힙니다. 체인·케이지·랜턴은 카메라 이동 관성에 반응해 흔들립니다.</div>
+
+<script>
+(() => {
+  'use strict';
+  const VW = 1280, VH = 720, GY = 600, TS = 64;
+  const ASSET = '../../game/assets/images/';
+  const IMG_FILES = {
+    bg_stage1: 'bg_stage1.jpg', bg_stage2: 'bg_stage2.jpg', bg_stage3: 'bg_stage3.jpg',
+    idle: 'nopang_idle.png', run1: 'nopang_run1.png', run2: 'nopang_run2.png', jump: 'nopang_jump.png',
+    gtop: 'tile_ground_top.png', gfill: 'tile_ground_fill.png', plat: 'tile_platform.png', brazier: 'prop_brazier.png'
+  };
+  const images = {};
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+
+  // ---------- utils ----------
+  const wrap = (v, m) => ((v % m) + m) % m;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
+  function rng(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (s + 0x6D2B79F5) >>> 0; let t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const hash = (i) => { let x = (i * 374761393) ^ 0x5bd1e995; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
+  function mk(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+  function loadImages() {
+    return Promise.all(Object.entries(IMG_FILES).map(([k, f]) => new Promise((res) => {
+      const im = new Image();
+      im.onload = () => { images[k] = im; res(); };
+      im.onerror = () => res();
+      im.src = ASSET + f;
+    })));
+  }
+
+  // Draw a horizontally tiled pre-baked layer
+  function drawTiled(img, offX, y, w = img.width, h = img.height) {
+    let x = -wrap(offX, w);
+    for (; x < VW; x += w) ctx.drawImage(img, Math.floor(x), Math.floor(y), Math.ceil(w) + 1, h);
+  }
+
+  // ---------- pre-bake generators ----------
+  function bakeSoftDot(col) {
+    const c = mk(64, 64), g = c.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, rgba(col, 1)); gr.addColorStop(0.35, rgba(col, 0.55)); gr.addColorStop(1, rgba(col, 0));
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    return c;
+  }
+
+  function bakeBlobs(w, h, seed, col, count, rMin, rMax, aMax, yBias = 0.5, ySpread = 0.5) {
+    const c = mk(w, h), g = c.getContext('2d'), r = rng(seed);
+    for (let i = 0; i < count; i++) {
+      const x = r() * w, y = h * (yBias + (r() - 0.5) * 2 * ySpread * 0.5);
+      const rad = rMin + r() * (rMax - rMin), a = aMax * (0.4 + r() * 0.6);
+      for (const ox of [-w, 0, w]) {
+        const gr = g.createRadialGradient(x + ox, y, 0, x + ox, y, rad);
+        gr.addColorStop(0, rgba(col, a)); gr.addColorStop(1, rgba(col, 0));
+        g.fillStyle = gr;
+        g.beginPath(); g.ellipse(x + ox, y, rad * 1.9, rad * 0.62, 0, 0, Math.PI * 2); g.fill();
+      }
+    }
+    return c;
+  }
+
+  // Apply moonlight rim (top-left) + depth haze (bottom) onto silhouettes already painted
+  function shadeSilhouette(g, w, h, rimCol, rimA, hazeCol, hazeA, hazeFrom = 0.55) {
+    g.save();
+    g.globalCompositeOperation = 'source-atop';
+    const rim = g.createLinearGradient(0, 0, 0, h);
+    rim.addColorStop(0, rgba(rimCol, rimA)); rim.addColorStop(0.35, rgba(rimCol, rimA * 0.25)); rim.addColorStop(1, rgba(rimCol, 0));
+    g.fillStyle = rim; g.fillRect(0, 0, w, h);
+    const hz = g.createLinearGradient(0, h * hazeFrom, 0, h);
+    hz.addColorStop(0, rgba(hazeCol, 0)); hz.addColorStop(1, rgba(hazeCol, hazeA));
+    g.fillStyle = hz; g.fillRect(0, 0, w, h);
+    g.restore();
+  }
+
+  function gothicWindowPath(g, x, y, w, h) {
+    g.moveTo(x, y + h); g.lineTo(x, y + w * 0.5);
+    g.quadraticCurveTo(x, y, x + w / 2, y - w * 0.25);
+    g.quadraticCurveTo(x + w, y, x + w, y + w * 0.5);
+    g.lineTo(x + w, y + h); g.closePath();
+  }
+
+  function drawDeadTree(g, x, y, len, ang, wid, depth, r) {
+    if (depth <= 0 || len < 6) return;
+    const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len;
+    g.lineWidth = wid; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x, y);
+    g.quadraticCurveTo((x + x2) / 2 + (r() - 0.5) * len * 0.3, (y + y2) / 2, x2, y2); g.stroke();
+    const n = depth > 3 ? 2 : 2 + (r() < 0.4 ? 1 : 0);
+    for (let i = 0; i < n; i++) {
+      drawDeadTree(g, x2, y2, len * (0.62 + r() * 0.18), ang + (r() - 0.5) * 1.3, wid * 0.66, depth - 1, r);
+    }
+  }
+
+  // Ruined gothic cathedral skyline (mid layer) → returns canvas + lit windows
+  function bakeCathedralSkyline(w, h, seed, base, rimCol, hazeCol) {
+    const c = mk(w, h), g = c.getContext('2d'), r = rng(seed);
+    const windows = [];
+    g.fillStyle = base;
+    const groundY = h - 120;
+    g.fillRect(0, groundY, w, h - groundY);
+    let x = 0;
+    const blds = [];
+    while (x < w) {
+      const bw = 80 + r() * 150, bh = 110 + r() * 200;
+      blds.push({ x, bw, bh, spire: r() < 0.45, ruin: r() < 0.35, tree: r() < 0.25 });
+      x += bw * (0.75 + r() * 0.55);
+    }
+    for (const b of blds) {
+      for (const ox of [0, -w, w]) {
+        const bx = b.x + ox, top = groundY - b.bh;
+        g.beginPath();
+        if (b.ruin) {
+          // jagged broken wall + lone arch
+          g.moveTo(bx, groundY); g.lineTo(bx, top + 30);
+          let jx = bx; while (jx < bx + b.bw) { jx += 12 + r() * 18; g.lineTo(Math.min(jx, bx + b.bw), top + 20 + r() * 60); }
+          g.lineTo(bx + b.bw, groundY);
+        } else {
+          g.moveTo(bx, groundY); g.lineTo(bx, top);
+          g.lineTo(bx + b.bw / 2, top - b.bw * 0.55); g.lineTo(bx + b.bw, top); g.lineTo(bx + b.bw, groundY);
+        }
+        g.closePath(); g.fill();
+        // corner pinnacles
+        if (!b.ruin) {
+          for (const px of [bx - 3, bx + b.bw - 9]) {
+            g.beginPath(); g.moveTo(px, top + 6); g.lineTo(px + 6, top - 34); g.lineTo(px + 12, top + 6); g.fill();
+          }
+        }
+        if (b.spire) {
+          const sx = bx + b.bw * (0.3 + r() * 0.4), sw = 18 + r() * 14, sh = 120 + r() * 140;
+          g.fillRect(sx - sw / 2, top - b.bw * 0.3 - sh * 0.35, sw, sh * 0.4);
+          g.beginPath(); g.moveTo(sx - sw / 2 - 3, top - b.bw * 0.3 - sh * 0.35);
+          g.lineTo(sx, top - b.bw * 0.3 - sh); g.lineTo(sx + sw / 2 + 3, top - b.bw * 0.3 - sh * 0.35); g.fill();
+        }
+        if (b.tree) {
+          g.strokeStyle = base;
+          drawDeadTree(g, bx + b.bw * 0.5, groundY, 50 + r() * 30, -Math.PI / 2 + (r() - 0.5) * 0.3, 7, 5, r);
+        }
+        if (ox === 0) {
+          // windows (cut out, some lit)
+          const cols = Math.max(1, Math.floor(b.bw / 38));
+          for (let i = 0; i < cols; i++) {
+            const ww = 12, wh = 26, wx = bx + 12 + i * ((b.bw - 24 - ww) / Math.max(1, cols - 1 || 1)), wy = top + 34 + r() * 30;
+            if (wy + wh > groundY - 8) continue;
+            const lit = r() < 0.42;
+            windows.push({ x: wx, y: wy, w: ww, h: wh, lit, ph: r() * 10 });
+          }
+        }
+      }
+    }
+    // cut windows darker
+    g.save(); g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    for (const wd of windows) { g.beginPath(); gothicWindowPath(g, wd.x, wd.y, wd.w, wd.h); g.fill(); }
+    g.restore();
+    shadeSilhouette(g, w, h, rimCol, 0.16, hazeCol, 0.5, 0.45);
+    return { canvas: c, windows };
+  }
+
+  // Catacomb colonnade (mid layer): pointed arches + skull niches + candles
+  function bakeColonnade(w, h, seed, base, rimCol, hazeCol) {
+    const c = mk(w, h), g = c.getContext('2d'), r = rng(seed);
+    const candles = [];
+    const span = w / 9;
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, 70);           // ceiling mass
+    g.fillRect(0, h - 110, w, 110);     // floor ledge
+    for (let i = 0; i < 9; i++) {
+      const px = i * span, pw = 44 + r() * 10;
+      g.fillRect(px - pw / 2, 0, pw, h);
+      // arch fill between pillars (spandrel) using cutout approach
+      g.beginPath();
+      g.moveTo(px + pw / 2, 70); g.lineTo(px + span - pw / 2, 70);
+      g.lineTo(px + span - pw / 2, 230);
+      g.quadraticCurveTo(px + span - pw / 2, 120, px + span / 2, 95);
+      g.quadraticCurveTo(px + pw / 2, 120, px + pw / 2, 230);
+      g.closePath(); g.fill();
+      // balcony rail
+      g.fillRect(px, h - 210, span, 10);
+      for (let b = 0; b < 8; b++) g.fillRect(px + 10 + b * (span / 8), h - 200, 5, 46);
+      g.fillRect(px, h - 156, span, 8);
+      // skull niches on pillar
+      for (let k = 0; k < 3; k++) {
+        const sy = 260 + k * 70;
+        candles.push({ x: px, y: sy + 26, ph: r() * 10 });
+      }
+    }
+    // niches cut
+    g.save(); g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = 'rgba(0,0,0,0.6)';
+    for (const cd of candles) { g.beginPath(); gothicWindowPath(g, cd.x - 11, cd.y - 30, 22, 32); g.fill(); }
+    g.fillStyle = 'rgba(190,170,150,0.16)';
+    for (const cd of candles) { g.beginPath(); g.arc(cd.x, cd.y - 14, 5.5, 0, Math.PI * 2); g.fill(); }
+    g.restore();
+    shadeSilhouette(g, w, h, rimCol, 0.12, hazeCol, 0.55, 0.5);
+    return { canvas: c, candles };
+  }
+
+  // Eclipse horned spires (mid layer)
+  function bakeHornedSpires(w, h, seed, base, rimCol, hazeCol) {
+    const c = mk(w, h), g = c.getContext('2d'), r = rng(seed);
+    const windows = [];
+    const groundY = h - 110;
+    g.fillStyle = base;
+    g.fillRect(0, groundY, w, h - groundY);
+    let x = 0;
+    while (x < w + 100) {
+      const sw = 40 + r() * 90, sh = 160 + r() * 240;
+      for (const ox of [0, -w]) {
+        const bx = x + ox, top = groundY - sh;
+        g.beginPath();
+        g.moveTo(bx, groundY); g.lineTo(bx + sw * 0.12, top + sh * 0.35);
+        g.lineTo(bx + sw * 0.5, top); g.lineTo(bx + sw * 0.88, top + sh * 0.35); g.lineTo(bx + sw, groundY);
+        g.closePath(); g.fill();
+        if (r() < 0.6) { // horns
+          g.beginPath(); g.moveTo(bx + sw * 0.3, top + sh * 0.3);
+          g.quadraticCurveTo(bx - sw * 0.25, top + sh * 0.1, bx - sw * 0.05, top - 10);
+          g.quadraticCurveTo(bx + sw * 0.05, top + sh * 0.16, bx + sw * 0.4, top + sh * 0.36); g.fill();
+          g.beginPath(); g.moveTo(bx + sw * 0.7, top + sh * 0.3);
+          g.quadraticCurveTo(bx + sw * 1.25, top + sh * 0.1, bx + sw * 1.05, top - 10);
+          g.quadraticCurveTo(bx + sw * 0.95, top + sh * 0.16, bx + sw * 0.6, top + sh * 0.36); g.fill();
+        }
+        if (ox === 0 && r() < 0.7) windows.push({ x: bx + sw * 0.5 - 5, y: top + sh * 0.45, w: 10, h: 20, lit: true, ph: r() * 10 });
+      }
+      x += sw * (0.6 + r() * 0.7);
+    }
+    shadeSilhouette(g, w, h, rimCol, 0.22, hazeCol, 0.55, 0.45);
+    return { canvas: c, windows };
+  }
+
+  // Near layer props (graves/columns/trees | big pillars | rock spikes)
+  function bakeNear(theme, w, h, seed, base, rimCol, hazeCol) {
+    const c = mk(w, h), g = c.getContext('2d'), r = rng(seed);
+    const anchors = [];
+    const groundY = h - 70;
+    g.fillStyle = base; g.strokeStyle = base;
+    g.fillRect(0, groundY, w, h - groundY);
+    if (theme === 'cathedral') {
+      for (let x = 40; x < w; x += 120 + r() * 160) {
+        const kind = r();
+        if (kind < 0.35) { // gravestone / cross
+          const gw = 26 + r() * 16, gh = 40 + r() * 30;
+          if (r() < 0.5) { g.beginPath(); g.moveTo(x, groundY); g.lineTo(x, groundY - gh); g.arc(x + gw / 2, groundY - gh, gw / 2, Math.PI, 0); g.lineTo(x + gw, groundY); g.fill(); }
+          else { g.fillRect(x + gw / 2 - 4, groundY - gh - 20, 8, gh + 20); g.fillRect(x + gw / 2 - 16, groundY - gh - 4, 32, 8); }
+        } else if (kind < 0.6) { // broken column
+          const cw = 34 + r() * 14, ch = 90 + r() * 120;
+          g.fillRect(x, groundY - ch, cw, ch);
+          g.fillRect(x - 6, groundY - 16, cw + 12, 16);
+          g.beginPath(); g.moveTo(x - 4, groundY - ch); g.lineTo(x + cw * 0.4, groundY - ch - 14 - r() * 18); g.lineTo(x + cw + 4, groundY - ch + 8); g.fill();
+        } else if (kind < 0.8) { // dead tree
+          drawDeadTree(g, x, groundY, 70 + r() * 40, -Math.PI / 2 + (r() - 0.5) * 0.25, 12, 6, r);
+        } else { // lantern post (dynamic lantern anchor)
+          g.fillRect(x, groundY - 210, 9, 210);
+          g.fillRect(x, groundY - 210, 52, 7);
+          anchors.push({ x: x + 46, y: groundY - 203, len: 34, type: 'lantern', ph: r() * 6 });
+        }
+      }
+    } else if (theme === 'catacombs') {
+      for (let x = 160; x < w; x += 520 + r() * 220) {
+        const pw = 90 + r() * 30;
+        g.fillRect(x, 0, pw, h);
+        g.fillRect(x - 14, 0, pw + 28, 40);
+        g.fillRect(x - 14, groundY - 30, pw + 28, 30);
+        // skull relief
+        g.save(); g.globalCompositeOperation = 'source-atop';
+        g.fillStyle = 'rgba(200,180,160,0.10)';
+        for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(x + pw / 2, 150 + k * 95, 13, 0, Math.PI * 2); g.fill(); }
+        g.restore(); g.fillStyle = base;
+        // chains / cages hanging between this pillar and next
+        const n = 2 + Math.floor(r() * 2);
+        for (let k = 0; k < n; k++) anchors.push({ x: x + pw + 70 + k * 120 + r() * 40, y: 0, len: 150 + r() * 160, type: r() < 0.45 ? 'cage' : 'chain', ph: r() * 6 });
+      }
+    } else {
+      for (let x = 20; x < w; x += 60 + r() * 120) {
+        const sw = 20 + r() * 40, sh = 40 + r() * 150;
+        g.beginPath(); g.moveTo(x, groundY + 2); g.lineTo(x + sw * (0.3 + r() * 0.4), groundY - sh); g.lineTo(x + sw, groundY + 2); g.fill();
+      }
+      for (let x = 300; x < w; x += 700 + r() * 300) anchors.push({ x, y: 0, len: 0, type: 'none', ph: 0 });
+    }
+    shadeSilhouette(g, w, h, rimCol, 0.12, hazeCol, 0.25, 0.7);
+    return { canvas: c, anchors };
+  }
+
+  // Ceiling stalactites for catacombs (far-mid)
+  function bakeStalactites(w, h, seed, base) {
+    const c = mk(w, h), g = c.getContext('2d'), r = rng(seed);
+    g.fillStyle = base; g.fillRect(0, 0, w, 40);
+    for (let x = 0; x < w; x += 14 + r() * 30) {
+      const sw = 14 + r() * 30, sh = 30 + r() * (r() < 0.15 ? 200 : 90);
+      g.beginPath(); g.moveTo(x, 38); g.lineTo(x + sw / 2 + (r() - 0.5) * 6, 38 + sh); g.lineTo(x + sw, 38); g.fill();
+    }
+    return c;
+  }
+
+  // Blurred near-camera occluders (foreground)
+  function bakeForeground(theme, w, h, seed, base) {
+    const c = mk(w, h), g = c.getContext('2d'), r = rng(seed);
+    g.filter = 'blur(5px)';
+    g.fillStyle = base; g.strokeStyle = base;
+    for (let x = 200; x < w - 200; x += 700 + r() * 600) {
+      const kind = r();
+      if (kind < 0.45) { // huge column fragment
+        const cw = 90 + r() * 50;
+        g.fillRect(x, h * 0.18 + r() * 120, cw, h);
+        g.fillRect(x - 16, h - 60, cw + 32, 60);
+      } else if (kind < 0.75) { // hanging vines / roots from top
+        for (let k = 0; k < 6; k++) {
+          const vx = x + k * 18 + r() * 10, vl = 120 + r() * 220;
+          g.lineWidth = 4 + r() * 5;
+          g.beginPath(); g.moveTo(vx, -10); g.quadraticCurveTo(vx + (r() - 0.5) * 50, vl * 0.5, vx + (r() - 0.5) * 30, vl); g.stroke();
+        }
+        g.fillRect(x - 40, -10, 160, 26);
+      } else { // rubble mound
+        g.beginPath(); g.moveTo(x - 60, h); g.quadraticCurveTo(x + 40, h - 150 - r() * 60, x + 180, h); g.fill();
+      }
+    }
+    g.filter = 'none';
+    return c;
+  }
+
+  function bakeRock(seed, s, base, crackCol) {
+    const r = rng(seed), w = Math.round(180 * s), h = Math.round(150 * s);
+    const c = mk(w, h), g = c.getContext('2d');
+    g.fillStyle = base;
+    g.beginPath();
+    g.moveTo(w * 0.05, h * 0.3);
+    for (let i = 1; i <= 6; i++) g.lineTo(w * (0.05 + i * 0.15), h * (0.2 + r() * 0.15));
+    g.lineTo(w * 0.8, h * 0.55); g.lineTo(w * 0.55, h * 0.98); g.lineTo(w * 0.35, h * 0.7); g.lineTo(w * 0.15, h * 0.6);
+    g.closePath(); g.fill();
+    g.globalCompositeOperation = 'source-atop';
+    const tg = g.createLinearGradient(0, 0, 0, h * 0.5);
+    tg.addColorStop(0, 'rgba(255,120,90,0.22)'); tg.addColorStop(1, 'rgba(255,120,90,0)');
+    g.fillStyle = tg; g.fillRect(0, 0, w, h);
+    g.strokeStyle = crackCol; g.lineWidth = 2 * s;
+    g.beginPath(); g.moveTo(w * 0.4, h * 0.3); g.lineTo(w * 0.48, h * 0.5); g.lineTo(w * 0.42, h * 0.7); g.stroke();
+    return c;
+  }
+
+  // ---------- THEMES ----------
+  const THEMES = {
+    cathedral: {
+      label: 'Stage 1 · 잿빛 대성당 외곽', bgKey: 'bg_stage1',
+      sky: ['#05040a', '#151020', '#3a2b3e'], cloud: [92, 78, 108], farTint: [34, 28, 46], farTintA: 0.42,
+      mid: '#18121f', near: '#0d0a12', fg: '#040306', rim: [176, 164, 214], haze: [70, 60, 86],
+      fog: [128, 118, 150], grass: '#17121d', light: [255, 176, 96],
+      particle: { col: [205, 198, 220], dir: 1, speed: 26, count: 110 }, lightning: [210, 200, 255], bats: true
+    },
+    catacombs: {
+      label: 'Stage 2 · 피의 지하묘지', bgKey: 'bg_stage2',
+      sky: ['#020103', '#0b0608', '#32100f'], cloud: null, farTint: [26, 8, 10], farTintA: 0.4,
+      mid: '#140d0e', near: '#0a0607', fg: '#030202', rim: [220, 120, 80], haze: [80, 20, 22],
+      fog: [150, 34, 40], grass: '#160d0b', light: [255, 150, 80],
+      particle: { col: [220, 180, 150], dir: 0, speed: 10, count: 80 }, lightning: null, bats: true
+    },
+    eclipse: {
+      label: 'Stage 4 · 일식의 혼돈 성소', bgKey: 'bg_stage3',
+      sky: ['#090205', '#2c0a10', '#74201e'], cloud: [130, 34, 36], farTint: [64, 12, 16], farTintA: 0.36,
+      mid: '#1d0a0e', near: '#110607', fg: '#050203', rim: [255, 104, 76], haze: [110, 24, 26],
+      fog: [160, 44, 42], grass: '#1b0a0c', light: [255, 120, 70],
+      particle: { col: [255, 150, 70], dir: -1, speed: 40, count: 120 }, lightning: [255, 120, 110], bats: false
+    }
+  };
+
+  // ---------- STATE ----------
+  const S = {
+    themeKey: 'cathedral', mode: 'proposed', auto: false, debug: false,
+    camX: 0, camY: 0, prevCamX: 0, prevCamY: 0, camVX: 0, t: 0,
+    flash: 0, nextBolt: 4, bolt: null, landT: -10, landX: 0
+  };
+  const P = { x: 320, y: GY, vx: 0, vy: 0, onGround: true, face: 1, jumps: 0, animT: 0, autoJumpT: 1.5 };
+  const keys = { left: false, right: false, jump: false };
+  let jumpQueued = false;
+  let L = null; // built theme layers
+  const dust = [];
+
+  function buildTheme(key) {
+    const th = THEMES[key];
+    const T = { th, key };
+    T.dot = bakeSoftDot(th.particle.col);
+    T.lightDot = bakeSoftDot(th.light);
+    T.clouds1 = th.cloud ? bakeBlobs(2048, 320, 11, th.cloud, 46, 40, 120, 0.22, 0.45, 0.8) : null;
+    T.clouds2 = th.cloud ? bakeBlobs(2048, 260, 23, th.cloud.map(v => Math.min(255, v + 30)), 30, 30, 90, 0.16, 0.5, 0.7) : null;
+    T.stal = key === 'catacombs' ? bakeStalactites(2048, 300, 5, '#080506') : null;
+    if (key === 'cathedral') T.mid = bakeCathedralSkyline(2400, 560, 7, th.mid, th.rim, th.haze);
+    else if (key === 'catacombs') T.mid = bakeColonnade(2400, 640, 7, th.mid, th.rim, th.haze);
+    else T.mid = bakeHornedSpires(2400, 560, 7, th.mid, th.rim, th.haze);
+    T.near = bakeNear(key, 2600, key === 'catacombs' ? 720 : 420, 9, th.near, th.rim, th.haze);
+    T.fogA = bakeBlobs(1600, 220, 31, th.fog, 40, 50, 130, 0.28, 0.55, 0.6);
+    T.fogB = bakeBlobs(1600, 180, 37, th.fog, 30, 40, 100, 0.22, 0.5, 0.6);
+    T.fg = bakeForeground(key, 3200, VH, 13, th.fg);
+    T.rocks = [];
+    if (key === 'eclipse') {
+      const r = rng(77);
+      for (let i = 0; i < 7; i++) T.rocks.push({ x: i * 340 + r() * 160, y: 130 + r() * 230, s: 0.45 + r() * 0.6, ph: r() * 6, spr: bakeRock(100 + i, 0.45 + r() * 0.6, '#1a0809', 'rgba(255,90,40,0.9)') });
+    }
+    T.stars = [];
+    if (key === 'cathedral') { const r = rng(3); for (let i = 0; i < 140; i++) T.stars.push({ x: r() * VW, y: r() * 300, s: 0.6 + r() * 1.6, ph: r() * 10 }); }
+    // depth particles
+    T.parts = [];
+    const r2 = rng(55);
+    for (let i = 0; i < th.particle.count; i++) T.parts.push({ x: r2() * (VW + 200) - 100, y: r2() * VH, z: 0.25 + r2() * 1.45, ph: r2() * 10 });
+    // bats
+    T.bats = [];
+    if (th.bats) for (let i = 0; i < 9; i++) T.bats.push(newBat(Math.random() * VW, true));
+    T.drips = []; T.splashes = [];
+    // layer list
+    T.layers = [
+      { id: 'sky', name: 'L0 하늘 / 천체', fx: 0.0, fy: 0.02, on: true, draw: drawSky },
+      { id: 'clouds', name: 'L1 원경 구름 (바람 이동)', fx: 0.05, fy: 0.04, on: true, draw: drawClouds },
+      { id: 'far', name: 'L2 원경 일러스트 (기존 JPG 재활용)', fx: 0.12, fy: 0.08, on: true, draw: drawFar },
+      { id: 'mid', name: 'L3 중경 실루엣 + 불빛/박쥐', fx: 0.32, fy: 0.2, on: true, draw: drawMid },
+      { id: 'fogFar', name: 'L4 중간 안개', fx: 0.45, fy: 0.3, on: true, draw: drawFogFar },
+      { id: 'near', name: 'L5 근경 소품 + 흔들림 오브젝트', fx: 0.62, fy: 0.42, on: true, draw: drawNear },
+      { id: 'fogNear', name: 'L6 지면 안개', fx: 0.85, fy: 0.7, on: true, draw: drawFogNear },
+      { id: 'play', name: 'L7 플레이 레이어 (지형·캐릭터·풀)', fx: 1.0, fy: 1.0, on: true, draw: drawPlay, locked: true },
+      { id: 'fg', name: 'L8 전경 블러 오클루더 + 앞 풀', fx: 1.38, fy: 1.15, on: true, draw: drawForeground },
+      { id: 'parts', name: 'FX 깊이별 파티클 (재/불씨/먼지)', fx: 0.25, fy: 0.25, on: true, draw: null },
+      { id: 'light', name: 'FX 라이팅 (번개·횃불·비네트)', fx: 0, fy: 0, on: true, draw: null }
+    ];
+    return T;
+  }
+
+  function newBat(x, init) {
+    return { x, y: 110 + Math.random() * 260, vx: (Math.random() - 0.5) * 50, vy: 0, ph: Math.random() * 10, s: 0.55 + Math.random() * 0.6, scared: false, t: init ? 0 : 0 };
+  }
+
+  const layerOn = (id) => L.layers.find(l => l.id === id).on;
+
+  // ---------- LAYER DRAWERS ----------
+  function drawSky(lay) {
+    const th = L.th, oy = -S.camY * lay.fy;
+    const g = ctx.createLinearGradient(0, 0, 0, VH);
+    g.addColorStop(0, th.sky[0]); g.addColorStop(0.55, th.sky[1]); g.addColorStop(0.9, th.sky[2]); g.addColorStop(1, th.sky[2]);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+    const t = S.t;
+    if (L.key === 'cathedral') {
+      for (const s of L.stars) {
+        const a = 0.25 + 0.75 * Math.max(0, Math.sin(t * 1.7 + s.ph));
+        ctx.fillStyle = `rgba(230,225,255,${a * 0.8})`;
+        ctx.fillRect(s.x, s.y + oy, s.s, s.s);
+      }
+      const mx = 960 - S.camX * 0.01, my = 118 + oy;
+      const mg = ctx.createRadialGradient(mx, my, 10, mx, my, 170);
+      mg.addColorStop(0, 'rgba(235,220,230,0.32)'); mg.addColorStop(1, 'rgba(235,220,230,0)');
+      ctx.fillStyle = mg; ctx.fillRect(mx - 180, my - 180, 360, 360);
+      ctx.fillStyle = '#e9dccd'; ctx.beginPath(); ctx.arc(mx, my, 34, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0c0912'; ctx.beginPath(); ctx.arc(mx + 14, my - 8, 31, 0, Math.PI * 2); ctx.fill();
+    } else if (L.key === 'catacombs') {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 1.3);
+      const rg = ctx.createLinearGradient(0, VH * 0.55, 0, VH);
+      rg.addColorStop(0, 'rgba(160,20,24,0)'); rg.addColorStop(1, `rgba(170,24,28,${0.22 + pulse * 0.14})`);
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, VW, VH);
+    } else {
+      const ex = 880 - S.camX * 0.012, ey = 170 + oy;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const cg = ctx.createRadialGradient(ex, ey, 60, ex, ey, 300);
+      cg.addColorStop(0, `rgba(255,70,40,${0.42 + 0.1 * Math.sin(t * 2.2)})`); cg.addColorStop(1, 'rgba(255,40,30,0)');
+      ctx.fillStyle = cg; ctx.fillRect(ex - 320, ey - 320, 640, 640);
+      ctx.translate(ex, ey); ctx.rotate(t * 0.06);
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * Math.PI * 2, len = 110 + 50 * Math.sin(t * 1.6 + i * 1.9);
+        ctx.fillStyle = `rgba(255,${90 + (i % 3) * 30},60,0.10)`;
+        ctx.beginPath(); ctx.moveTo(Math.cos(a - 0.03) * 66, Math.sin(a - 0.03) * 66);
+        ctx.lineTo(Math.cos(a) * (66 + len), Math.sin(a) * (66 + len));
+        ctx.lineTo(Math.cos(a + 0.03) * 66, Math.sin(a + 0.03) * 66); ctx.fill();
+      }
+      ctx.restore();
+      ctx.fillStyle = '#060103'; ctx.beginPath(); ctx.arc(ex, ey, 64, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(255,120,80,${0.55 + 0.25 * Math.sin(t * 3)})`; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(ex, ey, 65, 0, Math.PI * 2); ctx.stroke();
+    }
+    // lightning bolt
+    if (S.bolt && S.bolt.life > 0 && th.lightning) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = rgba(th.lightning, Math.min(1, S.bolt.life * 4));
+      ctx.lineWidth = 2.5; ctx.shadowColor = rgba(th.lightning, 1); ctx.shadowBlur = 18;
+      ctx.beginPath(); S.bolt.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1] + oy) : ctx.moveTo(p[0], p[1] + oy)); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawClouds(lay) {
+    const oy = -S.camY * lay.fy;
+    if (L.clouds1) {
+      ctx.save(); ctx.globalAlpha = 0.9;
+      drawTiled(L.clouds1, S.camX * 0.04 + S.t * 9, 20 + oy);
+      ctx.globalAlpha = 0.75;
+      drawTiled(L.clouds2, S.camX * 0.07 - S.t * 5, 150 + oy);
+      ctx.restore();
+    }
+    if (L.stal) drawTiled(L.stal, S.camX * 0.08, -10 + oy * 0.5);
+  }
+
+  function drawFar(lay) {
+    const img = images[L.th.bgKey], oy = -S.camY * lay.fy;
+    if (img) {
+      const h = 560, w = img.width * (h / img.height);
+      drawTiled(img, S.camX * lay.fx, 70 + oy, w, h);
+    }
+    // atmospheric perspective — push the illustration back into depth
+    const g = ctx.createLinearGradient(0, 0, 0, VH);
+    g.addColorStop(0, rgba(L.th.farTint, L.th.farTintA * 0.6));
+    g.addColorStop(0.7, rgba(L.th.farTint, L.th.farTintA));
+    g.addColorStop(1, rgba(L.th.haze, 0.6));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+    if (S.flash > 0 && L.th.lightning) { ctx.fillStyle = rgba(L.th.lightning, S.flash * 0.22); ctx.fillRect(0, 0, VW, VH); }
+  }
+
+  function drawMid(lay) {
+    const m = L.mid, cw = m.canvas.width, off = S.camX * lay.fx;
+    const y = (L.key === 'catacombs' ? 30 : VH - m.canvas.height + 40) - S.camY * lay.fy;
+    drawTiled(m.canvas, off, y);
+    const t = S.t, light = L.th.light;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const base = -wrap(off, cw);
+    const list = m.windows || m.candles;
+    for (let rep = base; rep < VW; rep += cw) {
+      for (const wd of list) {
+        const sx = rep + wd.x; if (sx < -60 || sx > VW + 60) continue;
+        const fl = 0.55 + 0.25 * Math.sin(t * 7 + wd.ph) + 0.2 * Math.sin(t * 13.3 + wd.ph * 2);
+        if (m.windows) {
+          if (!wd.lit) continue;
+          ctx.fillStyle = rgba(light, 0.55 * fl);
+          ctx.beginPath(); gothicWindowPath(ctx, sx, y + wd.y, wd.w, wd.h); ctx.fill();
+          ctx.globalAlpha = 0.35 * fl; ctx.drawImage(L.lightDot, sx - 30 + wd.w / 2, y + wd.y - 20, 60, 60); ctx.globalAlpha = 1;
+        } else {
+          ctx.globalAlpha = 0.8 * fl; ctx.drawImage(L.lightDot, sx - 24, y + wd.y - 28, 48, 48);
+          ctx.fillStyle = `rgba(255,220,150,${0.9 * fl})`; ctx.fillRect(sx - 1.5, y + wd.y - 6, 3, 6);
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+    ctx.restore();
+    // Bats live at mid depth
+    for (const b of L.bats) drawBat(b);
+  }
+
+  function drawBat(b) {
+    const flap = Math.sin(S.t * (b.scared ? 26 : 9) + b.ph);
+    ctx.save(); ctx.translate(b.x, b.y); ctx.scale(b.s * (b.vx < 0 ? -1 : 1), b.s);
+    ctx.fillStyle = '#07050a';
+    ctx.beginPath(); ctx.ellipse(0, 0, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
+    for (const side of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(side * 12, -10 * flap - 4, side * 24, -14 * flap);
+      ctx.quadraticCurveTo(side * 16, -2, side * 12, 2);
+      ctx.quadraticCurveTo(side * 7, 0, 0, 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawFogFar(lay) {
+    ctx.save(); ctx.globalAlpha = 0.55;
+    drawTiled(L.fogA, S.camX * lay.fx + S.t * 14, VH - 330 - S.camY * lay.fy);
+    ctx.restore();
+  }
+
+  function drawNear(lay) {
+    const n = L.near, cw = n.canvas.width, off = S.camX * lay.fx;
+    const y = (L.key === 'catacombs' ? 0 : VH - n.canvas.height + 40) - S.camY * lay.fy;
+    // eclipse floating rocks (between mid & near)
+    if (L.rocks.length) {
+      for (const rk of L.rocks) {
+        const sx = wrap(rk.x - S.camX * 0.5, 2400) - 200;
+        if (sx < -260 || sx > VW + 60) continue;
+        const by = rk.y + Math.sin(S.t * 0.9 + rk.ph) * 14 - S.camY * 0.35;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.35 + 0.2 * Math.sin(S.t * 2 + rk.ph);
+        ctx.drawImage(L.lightDot, sx + rk.spr.width * 0.2, by + rk.spr.height * 0.55, rk.spr.width * 0.6, rk.spr.height * 0.7);
+        ctx.restore();
+        ctx.save(); ctx.translate(sx + rk.spr.width / 2, by + rk.spr.height / 2); ctx.rotate(Math.sin(S.t * 0.5 + rk.ph) * 0.05);
+        ctx.drawImage(rk.spr, -rk.spr.width / 2, -rk.spr.height / 2); ctx.restore();
+      }
+    }
+    drawTiled(n.canvas, off, y);
+    // swinging objects react to camera inertia
+    const base = -wrap(off, cw);
+    const inertia = clamp(-S.camVX * 0.0011, -0.5, 0.5);
+    for (let rep = base; rep < VW; rep += cw) {
+      for (const a of n.anchors) {
+        if (a.type === 'none') continue;
+        const ax = rep + a.x, ay = y + a.y;
+        if (ax < -200 || ax > VW + 200) continue;
+        a.swing = damp(a.swing || 0, inertia, 2.2, S.dt);
+        const ang = Math.sin(S.t * 1.4 + a.ph) * 0.12 + a.swing;
+        const ex = ax + Math.sin(ang) * a.len, ey = ay + Math.cos(ang) * a.len;
+        ctx.strokeStyle = L.th.near; ctx.lineWidth = 3;
+        // chain links
+        const links = Math.max(3, Math.floor(a.len / 12));
+        for (let i = 0; i < links; i++) {
+          const k = i / links, lx = lerp(ax, ex, k), ly = lerp(ay, ey, k);
+          ctx.beginPath(); ctx.ellipse(lx, ly, i % 2 ? 2.4 : 3.6, 5.5, ang, 0, Math.PI * 2); ctx.stroke();
+        }
+        if (a.type === 'cage') {
+          ctx.save(); ctx.translate(ex, ey); ctx.rotate(-ang * 0.6);
+          ctx.fillStyle = L.th.near; ctx.strokeStyle = L.th.near; ctx.lineWidth = 3;
+          ctx.fillRect(-24, 0, 48, 8); ctx.fillRect(-24, 66, 48, 8);
+          for (let b = -22; b <= 22; b += 11) { ctx.beginPath(); ctx.moveTo(b, 6); ctx.lineTo(b, 68); ctx.stroke(); }
+          ctx.beginPath(); ctx.arc(0, 2, 24, Math.PI, 0); ctx.stroke();
+          ctx.restore();
+        } else if (a.type === 'lantern') {
+          const fl = 0.7 + 0.3 * Math.sin(S.t * 11 + a.ph);
+          ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.65 * fl;
+          ctx.drawImage(L.lightDot, ex - 70, ey - 52, 140, 140); ctx.restore();
+          ctx.fillStyle = L.th.near; ctx.fillRect(ex - 9, ey - 2, 18, 4); ctx.fillRect(ex - 7, ey + 20, 14, 4);
+          ctx.fillStyle = `rgba(255,190,110,${0.85 * fl})`; ctx.fillRect(ex - 6, ey + 2, 12, 18);
+        }
+      }
+    }
+    // catacomb water drips (near depth)
+    if (L.key === 'catacombs') {
+      if (Math.random() < S.dt * 2.2) L.drips.push({ x: Math.random() * VW, y: 120 + Math.random() * 40, vy: 0 });
+      const floorY = VH - 70 - S.camY * lay.fy;
+      ctx.fillStyle = 'rgba(190,200,220,0.7)';
+      for (const d of L.drips) { ctx.fillRect(d.x, d.y, 2, 7); }
+      ctx.strokeStyle = 'rgba(190,200,220,0.45)'; ctx.lineWidth = 1.5;
+      for (const s of L.splashes) { ctx.globalAlpha = s.life; ctx.beginPath(); ctx.ellipse(s.x, floorY, (1 - s.life) * 22 + 2, (1 - s.life) * 5 + 1, 0, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+      L.floorY = floorY;
+    }
+  }
+
+  function drawFogNear(lay) {
+    ctx.save(); ctx.globalAlpha = L.key === 'catacombs' ? 0.55 : 0.45;
+    drawTiled(L.fogB, S.camX * lay.fx - S.t * 22, GY - 150 - S.camY * lay.fy);
+    ctx.restore();
+  }
+
+  function platformAt(i) {
+    if (i < 1 || hash(i) < 0.25) return null;
+    return { x: i * 620 + 240, w: TS * 3, y: GY - 150 - Math.floor(hash(i + 99) * 3) * 80 };
+  }
+
+  function drawPlay() {
+    const ox = -Math.round(S.camX), oy = -Math.round(S.camY);
+    ctx.save(); ctx.translate(ox, oy);
+    const x0 = Math.floor(S.camX / TS) * TS, x1 = S.camX + VW + TS;
+    // braziers (world) + glow
+    for (let i = Math.floor(S.camX / 960) - 1; i <= Math.floor((S.camX + VW) / 960) + 1; i++) {
+      const bx = i * 960 + 560;
+      const fl = 0.75 + 0.25 * Math.sin(S.t * 13 + i) + 0.1 * Math.sin(S.t * 29 + i * 3);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.55 * fl;
+      ctx.drawImage(L.lightDot, bx - 150, GY - 250, 300, 300); ctx.restore();
+      if (images.brazier) ctx.drawImage(images.brazier, bx - 26, GY - 92, 52, 92);
+      drawFlame(bx, GY - 86, fl);
+    }
+    // ground tiles
+    for (let x = x0; x < x1; x += TS) {
+      if (images.gtop) ctx.drawImage(images.gtop, x, GY, TS, TS); else { ctx.fillStyle = '#2a2230'; ctx.fillRect(x, GY, TS, TS); }
+      for (let y = GY + TS; y < S.camY + VH + TS; y += TS) {
+        if (images.gfill) ctx.drawImage(images.gfill, x, y, TS, TS); else { ctx.fillStyle = '#16111a'; ctx.fillRect(x, y, TS, TS); }
+      }
+    }
+    // platforms
+    for (let i = Math.floor(S.camX / 620) - 1; i <= Math.floor((S.camX + VW) / 620) + 1; i++) {
+      const p = platformAt(i); if (!p) continue;
+      for (let k = 0; k < 3; k++) {
+        if (images.plat) ctx.drawImage(images.plat, p.x + k * TS, p.y, TS, 34); else { ctx.fillStyle = '#3a2f44'; ctx.fillRect(p.x + k * TS, p.y, TS, 20); }
+      }
+    }
+    // interactive ground grass (bends away from Nopang + landing shockwave)
+    drawGrass(x0 - TS, x1 + TS, GY + 4, L.th.grass, 1.0, false);
+    // dust
+    for (const d of dust) { ctx.globalAlpha = d.life * 0.6; ctx.fillStyle = '#bfb2c8'; ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    // player torch light on surroundings
+    if (layerOn('light')) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.22 + 0.04 * Math.sin(S.t * 9);
+      ctx.drawImage(L.lightDot, P.x - 170, P.y - 230, 340, 340); ctx.restore();
+    }
+    drawPlayer();
+    ctx.restore();
+  }
+
+  function drawFlame(x, y, fl) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) {
+      const h = (26 - i * 6) * fl, w = 12 - i * 3;
+      ctx.fillStyle = ['rgba(255,90,30,0.55)', 'rgba(255,170,60,0.6)', 'rgba(255,240,180,0.75)'][i];
+      ctx.beginPath(); ctx.moveTo(x - w, y);
+      ctx.quadraticCurveTo(x - w * 0.6 + Math.sin(S.t * 17 + i) * 3, y - h * 0.6, x + Math.sin(S.t * 11 + i) * 3, y - h);
+      ctx.quadraticCurveTo(x + w * 0.6, y - h * 0.6, x + w, y); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function grassPush(worldX) {
+    const dx = worldX - P.x;
+    const near = Math.exp(-(dx * dx) / (2 * 42 * 42));
+    const feet = clamp(1 - (GY - P.y) / 120, 0, 1); // only when Nopang is near the ground
+    let push = near * feet * (Math.sign(dx || 1) * 0.75 + clamp(P.vx / 360, -1, 1) * 0.45);
+    const since = S.t - S.landT;
+    if (since < 0.8) { // landing shockwave ring
+      const ring = since * 420, d = Math.abs(worldX - S.landX);
+      push += Math.sign(worldX - S.landX || 1) * Math.exp(-((d - ring) ** 2) / (2 * 28 * 28)) * (1 - since / 0.8) * 1.1;
+    }
+    return push;
+  }
+
+  function drawGrass(xa, xb, baseY, col, scale, screenSpace) {
+    ctx.strokeStyle = col; ctx.lineCap = 'round';
+    const step = 9;
+    for (let x = Math.floor(xa / step) * step; x < xb; x += step) {
+      const id = Math.floor(x / step), h0 = hash(id);
+      if (h0 < 0.35) continue;
+      const len = (12 + h0 * 18) * scale, wind = Math.sin(S.t * 2.1 + x * 0.013) * 0.18 + Math.sin(S.t * 0.7 + x * 0.004) * 0.12;
+      const bend = clamp(wind + grassPush(x), -1.25, 1.25);
+      ctx.lineWidth = 2.2 * scale;
+      ctx.beginPath(); ctx.moveTo(x, baseY);
+      ctx.quadraticCurveTo(x + bend * len * 0.35, baseY - len * 0.6, x + bend * len * 0.85, baseY - len * Math.cos(bend * 0.8));
+      ctx.stroke();
+    }
+  }
+
+  function drawPlayer() {
+    let key = 'idle';
+    if (!P.onGround) key = 'jump';
+    else if (Math.abs(P.vx) > 30) key = (Math.floor(P.animT * 8) % 2 === 0) ? 'run1' : 'run2';
+    const img = images[key];
+    const bob = (P.onGround && Math.abs(P.vx) > 30) ? Math.abs(Math.sin(P.animT * 11)) * 5 : 0;
+    // contact shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    const sh = clamp(1 - (GY - P.y) / 300, 0.3, 1);
+    ctx.beginPath(); ctx.ellipse(P.x, GY + 3, 34 * sh, 7 * sh, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.translate(P.x, P.y); ctx.scale(P.face, 1);
+    if (img) ctx.drawImage(img, -58, -104 - bob, 116, 108);
+    else { ctx.fillStyle = '#f2c869'; ctx.fillRect(-20, -80, 40, 80); }
+    ctx.restore();
+  }
+
+  function drawForeground(lay) {
+    const oy = -S.camY * lay.fy;
+    ctx.save(); ctx.globalAlpha = 0.92;
+    drawTiled(L.fg, S.camX * lay.fx, oy * 0.6);
+    ctx.restore();
+    // big front grass in screen-space (parallax 1.38), pushes when Nopang passes
+    ctx.save();
+    const off = S.camX * lay.fx, px = P.x - S.camX;
+    ctx.strokeStyle = L.th.fg; ctx.lineCap = 'round';
+    const baseY = VH + 30 + oy * 0.4;
+    for (let i = 0; i < 70; i++) {
+      const bx = wrap(i * 61 + hash(i) * 40 - off, 1700) - 210;
+      if (bx < -60 || bx > VW + 60) continue;
+      const len = 60 + hash(i + 7) * 90;
+      const dx = bx - px, near = Math.exp(-(dx * dx) / (2 * 70 * 70));
+      const bend = Math.sin(S.t * 1.6 + i) * 0.16 + near * (Math.sign(dx || 1) * 0.5 + clamp(P.vx / 360, -1, 1) * 0.3);
+      ctx.lineWidth = 7 + hash(i + 3) * 5;
+      ctx.beginPath(); ctx.moveTo(bx, baseY);
+      ctx.quadraticCurveTo(bx + bend * len * 0.3, baseY - len * 0.6, bx + bend * len * 0.8, baseY - len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawParticles(front) {
+    const th = L.th;
+    ctx.save(); ctx.globalCompositeOperation = th.particle.dir === -1 ? 'lighter' : 'source-over';
+    for (const p of L.parts) {
+      if ((p.z > 1.0) !== front) continue;
+      const s = (2 + p.z * 4) * (front ? 1.8 : 1);
+      ctx.globalAlpha = front ? 0.35 : clamp(0.25 + p.z * 0.4, 0, 0.85);
+      ctx.drawImage(L.dot, p.x - s, p.y - s, s * 2, s * 2);
+    }
+    ctx.restore();
+  }
+
+  function drawLighting() {
+    // cinematic vignette + top HUD shade (as in game)
+    const vg = ctx.createRadialGradient(VW / 2, VH / 2, VW * 0.32, VW / 2, VH / 2, VW * 0.7);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(5,3,9,0.55)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, VW, VH);
+    if (S.flash > 0 && L.th.lightning) { ctx.fillStyle = rgba(L.th.lightning, S.flash * 0.1); ctx.fillRect(0, 0, VW, VH); }
+  }
+
+  // ---------- CURRENT (legacy) MODE ----------
+  function renderCurrent() {
+    const bg = images[L.th.bgKey];
+    if (bg) {
+      const bgW = 1920 * (VH / 540), sx = wrap(S.camX * 0.28, bgW);
+      ctx.drawImage(bg, -sx, 0, bgW, VH); ctx.drawImage(bg, bgW - sx, 0, bgW, VH);
+    }
+    drawPlay();
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(14, VH - 46, 430, 32);
+    ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 15px "Malgun Gothic", sans-serif';
+    ctx.fillText('현재 방식: 단일 JPG 1장 × 0.28 스크롤 (세로 패럴랙스 없음)', 26, VH - 24);
+  }
+
+  // ---------- UPDATE ----------
+  function update(dt) {
+    S.dt = dt; S.t += dt;
+    let dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (S.auto) {
+      dir = 1; P.autoJumpT -= dt;
+      if (P.autoJumpT <= 0) { jumpQueued = true; P.autoJumpT = 1.1 + Math.random() * 1.4; if (Math.random() < 0.35) setTimeout(() => { jumpQueued = true; }, 260); }
+    }
+    P.vx = damp(P.vx, dir * 360, 12, dt);
+    if (dir) P.face = dir;
+    if (jumpQueued) {
+      jumpQueued = false;
+      if (P.onGround || P.jumps < 2) {
+        P.vy = -860; P.jumps = P.onGround ? 1 : 2; P.onGround = false;
+        for (let i = 0; i < 6; i++) dust.push({ x: P.x + (Math.random() - 0.5) * 30, y: P.y - 4, vx: (Math.random() - 0.5) * 120, vy: -Math.random() * 60, r: 3 + Math.random() * 4, life: 1 });
+      }
+    }
+    const prevY = P.y;
+    P.vy += 2300 * dt; P.x += P.vx * dt; P.y += P.vy * dt;
+    P.animT += dt;
+    let landed = false;
+    if (P.y >= GY) { landed = P.vy > 300; P.y = GY; P.vy = 0; P.onGround = true; P.jumps = 0; }
+    else {
+      let on = false;
+      const ci = Math.floor(P.x / 620);
+      for (let i = ci - 1; i <= ci + 1; i++) {
+        const p = platformAt(i); if (!p) continue;
+        if (P.x > p.x - 18 && P.x < p.x + p.w + 18) {
+          if (P.vy >= 0 && prevY <= p.y + 1 && P.y >= p.y) { landed = P.vy > 300; P.y = p.y; P.vy = 0; on = true; P.jumps = 0; }
+          else if (P.onGround && Math.abs(P.y - p.y) < 1) on = true;
+        }
+      }
+      P.onGround = on;
+    }
+    if (landed) {
+      S.landT = S.t; S.landX = P.x;
+      for (let i = 0; i < 10; i++) dust.push({ x: P.x + (Math.random() - 0.5) * 40, y: P.y - 4, vx: (Math.random() - 0.5) * 220, vy: -Math.random() * 90, r: 3 + Math.random() * 5, life: 1 });
+    }
+    for (let i = dust.length - 1; i >= 0; i--) { const d = dust[i]; d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 200 * dt; d.life -= dt * 1.8; if (d.life <= 0) dust.splice(i, 1); }
+
+    // camera with look-ahead + vertical follow
+    S.prevCamX = S.camX; S.prevCamY = S.camY;
+    S.camX = damp(S.camX, P.x - VW * 0.38 + P.face * 110, 4, dt);
+    S.camY = damp(S.camY, clamp((P.y - GY) * 0.85, -320, 0), 3.5, dt);
+    const dCX = S.camX - S.prevCamX, dCY = S.camY - S.prevCamY;
+    S.camVX = dCX / Math.max(dt, 1e-4);
+
+    // depth particles
+    const pc = L.th.particle;
+    for (const p of L.parts) {
+      p.x -= dCX * p.z; p.y -= dCY * p.z * 0.8;
+      p.x += Math.sin(S.t * 0.6 + p.ph) * 10 * dt;
+      p.y += pc.dir * pc.speed * (0.5 + p.z * 0.5) * dt + (pc.dir === 0 ? Math.sin(S.t * 0.8 + p.ph) * 8 * dt : 0);
+      if (p.x < -110) p.x += VW + 220; if (p.x > VW + 110) p.x -= VW + 220;
+      if (p.y < -20) p.y += VH + 40; if (p.y > VH + 20) p.y -= VH + 40;
+    }
+    // bats
+    const px = P.x - S.camX, py = P.y - S.camY - 70;
+    for (let i = 0; i < L.bats.length; i++) {
+      const b = L.bats[i];
+      b.x -= dCX * 0.32; b.y -= dCY * 0.2;
+      if (!b.scared) {
+        b.x += (b.vx + Math.sin(S.t * 0.8 + b.ph) * 25) * dt; b.y += Math.sin(S.t * 1.4 + b.ph) * 22 * dt;
+        const dist = Math.hypot(b.x - px, (b.y - py) * 0.7);
+        if (dist < 300 && (Math.abs(P.vx) > 170 || !P.onGround)) {
+          b.scared = true; b.vx = Math.sign((b.x - px) || 1) * (240 + Math.random() * 180); b.vy = -(160 + Math.random() * 160);
+        }
+      } else { b.x += b.vx * dt; b.y += b.vy * dt; b.vy -= 50 * dt; }
+      if (b.x < -120 || b.x > VW + 120 || b.y < -100 || b.y > VH) {
+        L.bats[i] = newBat(P.face > 0 ? VW + 60 + Math.random() * 200 : -60 - Math.random() * 200, false);
+        L.bats[i].vx = -P.face * (15 + Math.random() * 30);
+      }
+    }
+    // drips
+    if (L.key === 'catacombs') {
+      for (let i = L.drips.length - 1; i >= 0; i--) {
+        const d = L.drips[i]; d.x -= dCX * 0.62; d.vy += 900 * dt; d.y += d.vy * dt;
+        if (d.y > (L.floorY || 650)) { L.splashes.push({ x: d.x, life: 1 }); L.drips.splice(i, 1); }
+      }
+      for (let i = L.splashes.length - 1; i >= 0; i--) { const s = L.splashes[i]; s.x -= dCX * 0.62; s.life -= dt * 2.2; if (s.life <= 0) L.splashes.splice(i, 1); }
+    }
+    // lightning
+    if (L.th.lightning) {
+      S.nextBolt -= dt;
+      if (S.nextBolt <= 0) {
+        S.nextBolt = 4 + Math.random() * 6; S.flash = 1;
+        const pts = []; let x = 150 + Math.random() * 980, y = 0;
+        while (y < 300) { pts.push([x, y]); x += (Math.random() - 0.5) * 60; y += 20 + Math.random() * 30; }
+        S.bolt = { pts, life: 0.35 };
+      }
+      if (S.bolt) S.bolt.life -= dt;
+      S.flash = Math.max(0, S.flash - dt * 2.6);
+    }
+  }
+
+  // ---------- RENDER ----------
+  function render() {
+    ctx.clearRect(0, 0, VW, VH);
+    if (S.mode === 'current') { renderCurrent(); return; }
+    for (const lay of L.layers) {
+      if (lay.id === 'play') { if (layerOn('parts')) drawParticles(false); }
+      if (!lay.draw || !lay.on) { if (lay.id === 'play') lay.draw(lay); continue; }
+      lay.draw(lay);
+    }
+    if (layerOn('parts')) drawParticles(true);
+    if (layerOn('light')) drawLighting();
+    if (S.debug) drawDebug();
+  }
+
+  function drawDebug() {
+    ctx.save();
+    ctx.fillStyle = 'rgba(8,5,12,0.78)'; ctx.fillRect(12, 72, 360, 24 + L.layers.length * 21);
+    ctx.font = '13px "Malgun Gothic", sans-serif';
+    ctx.fillStyle = '#ffd98a'; ctx.fillText('레이어 (뒤 → 앞)   ·   스크롤 배율 X / Y', 22, 92);
+    L.layers.forEach((l, i) => {
+      const y = 114 + i * 21;
+      ctx.fillStyle = l.on ? '#efe6f5' : '#6d6178';
+      ctx.fillText(l.name, 22, y);
+      ctx.fillStyle = l.on ? '#8ef0b2' : '#6d6178';
+      ctx.fillText(l.draw ? `${l.fx.toFixed(2)} / ${l.fy.toFixed(2)}` : 'FX', 300, y);
+    });
+    ctx.restore();
+  }
+
+  // ---------- UI ----------
+  function rebuildLayerUI() {
+    const box = document.getElementById('layers');
+    box.querySelectorAll('label').forEach(n => n.remove());
+    for (const l of L.layers) {
+      const lab = document.createElement('label'); lab.className = 'chk';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = l.on; cb.disabled = !!l.locked;
+      cb.onchange = () => { l.on = cb.checked; };
+      lab.append(cb, document.createTextNode(` ${l.name}`));
+      box.appendChild(lab);
+    }
+  }
+  function syncTabs() {
+    document.querySelectorAll('[data-theme]').forEach(b => b.classList.toggle('on', b.dataset.theme === S.themeKey));
+    document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === S.mode));
+    document.getElementById('optAuto').checked = S.auto;
+    document.getElementById('optDebug').checked = S.debug;
+    document.getElementById('layers').style.opacity = S.mode === 'proposed' ? 1 : 0.4;
+  }
+  function setTheme(k) { S.themeKey = k; L = buildTheme(k); rebuildLayerUI(); syncTabs(); }
+
+  document.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => setTheme(b.dataset.theme));
+  document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.mode = b.dataset.mode; syncTabs(); });
+  document.getElementById('optAuto').onchange = (e) => { S.auto = e.target.checked; };
+  document.getElementById('optDebug').onchange = (e) => { S.debug = e.target.checked; };
+
+  const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'jump', ArrowUp: 'jump', KeyW: 'jump' };
+  window.addEventListener('keydown', (e) => {
+    const k = KEYMAP[e.code]; if (!k) return; e.preventDefault();
+    if (k === 'jump') { if (!keys.jump) jumpQueued = true; }
+    keys[k] = true;
+  });
+  window.addEventListener('keyup', (e) => { const k = KEYMAP[e.code]; if (k) keys[k] = false; });
+  document.querySelectorAll('.touch button').forEach(btn => {
+    const k = btn.dataset.k;
+    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); if (k === 'jump') jumpQueued = true; keys[k] = true; });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, () => { keys[k] = false; }));
+  });
+
+  // hash params for quick previews: #theme=eclipse&mode=current&auto=1&debug=1
+  function applyHash() {
+    const h = new URLSearchParams((location.hash || '').slice(1));
+    if (h.get('mode')) S.mode = h.get('mode') === 'current' ? 'current' : 'proposed';
+    if (h.get('auto')) S.auto = h.get('auto') === '1';
+    if (h.get('debug')) S.debug = h.get('debug') === '1';
+    setTheme(THEMES[h.get('theme')] ? h.get('theme') : S.themeKey);
+  }
+
+  // ---------- LOOP ----------
+  let last = performance.now(), fpsAcc = 0, fpsN = 0;
+  const fpsEl = document.getElementById('fps');
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    update(dt); render();
+    fpsAcc += dt; fpsN++;
+    if (fpsAcc > 0.5) { fpsEl.textContent = `${Math.round(fpsN / fpsAcc)} fps`; fpsAcc = 0; fpsN = 0; }
+    requestAnimationFrame(loop);
+  }
+
+  loadImages().then(() => {
+    applyHash();
+    window.addEventListener('hashchange', applyHash);
+    requestAnimationFrame((t) => { last = t; loop(t); });
+  });
+})();
+</script>
+</body>
+</html>

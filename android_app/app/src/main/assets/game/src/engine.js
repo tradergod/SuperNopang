@@ -62,6 +62,7 @@
       this.audio = new window.NopangAudio();
       this.vfx = new window.NopangVFX(VW, VH);
       this.art = new window.NopangGothicArt();
+      this.parallax = window.NopangParallax ? new window.NopangParallax(VW, VH) : null;
       this.images = {};
       this.ready = false;
 
@@ -658,7 +659,10 @@
         this.camY = 48;
       }
 
-      // Spawn active Purified Mini-Pet Companions!
+      // Build multi-layer interactive parallax background for this stage
+      if (this.parallax) {
+        try { this.parallax.buildStage(src, this.images); } catch (e) { console.warn('parallax build failed', e); this.parallax.L = null; }
+      }
       this._initMiniPets();
 
       // Pre-bake static minimap offscreen canvas
@@ -1408,6 +1412,8 @@
         this.camX += (targetCam - this.camX) * Math.min(1, rawDt * 8);
         this.camY = 48;
       }
+
+      if (this.parallax) { try { this.parallax.update(rawDt, this); } catch (_) {} }
 
       this._syncHud();
     }
@@ -3127,19 +3133,26 @@
         ctx.translate(dx, dy);
       }
 
-      // Z0~Z1 Background (Vertical Spire Procedural Parallax vs Horizontal Stage BG)
-      if (this.stage.theme === 'spire') {
-        this.art.renderSpireBackground(ctx, VW, VH, this.camX, this.camY, this.stage.height * TILE_SIZE, this.time, this.wonderActive);
-      } else {
-        const bg = this.images[this.stage.bgKey];
-        if (bg) {
-          const bgW = 1920 * (VH / 540);
-          const scrollX = (this.camX * 0.28) % bgW;
-          ctx.drawImage(bg, -scrollX, 0, bgW, VH);
-          ctx.drawImage(bg, bgW - scrollX, 0, bgW, VH);
+      // Z0~Z6 Multi-Layer Interactive Parallax Background (fallback: legacy single-image BG)
+      let parallaxOn = false;
+      if (this.parallax && this.parallax.L) {
+        try { parallaxOn = this.parallax.renderBack(ctx, this); }
+        catch (e) { console.warn('parallax disabled', e); this.parallax.L = null; parallaxOn = false; }
+      }
+      if (!parallaxOn) {
+        if (this.stage.theme === 'spire') {
+          this.art.renderSpireBackground(ctx, VW, VH, this.camX, this.camY, this.stage.height * TILE_SIZE, this.time, this.wonderActive);
         } else {
-          ctx.fillStyle = '#0d0911';
-          ctx.fillRect(0, 0, VW, VH);
+          const bg = this.images[this.stage.bgKey];
+          if (bg) {
+            const bgW = 1920 * (VH / 540);
+            const scrollX = (this.camX * 0.28) % bgW;
+            ctx.drawImage(bg, -scrollX, 0, bgW, VH);
+            ctx.drawImage(bg, bgW - scrollX, 0, bgW, VH);
+          } else {
+            ctx.fillStyle = '#0d0911';
+            ctx.fillRect(0, 0, VW, VH);
+          }
         }
       }
 
@@ -3157,7 +3170,7 @@
         ctx, this.stage.theme, this.camX, this.time, this.wonderActive,
         !!(this.boss && this.boss.alive && this.boss.phase >= 2)
       );
-      this._renderEmbers(ctx);
+      if (!parallaxOn) this._renderEmbers(ctx);
 
       // WORLD LAYER (2-Axis Camera!)
       ctx.save();
@@ -3189,6 +3202,7 @@
       }
 
       this._renderTiles(ctx);
+      if (parallaxOn) { try { this.parallax.renderWorld(ctx, this); } catch (_) {} }
       this._renderPropsAndCheckpoint(ctx);
       this._renderCollectibles(ctx);
       this._renderPendulums(ctx);
@@ -3202,6 +3216,8 @@
       this.vfx.renderWorldCombatVFX(ctx, this.time);
 
       ctx.restore();
+
+      if (parallaxOn) { try { this.parallax.renderFront(ctx, this); } catch (_) {} }
 
       this.vfx.renderForegroundAndScreenFX(
         ctx, this.stage.id, this.camX, this.time,
