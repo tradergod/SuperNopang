@@ -597,6 +597,26 @@
       return this.getStageStars(`${worldId}-6`)[0];
     }
 
+    // Super Mario World-style branching path unlock inside each world:
+    //   X-1 (gate) -> X-2 (lower) / X-3 (upper) -> X-4 (crossroads) -> X-5 (optional spire) / X-6 (boss)
+    isStageUnlocked(stageOrCode) {
+      const code = typeof stageOrCode === 'string' ? stageOrCode : (stageOrCode && stageOrCode.code);
+      if (!code) return false;
+      const parts = String(code).split('-').map(Number);
+      const w = parts[0], n = parts[1];
+      if (!this.isWorldUnlocked(w)) return false;
+      const cleared = (k) => !!this.getStageStars(`${w}-${k}`)[0];
+      switch (n) {
+        case 1: return true;
+        case 2:
+        case 3: return cleared(1);
+        case 4: return cleared(2) || cleared(3);
+        case 5:
+        case 6: return cleared(4);
+        default: return true;
+      }
+    }
+
     isWorldUnlocked(worldId) {
       if (worldId === 1) return true;
       if (worldId === 2 || worldId === 3) {
@@ -640,6 +660,7 @@
       for (const wid of sourceWorlds) {
         if (!this.isWorldUnlocked(wid)) continue;
         for (const st of this.getWorldStages(wid)) {
+          if (!this.isStageUnlocked(st)) continue;
           const [s1, s2, s3] = this.getStageStars(st.code);
           const idx = DATA.STAGES.indexOf(st);
           if (!s1) recs.push({ priority: 1, stageIdx: idx, code: st.code, name: st.name, stars: [s1, s2, s3], hint: '스테이지 첫 클리어 (★+1~3)' });

@@ -591,6 +591,7 @@
     .ow-node-chip.active { border-color: #ffe066; background: #34214d; color: #fff6d6; box-shadow: 0 0 10px rgba(255, 224, 102, 0.35); }
     .ow-node-chip.boss { border-color: #a63044; color: #ffbfc8; }
     .ow-node-chip.shrine { border-color: #369cb8; color: #9cf5ff; }
+    .ow-node-chip.locked { opacity: 0.56; border-style: dashed; border-color: #6b303c; color: #c495a0; }
     .ow-course-preview {
       background: linear-gradient(180deg, rgba(34, 21, 50, 0.96), rgba(18, 11, 28, 0.96));
       border: 2px solid #d4a644; border-radius: 12px; padding: 11px 13px;
@@ -878,7 +879,7 @@
     <!-- TITLE SCREEN (v0.8.0 CLEAN HERO CTA · MAX 3 TOP UTILITY ITEMS · UNOBSTRUCTED CENTER ART) -->
     <div id="overlay-title" class="overlay">
       <div class="title-top-bar">
-        <button class="title-util-btn" id="app-version-badge" title="업데이트 확인" onclick="window.nopangUpdaterUI && window.nopangUpdaterUI.check(false)">v0.9.0</button>
+        <button class="title-util-btn" id="app-version-badge" title="업데이트 확인" onclick="window.nopangUpdaterUI && window.nopangUpdaterUI.check(false)">v0.9.1</button>
         <div class="title-top-right">
           <button class="title-util-btn" id="btn-replay-prologue" title="이야기 다시 보기" onclick="window.game && window.game.replayPrologue()">📖 <span data-i18n="titleScreen.replayPrologue">이야기</span></button>
           <button class="title-util-btn pulse-hint" id="btn-bgm-status" onclick="window.game && window.game.toggleTitleAudio()">🔇 소리</button>

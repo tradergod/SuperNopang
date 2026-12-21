@@ -1314,7 +1314,7 @@
       const activeRune = this.overworld ? this.overworld.equippedBadgeId : 'wind';
       this._bloodKills = 0;
       if (activeRune === 'hellfire' && !fromCheckpoint) {
-        this.rpg.magicCount = Math.max(this.rpg.magicCount, 5) + 3;
+        this.rpg.magicCount = Math.max(this.rpg.magicCount, 8);
       }
       this.player = {
         x: spawnPt.x,
@@ -2341,7 +2341,7 @@
             if (e.alive && aabb(strikeBox, e)) {
               hitAny = true;
               this.vfx.spawnThunderBolt(e.x + e.w / 2, this.camY, e.y + e.h);
-              this._damageEnemy(e, 5, p.facing * 240, true);
+              this._damageEnemy(e, activeRune === 'hellfire' ? 7 : 5, p.facing * 240, true);
             }
           }
           if (this.boss && this.boss.alive && aabb(strikeBox, this.boss)) {
@@ -3746,8 +3746,16 @@
     }
 
     nextStage() {
-      if (this.stageIdx + 1 < STAGES.length) this.enterStageWithIntro(this.stageIdx + 1);
-      else this._launchTrueEndingCutscene();
+      if (this.stageIdx + 1 < STAGES.length) {
+        const nextSt = STAGES[this.stageIdx + 1];
+        if (this.worldProgress && !this.worldProgress.isStageUnlocked(nextSt)) {
+          this.openOverworld(nextSt.worldId || 1);
+          return;
+        }
+        this.enterStageWithIntro(this.stageIdx + 1);
+      } else {
+        this._launchTrueEndingCutscene();
+      }
     }
 
     _launchTrueEndingCutscene() {

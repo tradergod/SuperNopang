@@ -151,10 +151,36 @@
       this.avatar.walking = false;
     }
 
+    _isRealmNodeUnlocked(nodeIdx) {
+      if (nodeIdx === 6) return true; // Ancient Rune Shrine is always accessible!
+      const wp = this.game.worldProgress;
+      if (!wp) return true;
+      const stages = wp.getWorldStages(this.selectedWorldId);
+      const st = stages[nodeIdx];
+      return st ? wp.isStageUnlocked(st) : false;
+    }
+
+    _stageUnlockHint(nodeIdx) {
+      const w = this.selectedWorldId;
+      if (nodeIdx === 1 || nodeIdx === 2) return `${w}-1 클리어 시 상단·하단 분기(${w}-2 · ${w}-3) 동시 개방`;
+      if (nodeIdx === 3) return `${w}-2 또는 ${w}-3 중 1곳 클리어 시 개방`;
+      if (nodeIdx === 4 || nodeIdx === 5) return `${w}-4 클리어 시 ${w}-5 · ${w}-6 동시 개방`;
+      return '';
+    }
+
     walkToNode(nodeIdx, deployIfAlreadyThere = false) {
       const layout = this._getRealmLayout(this.selectedWorldId);
       const nd = layout[nodeIdx];
       if (!nd) return;
+      if (!this._isRealmNodeUnlocked(nodeIdx)) {
+        this.shakeIdx = nodeIdx;
+        this.shakeTimer = 0.42;
+        this.lockedPreviewIdx = nodeIdx;
+        if (this.game.audio) this.game.audio.play('block', 0.65);
+        this._renderDrawer();
+        return;
+      }
+      this.lockedPreviewIdx = -1;
       if (deployIfAlreadyThere && this.activeNodeIdx === nodeIdx && !this.avatar.walking) {
         if (nd.isShrine) {
           if (this.game.audio) this.game.audio.play('runeEquip', 0.5);
@@ -261,10 +287,11 @@
       if (!wp) return;
       const stages = wp.getWorldStages(worldId);
       if (!stages.length) return;
-      let localIdx = stages.findIndex(st => wp.getStageStars(st.code).filter(Boolean).length === 0);
-      if (localIdx < 0) localIdx = stages.findIndex(st => wp.getStageStars(st.code).filter(Boolean).length < 3);
+      let localIdx = stages.findIndex(st => wp.isStageUnlocked(st) && wp.getStageStars(st.code).filter(Boolean).length === 0);
+      if (localIdx < 0) localIdx = stages.findIndex(st => wp.isStageUnlocked(st) && wp.getStageStars(st.code).filter(Boolean).length < 3);
       if (localIdx < 0) localIdx = 0;
       this.activeNodeIdx = localIdx;
+      this.lockedPreviewIdx = -1;
       const idx = window.NOPANG_DATA.STAGES.indexOf(stages[localIdx]);
       if (idx >= 0) this.selectedStageIdx = idx;
     }
@@ -346,10 +373,13 @@
     deploySelected() {
       const wp = this.game.worldProgress;
       if (!wp || !wp.isWorldUnlocked(this.selectedWorldId)) return;
-      if (this.selectedStageIdx >= 0) {
-        if (this.game.audio) this.game.audio.play('waypoint', 0.75);
-        this.game.launchFromOverworld(this.selectedStageIdx);
+      const st = window.NOPANG_DATA.STAGES[this.selectedStageIdx];
+      if (!st || !wp.isStageUnlocked(st)) {
+        if (this.game.audio) this.game.audio.play('block', 0.6);
+        return;
       }
+      if (this.game.audio) this.game.audio.play('waypoint', 0.75);
+      this.game.launchFromOverworld(this.selectedStageIdx);
     }
 
     _moveRealmByDirection(dx, dy) {
@@ -538,11 +568,16 @@
       // REALM FREE-ROAM MODE: Mario Wonder Floating Course Preview Card + Quick Node Chips + Diablo Rune Badges
       if (this.mode === 'realm') {
         const chips = stages.map((st, localI) => {
+          const stUnlocked = wp.isStageUnlocked(st);
           const [s1, s2, s3] = wp.getStageStars(st.code);
           const count = [s1, s2, s3].filter(Boolean).length;
           const isSel = this.activeNodeIdx === localI;
-          return `<button type="button" class="ow-node-chip ${isSel ? 'active' : ''} ${st.isFinalWorldBoss ? 'boss' : ''}" onclick="window.game.overworld.walkToNode(${localI}, false)">${st.code} <span>★${count}</span></button>`;
+          return `<button type="button" class="ow-node-chip ${isSel ? 'active' : ''} ${st.isFinalWorldBoss ? 'boss' : ''} ${stUnlocked ? '' : 'locked'}" onclick="window.game.overworld.walkToNode(${localI}, false)">${stUnlocked ? st.code : '🔒 ' + st.code} <span>${stUnlocked ? '★' + count : ''}</span></button>`;
         }).join('') + `<button type="button" class="ow-node-chip shrine ${this.activeNodeIdx === 6 ? 'active' : ''}" onclick="window.game.overworld.walkToNode(6, false)">⚒ 룬 성소</button>`;
+
+        const lockBanner = (this.lockedPreviewIdx >= 0 && this.lockedPreviewIdx < 6)
+          ? `<div class="ow-lock-box" style="margin:0; padding:7px 10px; font-size:12px;">🔒 <b>${stages[this.lockedPreviewIdx].code} ${stages[this.lockedPreviewIdx].name}</b> 봉인됨 — ${this._stageUnlockHint(this.lockedPreviewIdx)}</div>`
+          : '';
 
         if (activeNode.isShrine) {
           panel.innerHTML = `
@@ -581,6 +616,7 @@
             <span class="ow-pill ${badgeClass}">${badgePrefix}★ ${wStars}/18 (${pct}%)</span>
           </div>
           <div class="ow-chip-row">${chips}</div>
+          ${lockBanner}
           <div class="ow-course-preview ${selStage.isFinalWorldBoss ? 'boss-card' : ''}">
             <div class="ow-cp-top">
               <span class="ow-cp-code">${selStage.code} · ${activeNode.tag}</span>
@@ -697,26 +733,21 @@
       for (const [a, b] of REALM_LINKS) {
         const na = layout[a], nb = layout[b];
         if (!na || !nb) continue;
-        const stA = a < 6 ? stages[a] : null;
-        const stB = b < 6 ? stages[b] : null;
-        const clearedA = !stA || wp.getStageStars(stA.code).some(Boolean);
-        const clearedB = !stB || wp.getStageStars(stB.code).some(Boolean);
-        const lit = clearedA || clearedB || a === 0 || a === 6 || b === 6;
+        const openA = this._isRealmNodeUnlocked(a);
+        const openB = this._isRealmNodeUnlocked(b);
+        const lit = openA && openB;
 
         ctx.save();
-        // Dark stone outline shadow
         ctx.strokeStyle = 'rgba(12, 7, 16, 0.72)';
         ctx.lineWidth = lit ? 9 : 6;
         ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(na.x, na.y); ctx.lineTo(nb.x, nb.y); ctx.stroke();
 
-        // Glowing golden Diablo rune road
-        ctx.strokeStyle = lit ? 'rgba(255, 206, 98, 0.82)' : 'rgba(165, 130, 145, 0.42)';
-        ctx.lineWidth = lit ? 3.5 : 2.2;
+        ctx.strokeStyle = lit ? 'rgba(255, 206, 98, 0.85)' : 'rgba(140, 96, 115, 0.34)';
+        ctx.lineWidth = lit ? 3.6 : 2.0;
         if (!lit) ctx.setLineDash([8, 8]);
         ctx.beginPath(); ctx.moveTo(na.x, na.y); ctx.lineTo(nb.x, nb.y); ctx.stroke();
 
-        // Traveling golden waypoint spark along lit roads
         if (lit) {
           const u = (time * 0.38 + (a + b) * 0.17) % 1;
           const px = na.x + (nb.x - na.x) * u;
@@ -729,6 +760,7 @@
 
       // 3. Draw 7 Realm Nodes (6 Branching Stages + 1 Ancient Rune Shrine)
       layout.forEach((nd, i) => {
+        const nodeUnlocked = this._isRealmNodeUnlocked(i);
         const isSel = this.activeNodeIdx === i;
         const isHover = this.hoverIdx === i;
         const st = i < 6 ? stages[i] : null;
@@ -736,62 +768,68 @@
         const cleared = stars > 0;
         const mastered = stars >= 3;
         const pulse = 1 + Math.sin(time * 3.4 + i) * 0.06;
+        const shk = (this.shakeIdx === i && this.shakeTimer > 0) ? Math.sin(time * 62) * 7 * this.shakeTimer : 0;
+        const nx = nd.x + shk, ny = nd.y;
 
-        ctx.save();
-        // Waypoint glow aura under selected/hovered/cleared nodes
-        ctx.globalCompositeOperation = 'lighter';
-        const rad = isSel ? 64 : (isHover ? 54 : 40);
-        const g = ctx.createRadialGradient(nd.x, nd.y, 6, nd.x, nd.y, rad);
-        if (nd.isShrine) {
-          g.addColorStop(0, 'rgba(92, 238, 255, 0.62)'); g.addColorStop(1, 'rgba(56, 160, 255, 0)');
-        } else if (nd.isBoss) {
-          g.addColorStop(0, 'rgba(255, 78, 48, 0.68)'); g.addColorStop(1, 'rgba(180, 20, 24, 0)');
-        } else {
-          g.addColorStop(0, mastered ? 'rgba(255, 224, 102, 0.62)' : 'rgba(255, 178, 72, 0.45)');
-          g.addColorStop(1, 'rgba(255, 120, 32, 0)');
+        if (nodeUnlocked || isHover) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const rad = isSel ? 64 : (isHover ? 54 : 40);
+          const g = ctx.createRadialGradient(nx, ny, 6, nx, ny, rad);
+          if (!nodeUnlocked) {
+            g.addColorStop(0, 'rgba(210, 56, 72, 0.42)'); g.addColorStop(1, 'rgba(140, 20, 30, 0)');
+          } else if (nd.isShrine) {
+            g.addColorStop(0, 'rgba(92, 238, 255, 0.62)'); g.addColorStop(1, 'rgba(56, 160, 255, 0)');
+          } else if (nd.isBoss) {
+            g.addColorStop(0, 'rgba(255, 78, 48, 0.68)'); g.addColorStop(1, 'rgba(180, 20, 24, 0)');
+          } else {
+            g.addColorStop(0, mastered ? 'rgba(255, 224, 102, 0.62)' : 'rgba(255, 178, 72, 0.45)');
+            g.addColorStop(1, 'rgba(255, 120, 32, 0)');
+          }
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(nx, ny, rad, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
         }
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(nd.x, nd.y, rad, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
 
         // Gothic Waypoint Pedestal Disc
         ctx.save();
         const r = (nd.isBoss ? 30 : (nd.isShrine ? 26 : 24)) * (isSel ? pulse : 1);
-        ctx.fillStyle = nd.isBoss ? 'rgba(46, 12, 18, 0.94)' : (nd.isShrine ? 'rgba(14, 34, 48, 0.94)' : 'rgba(24, 15, 34, 0.92)');
-        ctx.strokeStyle = isSel ? '#ffffff' : (nd.isShrine ? '#5ceeff' : (nd.isBoss ? '#ff5c5c' : (mastered ? '#ffe066' : '#d9a441')));
-        ctx.lineWidth = isSel ? 4.2 : 2.8;
-        ctx.beginPath(); ctx.ellipse(nd.x, nd.y, r, r * 0.72, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = !nodeUnlocked ? 'rgba(14, 10, 18, 0.88)' : (nd.isBoss ? 'rgba(46, 12, 18, 0.94)' : (nd.isShrine ? 'rgba(14, 34, 48, 0.94)' : 'rgba(24, 15, 34, 0.92)'));
+        ctx.strokeStyle = !nodeUnlocked ? '#6e303c' : (isSel ? '#ffffff' : (nd.isShrine ? '#5ceeff' : (nd.isBoss ? '#ff5c5c' : (mastered ? '#ffe066' : '#d9a441'))));
+        ctx.lineWidth = isSel ? 4.2 : 2.6;
+        if (!nodeUnlocked) ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.ellipse(nx, ny, r, r * 0.72, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.setLineDash([]);
 
-        // 3-Star progress arc around stage node
         if (st && stars > 0) {
           ctx.strokeStyle = mastered ? '#ffe066' : '#7ef7b2';
           ctx.lineWidth = 3.5;
           ctx.beginPath();
-          ctx.ellipse(nd.x, nd.y, r + 6, (r + 6) * 0.72, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (stars / 3));
+          ctx.ellipse(nx, ny, r + 6, (r + 6) * 0.72, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (stars / 3));
           ctx.stroke();
         }
 
-        // Center code/icon
-        ctx.fillStyle = nd.isShrine ? '#9ef6ff' : (nd.isBoss ? '#ffd2b8' : '#fff0c8');
+        ctx.fillStyle = !nodeUnlocked ? '#c97a88' : (nd.isShrine ? '#9ef6ff' : (nd.isBoss ? '#ffd2b8' : '#fff0c8'));
         ctx.font = '900 14px "Malgun Gothic", sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(nd.isShrine ? '⚒' : (nd.isBoss ? '👑' : st.code), nd.x, nd.y);
+        ctx.fillText(!nodeUnlocked ? '🔒' : (nd.isShrine ? '⚒' : (nd.isBoss ? '👑' : st.code)), nx, ny);
 
-        // Clean gothic nameplate below node
         const label = nd.isShrine ? '고대 룬 성소' : `${st.code} ${st.name}`;
         ctx.font = '800 11.5px "Malgun Gothic", sans-serif';
         const tw = Math.min(170, Math.max(94, ctx.measureText(label).width + 20));
-        ctx.fillStyle = 'rgba(10, 6, 16, 0.90)';
-        ctx.strokeStyle = isSel ? '#ffe066' : (nd.isShrine ? '#4cc9f0' : '#9c7838');
+        ctx.fillStyle = nodeUnlocked ? 'rgba(10, 6, 16, 0.90)' : 'rgba(10, 6, 14, 0.78)';
+        ctx.strokeStyle = !nodeUnlocked ? '#5c2832' : (isSel ? '#ffe066' : (nd.isShrine ? '#4cc9f0' : '#9c7838'));
         ctx.lineWidth = isSel ? 2 : 1.2;
-        ctx.beginPath(); ctx.roundRect(nd.x - tw / 2, nd.y + 24, tw, st ? 34 : 22, 7); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#fff5dc';
-        ctx.fillText(label.length > 13 ? label.slice(0, 12) + '…' : label, nd.x, nd.y + 35);
+        ctx.beginPath(); ctx.roundRect(nx - tw / 2, ny + 24, tw, st ? 34 : 22, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = nodeUnlocked ? '#fff5dc' : '#a88c96';
+        ctx.fillText(label.length > 13 ? label.slice(0, 12) + '…' : label, nx, ny + 35);
         if (st) {
-          const starTxt = `${stars >= 1 ? '★' : '☆'}${stars >= 2 ? '★' : '☆'}${stars >= 3 ? '★' : '☆'}`;
-          ctx.fillStyle = mastered ? '#ffe066' : (cleared ? '#7ef7b2' : '#cfc2e0');
+          const starTxt = nodeUnlocked
+            ? `${stars >= 1 ? '★' : '☆'}${stars >= 2 ? '★' : '☆'}${stars >= 3 ? '★' : '☆'}`
+            : '🔒 봉인됨';
+          ctx.fillStyle = !nodeUnlocked ? '#d98290' : (mastered ? '#ffe066' : (cleared ? '#7ef7b2' : '#cfc2e0'));
           ctx.font = '800 11px "Malgun Gothic", sans-serif';
-          ctx.fillText(starTxt, nd.x, nd.y + 50);
+          ctx.fillText(starTxt, nx, ny + 50);
         }
         ctx.restore();
       });
