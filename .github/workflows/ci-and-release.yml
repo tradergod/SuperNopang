@@ -29,6 +29,7 @@ jobs:
 
       - name: Check JavaScript Engine Syntax & Required Assets
         run: |
+          node --check game/src/i18n.js
           node --check game/src/audio.js
           node --check game/src/story_data.js
           node --check game/src/art_gothic.js
@@ -47,6 +48,7 @@ jobs:
           test -f game/assets/images/bg_stage1.jpg
           test -f game/assets/images/cine_stage1.jpg
           test -f game/assets/images/overworld_2d_map.jpg
+          test -f game/assets/images/title_bg_volcano.jpg
           test -f game/assets/images/bg_world2_sky.jpg
           test -f game/assets/sfx/sfx_jump.wav
           echo "All core game files and assets verified!"

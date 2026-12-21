@@ -1,10 +1,9 @@
-// Super Nopang: Eclipse Wonderland — Anime-Style 6-Shot Stage Intro Cinematic Engine (v1.0)
-// Demon Slayer / ufotable-inspired presentation:
+// Super Nopang: Eclipse Wonderland — Dramatic 6-Shot Stage Intro Cinematic Engine (v2.0 — Pure Korean, i18n-Ready)
 //   1. Establishing key-art push-in + volumetric god-rays + weather + letterbox + narration
-//   2. Ink-brush dry-stroke title slam + hanko numeral seal (壹/貳/參/終)
-//   3. Dutch-angle boss silhouette + concentration lines + lightning chromatic-aberration reveal
-//   4. Diagonal manga split-panel cut-in + Nopang eye glint + silver star amulet
-//   5. Afterimage dash + 2-frame inverted impact flash + ukiyo-e elemental sword ribbon + tategaki technique name
+//   2. Ink-brush dry-stroke title slam + dark gothic crimson crest seal (pure Korean)
+//   3. Dutch-angle boss silhouette + concentration lines + lightning rim-light reveal
+//   4. Diagonal split-panel cut-in + crisp Nopang portrait + animated cape + eye glint + silver star amulet
+//   5. Afterimage dash + 2-frame impact flash + elemental sword ribbon + vertical Korean technique calligraphy
 //   6. High-speed whip-pan -> "— 출 진 —" slam -> immediate stage gameplay
 
 (function () {
@@ -12,88 +11,83 @@
 
   const STAGES = [
     {
-      code: 'STAGE 1', numeral: '壹', name: '잿빛 대성당 외곽', key: 'cine_stage1', fallback: 'bg_stage1',
+      code: '제1스테이지', emblem: '1장', name: '잿빛 대성당 외곽', key: 'cine_stage1', fallback: 'bg_stage1',
       boss: 'boss_valtor', bossName: '재의 종지기 발토르', bossLine: '"댕— 댕— ... 아무도... 들이지 마라!!"',
       narration: '붉은 일식이 내려앉은 밤 — 잿빛 대성당의 종이 녹아내렸다.',
       heroLine: '"공주님의 흔적은 저 너머에 있어. 길을 막는다면 — 베어낸다!"',
-      tech: '흑기사 검술 · 제1형', techName: '월광 일섬', techHanja: '月光一閃',
+      tech: '흑기사 검술 · 제1형', techName: '월광 일섬', techVert: '월광일섬',
       sky: ['#05040a', '#1b1426'], tint: [150, 140, 200], accent: '#b9c6ff', accent2: '#ffffff',
       ribbon: [[150, 190, 255], [235, 245, 255]], weather: 'ash'
     },
     {
-      code: 'STAGE 2', numeral: '貳', name: '피의 지하묘지', key: 'cine_stage2', fallback: 'bg_stage2',
+      code: '제2스테이지', emblem: '2장', name: '피의 지하묘지', key: 'cine_stage2', fallback: 'bg_stage2',
       boss: 'boss_morgoth', bossName: '뼈의 묘지기 모르고스', bossLine: '"그르륵... 누구도 이 묘지를 지나갈 수 없다!"',
       narration: '피와 뼈가 흐르는 지하의 강. 전우들의 원념이 쇠사슬처럼 엉켜 있다.',
       heroLine: '"모르고스 단장님... 그 저주의 사슬, 제가 끊어드리겠습니다!"',
-      tech: '흑기사 검술 · 제2형', techName: '혈류 회선참', techHanja: '血流回旋斬',
+      tech: '흑기사 검술 · 제2형', techName: '혈류 회선참', techVert: '혈류회선',
       sky: ['#030102', '#2a0a0c'], tint: [200, 40, 40], accent: '#ff5a4a', accent2: '#ffd2c2',
       ribbon: [[200, 20, 30], [255, 200, 180]], weather: 'drip'
     },
     {
-      code: 'STAGE 3', numeral: '參', name: '통곡의 종탑', key: 'cine_stage3', fallback: 'bg_stage1',
+      code: '제3스테이지', emblem: '3장', name: '통곡의 종탑', key: 'cine_stage3', fallback: 'bg_stage1',
       boss: 'boss_lunaris', bossName: '창백한 성가대장 루나리스', bossLine: '"아아아... 탑을 오르는 자는 — 떨어져라!!"',
       narration: '하늘까지 뻗은 통곡의 종탑. 바람이 비명처럼 울부짖는다.',
       heroLine: '"아무리 높아도 상관없어. 오르고, 또 오를 뿐이다!"',
-      tech: '흑기사 검술 · 제3형', techName: '천공 승룡참', techHanja: '天空昇龍斬',
+      tech: '흑기사 검술 · 제3형', techName: '천공 승룡참', techVert: '천공승룡',
       sky: ['#07051a', '#2a1446'], tint: [170, 120, 255], accent: '#c9a2ff', accent2: '#f4ecff',
       ribbon: [[150, 90, 255], [240, 225, 255]], weather: 'feather'
     },
     {
-      code: 'FINAL STAGE', numeral: '終', name: '일식의 혼돈 성소', key: 'cine_stage4', fallback: 'bg_stage3',
+      code: '최종 스테이지', emblem: '종장', name: '일식의 혼돈 성소', key: 'cine_stage4', fallback: 'bg_stage3',
       boss: 'boss_malakor', bossName: '사도 군주 말라코르', bossLine: '"낙인 찍힌 작은 벌레가... 기어이 여기까지 기어올랐구나!"',
       narration: '검은 태양이 세계를 삼키는 혼돈의 성소. 가시 제단 위에서 — 그녀가 기다린다.',
       heroLine: '"오래 기다리게 해서 미안해요, 공주님. 이 일격에 — 모든 것을 건다!"',
-      tech: '흑기사 검술 · 최종형', techName: '여명 일식참', techHanja: '黎明日蝕斬',
+      tech: '흑기사 검술 · 최종형', techName: '여명 일식참', techVert: '여명일식',
       sky: ['#0a0204', '#4a0e10'], tint: [255, 80, 50], accent: '#ffb347', accent2: '#fff4c8',
       ribbon: [[255, 120, 30], [255, 245, 200]], weather: 'ember', princess: true
     },
-    // World 2: 공중 용의 창공
     {
-      code: 'WORLD 2', numeral: '龍', name: '공중 용의 창공', key: 'bg_world2_sky', fallback: 'bg_world2_sky',
+      code: '월드 2', emblem: '2막', name: '공중 용의 창공', key: 'bg_world2_sky', fallback: 'bg_world2_sky',
       boss: 'boss_azrakal', bossName: '천둥날개 고룡 아즈라칼', bossLine: '"크오오오!! 천 년의 폭풍을 잠재울 검이 네게 있느냐!"',
       narration: '구름 위 천공 성채를 가르는 고대 폭풍용. 번개가 휘몰아치는 창공의 결전이 시작된다.',
       heroLine: '"폭풍용의 등 위라도 두렵지 않아! 뇌전을 베고 하늘을 뚫겠어!"',
-      tech: '흑기사 검술 · 창공형', techName: '창천 뇌룡참', techHanja: '蒼天雷龍斬',
+      tech: '흑기사 검술 · 창공형', techName: '창천 뇌룡참', techVert: '창천뇌룡',
       sky: ['#060a18', '#1c2a48'], tint: [140, 180, 255], accent: '#ffd27d', accent2: '#ffffff',
       ribbon: [[120, 180, 255], [255, 232, 160]], weather: 'ash'
     },
-    // World 3: 심연의 혈해
     {
-      code: 'WORLD 3', numeral: '海', name: '심연의 혈해', key: 'bg_world3_abyss', fallback: 'bg_world3_abyss',
+      code: '월드 3', emblem: '3막', name: '심연의 혈해', key: 'bg_world3_abyss', fallback: 'bg_world3_abyss',
       boss: 'boss_kraken', bossName: '심연의 혈해 크라켄 칼리드', bossLine: '"쿠르르륵... 붉은 바다의 모든 영혼을 삼키리라!!"',
       narration: '개기일식의 피가 스며든 수몰 대성당. 심연에서 거대한 오징어 괴수가 깨어난다.',
       heroLine: '"성수 호흡의 가호와 함께 — 심연의 먹물을 회오리 검기로 찢어내겠어!"',
-      tech: '흑기사 검술 · 심해형', techName: '심연 혈파참', techHanja: '深淵血波斬',
+      tech: '흑기사 검술 · 심해형', techName: '심연 혈파참', techVert: '심연혈파',
       sky: ['#020a10', '#0a2b36'], tint: [80, 225, 245], accent: '#7ef2ff', accent2: '#e2fdff',
       ribbon: [[40, 195, 225], [210, 252, 255]], weather: 'drip'
     },
-    // World 4: 태엽 지옥의 대장간
     {
-      code: 'WORLD 4', numeral: '鍛', name: '태엽 지옥의 대장간', key: 'bg_world4_forge', fallback: 'bg_world4_forge',
+      code: '월드 4', emblem: '4막', name: '태엽 지옥의 대장간', key: 'bg_world4_forge', fallback: 'bg_world4_forge',
       boss: 'boss_hephaisto', bossName: '지옥 대장장이 헤파이스토', bossLine: '"고도가 벼린 검인가? 내 지옥 모루 위에서 산산조각 내주마!!"',
       narration: '용암과 거대한 태엽, 영혼 쇠사슬이 맞물린 지옥의 대장간. 강철의 시험이 시작된다.',
       heroLine: '"그 어떤 지옥불도 내 대검을 녹일 순 없어! 사슬을 타고 돌파한다!"',
-      tech: '흑기사 검술 · 연옥형', techName: '연옥 철추참', techHanja: '煉獄鐵鎚斬',
+      tech: '흑기사 검술 · 연옥형', techName: '연옥 철추참', techVert: '연옥철추',
       sky: ['#0d0302', '#3d1006'], tint: [255, 130, 45], accent: '#ff9c47', accent2: '#fff0c2',
       ribbon: [[255, 95, 25], [255, 236, 165]], weather: 'ember'
     },
-    // World 5: 서리빛 망자의 설원
     {
-      code: 'WORLD 5', numeral: '氷', name: '서리빛 망자의 설원', key: 'bg_world5_frost', fallback: 'bg_world5_frost',
+      code: '월드 5', emblem: '5막', name: '서리빛 망자의 설원', key: 'bg_world5_frost', fallback: 'bg_world5_frost',
       boss: 'boss_azrakal', bossName: '사신군주 베르가르 & 빙골룡', bossLine: '"일어나라 스카르닐! 이 작은 기사의 피를 영원히 얼려주마!!"',
       narration: '끝없는 눈보라와 빙하 대성당. 성화의 온기만이 영원한 동결을 깰 수 있다.',
       heroLine: '"저스트 해빙 패리로 얼음을 부수고, 서리 왕관을 베어내겠어!"',
-      tech: '흑기사 검술 · 빙결형', techName: '빙결 파사참', techHanja: '氷結破邪斬',
+      tech: '흑기사 검술 · 빙결형', techName: '빙결 파사참', techVert: '빙결파사',
       sky: ['#040b14', '#16324d'], tint: [145, 225, 255], accent: '#99e9ff', accent2: '#f0fcff',
       ribbon: [[90, 210, 255], [235, 252, 255]], weather: 'feather'
     },
-    // World 6: 공허의 성좌 성채
     {
-      code: 'WORLD 6', numeral: '星', name: '공허의 성좌 성채', key: 'bg_world6_void', fallback: 'bg_world6_void',
+      code: '월드 6', emblem: '최종', name: '공허의 성좌 성채', key: 'bg_world6_void', fallback: 'bg_world6_void',
       boss: 'boss_malakor', bossName: '아스트랄 에클립스', bossLine: '"네가 모은 별빛 따위로 영원한 개기일식을 가를 수 있겠느냐!!"',
       narration: '부서진 우주 위 반전된 흑요석 성채. 7인의 수호자와 세라피나 공주의 빛이 하나로 모인다.',
       heroLine: '"모두의 별빛을 이 검에 담아 — 개기일식을 가르고 여명을 되찾겠어!"',
-      tech: '흑기사 검술 · 초월형', techName: '여명 성진참', techHanja: '黎明星辰斬',
+      tech: '흑기사 검술 · 초월형', techName: '여명 성진참', techVert: '여명성진',
       sky: ['#06020f', '#2e0b46'], tint: [220, 140, 255], accent: '#e5b8ff', accent2: '#fff6d6',
       ribbon: [[180, 90, 255], [255, 236, 175]], weather: 'ember', princess: true
     }
@@ -399,16 +393,24 @@
       ctx.restore();
     }
 
-    _hanko(ctx, x, y, size, text, p) {
+    _crestSeal(ctx, x, y, size, text, p) {
       if (p <= 0) return;
-      const sc = p < 1 ? lerp(2.2, 1, ease.out(p)) : 1;
-      ctx.save(); ctx.translate(x, y); ctx.rotate(-0.08); ctx.scale(sc, sc);
+      const sc = p < 1 ? lerp(2.0, 1, ease.out(p)) : 1;
+      const r = size * 0.52;
+      ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc);
       ctx.globalAlpha = clamp(p * 3, 0, 1);
-      ctx.fillStyle = '#c4161c';
-      ctx.beginPath(); ctx.roundRect(-size / 2, -size / 2, size, size, 10); ctx.fill();
-      ctx.strokeStyle = '#fbe9d8'; ctx.lineWidth = 4; ctx.strokeRect(-size / 2 + 8, -size / 2 + 8, size - 16, size - 16);
-      ctx.fillStyle = '#fbe9d8'; ctx.font = `900 ${size * 0.62}px ${SERIF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(text, 0, 4);
+      // Dark gothic crimson-gold crest emblem (Korean-only)
+      const g = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r);
+      g.addColorStop(0, '#c81d25'); g.addColorStop(0.78, '#7a0e16'); g.addColorStop(1, '#3b070c');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#e5b962'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(0, 0, r - 2, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 235, 190, 0.55)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(0, 0, r - 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#fff5dc'; ctx.font = `900 ${Math.round(size * 0.34)}px ${SERIF}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, 0, 2);
       ctx.restore();
     }
 
@@ -514,11 +516,11 @@
       ctx.drawImage(img, -w / 2, -h, w, h); ctx.restore();
     }
 
-    _chroma(ctx, img, x, y, h, amt) {
+    _chroma(ctx, img, x, y, h, amt, flip = false) {
       if (!img || amt <= 0) return;
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      this._drawSprite(ctx, this._silhouette(img, 'rgba(255,0,40,0.55)'), x - amt, y, h);
-      this._drawSprite(ctx, this._silhouette(img, 'rgba(0,200,255,0.55)'), x + amt, y, h);
+      this._drawSprite(ctx, this._silhouette(img, 'rgba(255,0,40,0.55)'), x - amt, y, h, flip);
+      this._drawSprite(ctx, this._silhouette(img, 'rgba(0,200,255,0.55)'), x + amt, y, h, flip);
       ctx.restore();
     }
 
@@ -570,7 +572,7 @@
       const tg = ctx.createLinearGradient(0, -40, 0, 40); tg.addColorStop(0, '#fffaf0'); tg.addColorStop(1, '#e8cfa0');
       ctx.fillStyle = tg; ctx.fillText(st.name, 0, 6);
       ctx.restore();
-      this._hanko(ctx, VW / 2 + 330, VH / 2 - 70, 96, st.numeral, clamp((local - 0.8) / 0.25, 0, 1));
+      this._crestSeal(ctx, VW / 2 + 340, VH / 2 - 66, 98, st.emblem, clamp((local - 0.8) / 0.25, 0, 1));
       this._cue('brush', 0, local, () => this._sfx('brush'));
       this._cue('taiko', 0.45, local, () => { this._sfx('taiko'); this.shake = 0.35; });
       this._cue('stamp', 0.8, local, () => { this._sfx('stamp'); this.shake = Math.max(this.shake, 0.2); });
@@ -630,15 +632,32 @@
       ctx.fillStyle = bg; ctx.fillRect(0, 0, VW, VH);
       this._concentrationLines(ctx, VW * 0.62, VH * 0.42, t, 120, 220, rgba(st.ribbon[1], 0.9), 0.35);
       const hero = this.images && this.images.nopang_idle;
-      const hz = lerp(1.0, 1.08, p);
-      const hx = VW * 0.62 + Math.sin(t * 2) * 3, hy = VH * 1.18, hh = 900 * hz;
-      ctx.save(); ctx.shadowColor = rgba(st.ribbon[0], 0.9); ctx.shadowBlur = 30;
+      const hz = lerp(1.0, 1.07, p);
+      // Crisp, well-proportioned hero framing with dynamic diagonal sword-wind streaks (no double cape!)
+      const hx = VW * 0.64 + Math.sin(t * 2.2) * 4, hy = VH * 0.84 + Math.sin(t * 3.1) * 5, hh = 420 * hz;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < 5; k++) {
+        const prog = (t * 1.45 + k * 0.21) % 1;
+        const sx = hx + 220 - prog * 420;
+        const sy = hy - hh * (0.28 + k * 0.13) + prog * 36;
+        const sa = Math.sin(prog * Math.PI) * 0.65;
+        ctx.strokeStyle = k % 2 === 0 ? `rgba(120, 238, 255, ${sa})` : `rgba(255, 196, 98, ${sa * 0.85})`;
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx + 68, sy - 10);
+        ctx.lineTo(sx - 44, sy + 12);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.save(); ctx.shadowColor = rgba(st.ribbon[0], 0.9); ctx.shadowBlur = 26;
       this._drawSprite(ctx, hero, hx, hy, hh, true);
       ctx.restore();
-      this._chroma(ctx, hero, hx, hy, hh, local < 0.4 ? (0.4 - local) * 30 : 0);
+      this._chroma(ctx, hero, hx, hy, hh, local < 0.32 ? (0.32 - local) * 22 : 0, true);
       const gl = clamp((local - 0.9) / 0.2, 0, 1) * (1 - clamp((local - 1.3) / 0.3, 0, 1));
       if (gl > 0) {
-        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(VW * 0.585, VH * 0.36);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(hx - 20, hy - hh * 0.70);
         ctx.fillStyle = `rgba(255,255,255,${gl})`;
         ctx.beginPath(); ctx.moveTo(-60 * gl, 0); ctx.lineTo(0, -4); ctx.lineTo(60 * gl, 0); ctx.lineTo(0, 4); ctx.fill();
         ctx.beginPath(); ctx.moveTo(0, -30 * gl); ctx.lineTo(3, 0); ctx.lineTo(0, 30 * gl); ctx.lineTo(-3, 0); ctx.fill();
@@ -708,12 +727,12 @@
       const tp = ease.out(clamp((local - 1.25) / 0.35, 0, 1));
       if (tp > 0) {
         ctx.save(); ctx.globalAlpha = tp;
-        ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(VW - 250 * tp, 0, 250, VH);
-        ctx.font = `900 74px ${SERIF}`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff6e0'; ctx.strokeStyle = '#000'; ctx.lineWidth = 8;
-        st.techHanja.split('').forEach((ch, i) => { const y = 150 + i * 92; ctx.strokeText(ch, VW - 125, y); ctx.fillText(ch, VW - 125, y); });
+        ctx.fillStyle = 'rgba(0,0,0,0.58)'; ctx.fillRect(VW - 220 * tp, 0, 220, VH);
+        ctx.font = `900 66px ${SERIF}`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff6e0'; ctx.strokeStyle = '#000'; ctx.lineWidth = 8;
+        st.techVert.split('').forEach((ch, i) => { const y = 165 + i * 94; ctx.strokeText(ch, VW - 110, y); ctx.fillText(ch, VW - 110, y); });
         ctx.restore();
         this._subtitle(ctx, st.tech, tp, { font: SERIF, size: 22, weight: 700, color: '#d9b26a', x: 70, y: VH - 160, align: 'left' });
-        this._subtitle(ctx, st.techName, tp, { font: SERIF, size: 64, weight: 900, color: st.accent2, x: 70, y: VH - 100, align: 'left', stroke: 10 });
+        this._subtitle(ctx, st.techName, tp, { font: SERIF, size: 62, weight: 900, color: st.accent2, x: 70, y: VH - 100, align: 'left', stroke: 10 });
       }
       this._letterbox(ctx, 1);
     }
