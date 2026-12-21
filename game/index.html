@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>슈퍼 노팡: 이클립스 원더랜드</title>
+  <title>SUPER NOPANG: ECLIPSE WONDERLAND</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     html, body {
@@ -355,9 +355,14 @@
       box-shadow: 0 0 14px rgba(108, 229, 255, 0.55);
     }
     .title-logo-box {
-      text-align: center; max-height: 16vh; margin-top: 2px;
+      text-align: center; margin-top: 2px;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       pointer-events: none;
+    }
+    .title-badge {
+      display: inline-block; background: rgba(185, 28, 44, 0.9); border: 1.5px solid #ffd95a;
+      border-radius: 999px; padding: 3px 14px; font-size: 12px; font-weight: 800; letter-spacing: 1px; color: #fff0c2;
+      margin-bottom: 4px;
     }
     .title-main {
       margin: 0; font-size: clamp(28px, 4.8vw, 52px); font-weight: 900; letter-spacing: 3px; line-height: 1.08;
@@ -576,6 +581,43 @@
     .ow-gain-pill { background: rgba(126, 247, 178, 0.14); border: 1px solid #3cb878; color: #8affbd; border-radius: 999px; padding: 1px 7px; font-size: 10.5px; font-weight: 800; }
     .ow-rec-sub { font-size: 11px; color: #c7b8d9; display: block; }
     .ow-go-btn { min-height: 44px !important; padding: 6px 12px !important; font-size: 12px !important; margin: 0 !important; flex-shrink: 0; }
+    /* Mario Wonder x Diablo Realm Map Course Preview, Quick Chips & Rune Badges */
+    .ow-chip-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .ow-node-chip {
+      background: #1b1328; color: #dcd0ee; border: 1.5px solid #44315e; border-radius: 8px;
+      padding: 5px 9px; font-size: 11.5px; font-weight: 800; cursor: pointer; font-family: inherit;
+    }
+    .ow-node-chip span { color: #ffd84d; margin-left: 3px; }
+    .ow-node-chip.active { border-color: #ffe066; background: #34214d; color: #fff6d6; box-shadow: 0 0 10px rgba(255, 224, 102, 0.35); }
+    .ow-node-chip.boss { border-color: #a63044; color: #ffbfc8; }
+    .ow-node-chip.shrine { border-color: #369cb8; color: #9cf5ff; }
+    .ow-course-preview {
+      background: linear-gradient(180deg, rgba(34, 21, 50, 0.96), rgba(18, 11, 28, 0.96));
+      border: 2px solid #d4a644; border-radius: 12px; padding: 11px 13px;
+      box-shadow: inset 0 1px 0 rgba(255, 232, 168, 0.25), 0 6px 20px rgba(0, 0, 0, 0.6);
+    }
+    .ow-course-preview.boss-card { border-color: #d93829; background: linear-gradient(180deg, #33131d, #180910); }
+    .ow-cp-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .ow-cp-code { font-size: 11.5px; font-weight: 900; color: #9fc5e8; }
+    .ow-cp-diff { font-size: 12px; color: #ff7b6b; letter-spacing: 1px; }
+    .ow-cp-name { font-size: 16px; font-weight: 900; color: #fff4d6; margin-bottom: 4px; }
+    .ow-cp-hint { font-size: 12px; color: #cbbcdc; line-height: 1.4; margin-bottom: 8px; }
+    .ow-cp-collect { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08); }
+    .ow-cp-stars b { color: #ffd84d; letter-spacing: 1px; }
+    .ow-cp-rune { color: #9cf5ff; cursor: pointer; }
+    .ow-rune-panel { background: rgba(14, 9, 22, 0.85); border: 1px solid #48335e; border-radius: 10px; padding: 8px 10px; }
+    .ow-rune-hdr { font-size: 11.5px; font-weight: 900; color: #ffe08a; margin-bottom: 6px; }
+    .ow-rune-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .ow-rune-card {
+      text-align: left; font-family: inherit; background: #1c132b; border: 1.5px solid #3f2d56;
+      border-radius: 8px; padding: 6px 8px; cursor: pointer; min-width: 0;
+    }
+    .ow-rune-card.active { border-color: #5ceeff; background: rgba(18, 48, 66, 0.88); box-shadow: 0 0 10px rgba(92, 238, 255, 0.32); }
+    .ow-rune-top { display: flex; align-items: center; gap: 4px; margin-bottom: 2px; }
+    .ow-rune-ico { font-size: 13px; }
+    .ow-rune-name { font-size: 12px; font-weight: 900; color: #fff5d6; flex: 1; }
+    .ow-rune-type { font-size: 10px; font-weight: 800; color: #9cf5ff; }
+    .ow-rune-desc { font-size: 10.5px; color: #bfb0d4; line-height: 1.3; }
     #world-mechanic-hud {
       position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 19;
       background: rgba(16, 10, 26, 0.86); border: 1.5px solid #c99d42; border-radius: 999px;
@@ -836,7 +878,7 @@
     <!-- TITLE SCREEN (v0.8.0 CLEAN HERO CTA · MAX 3 TOP UTILITY ITEMS · UNOBSTRUCTED CENTER ART) -->
     <div id="overlay-title" class="overlay">
       <div class="title-top-bar">
-        <button class="title-util-btn" id="app-version-badge" title="업데이트 확인" onclick="window.nopangUpdaterUI && window.nopangUpdaterUI.check(false)">v0.8.0</button>
+        <button class="title-util-btn" id="app-version-badge" title="업데이트 확인" onclick="window.nopangUpdaterUI && window.nopangUpdaterUI.check(false)">v0.9.0</button>
         <div class="title-top-right">
           <button class="title-util-btn" id="btn-replay-prologue" title="이야기 다시 보기" onclick="window.game && window.game.replayPrologue()">📖 <span data-i18n="titleScreen.replayPrologue">이야기</span></button>
           <button class="title-util-btn pulse-hint" id="btn-bgm-status" onclick="window.game && window.game.toggleTitleAudio()">🔇 소리</button>
@@ -845,9 +887,10 @@
       <div id="update-toast" class="hidden"></div>
 
       <div class="title-logo-box">
-        <h1 class="title-main" data-i18n="game.title">슈퍼 노팡</h1>
-        <div class="title-sub" data-i18n="game.subtitle">이클립스 원더랜드 — 세라피나 공주 구출기</div>
-        <div id="loading-tag" style="margin-top:4px; font-size:12px; color:#ffd95a;" data-i18n="game.loading">에셋 불러오는 중...</div>
+        <div class="title-badge">DARK GOTHIC ACTION RPG · PRINCESS RESCUE EDITION</div>
+        <h1 class="title-main">SUPER NOPANG</h1>
+        <div class="title-sub">이클립스 원더랜드 — 세라피나 공주 구출과 세 수호자의 정화</div>
+        <div id="loading-tag" style="margin-top:4px; font-size:12px; color:#ffd95a;">에셋 불러오는 중...</div>
       </div>
 
       <div class="title-spacer"></div>
@@ -888,8 +931,11 @@
     <!-- 2D INTERACTIVE OVERWORLD MAP (6 WORLDS · >=80% STAR UNLOCK) -->
     <div id="overlay-overworld" class="overlay hidden">
       <div class="ow-top-bar">
-        <button class="btn-secondary ow-back-btn" onclick="window.game && window.game.overworld && window.game.overworld.close()" data-i18n="overworld.backToTitle">← 처음으로</button>
-        <span class="ow-title-label" data-i18n="overworld.headerTitle">모험 지도</span>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button class="btn-secondary ow-back-btn" onclick="window.game && window.game.overworld && window.game.overworld.close()" data-i18n="overworld.backToTitle">← 처음으로</button>
+          <button class="btn-secondary ow-back-btn" id="btn-overworld-mode" onclick="window.game && window.game.overworld && window.game.overworld.setMode(window.game.overworld.mode === 'realm' ? 'continent' : 'realm')">🗺 대륙 아틀라스 (6세계)</button>
+        </div>
+        <span class="ow-title-label" id="overworld-header-title" data-i18n="overworld.headerTitle">모험 지도</span>
         <span class="ow-total-pill" id="overworld-total-stars">★ 0 / 108</span>
       </div>
       <div id="overworld-unlock-banner" class="hidden"></div>

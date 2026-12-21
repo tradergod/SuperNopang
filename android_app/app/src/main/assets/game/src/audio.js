@@ -504,6 +504,65 @@ class NopangAudio {
       return;
     }
     const now = this.ctx.currentTime;
+    // Diablo x Mario Wonder Tactile Synth Cues (Map Footstep, Waypoint Portal, Rune Equip, Legendary Chime)
+    if (name === 'mapStep') {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(145 + Math.random() * 25, now);
+      o.frequency.exponentialRampToValueAtTime(52, now + 0.065);
+      g.gain.setValueAtTime(volume * 0.28, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      o.connect(g); g.connect(dest);
+      o.start(now); o.stop(now + 0.075);
+      return;
+    }
+    if (name === 'waypoint') {
+      [293.66, 440, 587.33, 880].forEach((f, idx) => {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = idx % 2 === 0 ? 'sine' : 'triangle';
+        const st = now + idx * 0.055;
+        o.frequency.setValueAtTime(f, st);
+        g.gain.setValueAtTime(0.001, st);
+        g.gain.linearRampToValueAtTime(volume * 0.22, st + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.42);
+        o.connect(g); g.connect(dest);
+        o.start(st); o.stop(st + 0.44);
+      });
+      return;
+    }
+    if (name === 'runeEquip') {
+      // Heavy iron socket thud + crystalline gothic harmonic
+      [110, 523.25, 783.99].forEach((f, idx) => {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = idx === 0 ? 'sawtooth' : 'triangle';
+        const st = now + idx * 0.04;
+        o.frequency.setValueAtTime(f, st);
+        if (idx === 0) o.frequency.exponentialRampToValueAtTime(55, st + 0.14);
+        g.gain.setValueAtTime(volume * (idx === 0 ? 0.30 : 0.20), st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + (idx === 0 ? 0.16 : 0.36));
+        o.connect(g); g.connect(dest);
+        o.start(st); o.stop(st + 0.38);
+      });
+      return;
+    }
+    if (name === 'legendaryDrop') {
+      // Iconic Diablo crystalline bell chime
+      [587.33, 880, 1174.66, 1760].forEach((f, idx) => {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = 'sine';
+        const st = now + idx * 0.045;
+        o.frequency.setValueAtTime(f, st);
+        g.gain.setValueAtTime(volume * 0.22, st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.62);
+        o.connect(g); g.connect(dest);
+        o.start(st); o.stop(st + 0.65);
+      });
+      return;
+    }
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = name === 'hurt' || name === 'boss_roar' ? 'sawtooth' : 'triangle';

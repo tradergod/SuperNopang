@@ -3,7 +3,7 @@
   const REPO_OWNER = 'tradergod';
   const REPO_NAME = 'SuperNopang';
   const LATEST_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
-  const FALLBACK_VERSION = '0.8.0';
+  const FALLBACK_VERSION = '0.9.0';
 
   function parseSemVer(v) {
     if (!v) return [0, 0, 0];

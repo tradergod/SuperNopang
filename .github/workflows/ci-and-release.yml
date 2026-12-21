@@ -48,6 +48,7 @@ jobs:
           test -f game/assets/images/bg_stage1.jpg
           test -f game/assets/images/cine_stage1.jpg
           test -f game/assets/images/overworld_2d_map.jpg
+          test -f game/assets/images/diablo_worldmap_w1.jpg
           test -f game/assets/images/title_bg_volcano.jpg
           test -f game/assets/images/bg_world2_sky.jpg
           test -f game/assets/sfx/sfx_jump.wav

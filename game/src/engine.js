@@ -20,6 +20,7 @@
     cine_stage3: 'assets/images/cine_stage3.jpg',
     cine_stage4: 'assets/images/cine_stage4.jpg',
     overworld_2d_map: 'assets/images/overworld_2d_map.jpg',
+    diablo_worldmap_w1: 'assets/images/diablo_worldmap_w1.jpg',
     bg_world2_sky: 'assets/images/bg_world2_sky.jpg',
     bg_world3_abyss: 'assets/images/bg_world3_abyss.jpg',
     bg_world4_forge: 'assets/images/bg_world4_forge.jpg',
@@ -359,10 +360,10 @@
         const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
         for (let i = 0; i < count; i++) {
           const x = rnd() * 1600;
-          const y = 26 + rnd() * 185;
+          const y = 30 + rnd() * 195;
           const rx = 95 + rnd() * 145;
-          const ry = 26 + rnd() * 42;
-          const a = 0.14 + rnd() * 0.20;
+          const ry = 28 + rnd() * 44;
+          const a = 0.16 + rnd() * 0.22;
           const col = i % 3 === 0 ? colB : colA;
           for (const ox of [-1600, 0, 1600]) {
             const gr = g.createRadialGradient(x + ox, y, 8, x + ox, y, rx);
@@ -377,184 +378,122 @@
         }
         return c;
       };
-      this._titleCloudStripFar = bakeCloudStrip(101, 'rgba(56, 42, 74,', 'rgba(155, 52, 58,', 26);
-      this._titleCloudStripNear = bakeCloudStrip(209, 'rgba(32, 22, 44,', 'rgba(122, 38, 48,', 20);
+      this._titleCloudStripFar = bakeCloudStrip(101, 'rgba(68, 52, 86,', 'rgba(165, 58, 66,', 28);
+      this._titleCloudStripNear = bakeCloudStrip(209, 'rgba(38, 28, 52,', 'rgba(130, 42, 54,', 22);
       this._titleCloudOffFar = 0;
       this._titleCloudOffNear = 0;
 
-      // Pre-bake 4 painterly multi-lobe cauliflower volcanic smoke sprites (144x144) — zero plain arc circles!
-      const bakeCauliflowerSmoke = (seed, warmFactor) => {
-        const c = document.createElement('canvas');
-        c.width = 144; c.height = 144;
-        const g = c.getContext('2d');
-        let s = seed >>> 0;
-        const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-        const cx = 72, cy = 72;
-        // Outer bumpy cauliflower lobes
-        for (let i = 0; i < 11; i++) {
-          const ang = (i / 11) * Math.PI * 2 + rnd() * 0.4;
-          const dist = 14 + rnd() * 24;
-          const lx = cx + Math.cos(ang) * dist;
-          const ly = cy + Math.sin(ang) * dist * 0.88;
-          const lr = 20 + rnd() * 18;
-          const isBottom = ly > cy + 4;
-          const gr = g.createRadialGradient(lx, ly, 2, lx, ly, lr);
-          if (isBottom && warmFactor > 0.2) {
-            gr.addColorStop(0, `rgba(148, 52, 22, ${0.42 * warmFactor})`);
-            gr.addColorStop(0.55, `rgba(54, 24, 24, 0.36)`);
-          } else {
-            gr.addColorStop(0, 'rgba(26, 18, 22, 0.44)');
-            gr.addColorStop(0.6, 'rgba(42, 28, 32, 0.26)');
-          }
-          gr.addColorStop(1, 'rgba(18, 12, 16, 0)');
-          g.fillStyle = gr;
-          g.beginPath();
-          g.arc(lx, ly, lr, 0, Math.PI * 2);
-          g.fill();
-        }
-        // Dense volcanic soot core
-        const core = g.createRadialGradient(cx, cy - 4, 4, cx, cy, 34);
-        core.addColorStop(0, 'rgba(22, 14, 18, 0.56)');
-        core.addColorStop(0.7, 'rgba(38, 22, 24, 0.25)');
-        core.addColorStop(1, 'rgba(20, 12, 16, 0)');
-        g.fillStyle = core;
-        g.beginPath();
-        g.arc(cx, cy, 34, 0, Math.PI * 2);
-        g.fill();
-        return c;
-      };
-      this._titleSmokeSprites = [
-        bakeCauliflowerSmoke(311, 0.15),
-        bakeCauliflowerSmoke(419, 0.55),
-        bakeCauliflowerSmoke(523, 0.95),
-        bakeCauliflowerSmoke(631, 0.35)
-      ];
-
-      // Dual Staggered 4-Stage Strombolian Volcanoes (Left Peak + Right Peak on title_bg_volcano.jpg)
-      const makeVolcano = (cfg) => {
-        const smokes = [];
-        for (let i = 0; i < 14; i++) {
-          smokes.push({
-            x: cfg.x + (Math.random() - 0.5) * cfg.craterW,
-            y: cfg.y - Math.random() * 190,
-            vx: cfg.windX * (0.7 + Math.random() * 0.6),
-            vy: -20 - Math.random() * 24,
-            scale: 0.45 + Math.random() * 0.95,
-            rot: Math.random() * Math.PI * 2,
-            vrot: (Math.random() - 0.5) * 0.45,
-            spriteIdx: i % 4,
-            life: Math.random()
-          });
-        }
-        return {
-          ...cfg,
-          intensity: 0.25,
-          phaseName: 'quiet',
-          burstTimer: 0,
-          smokes,
-          bombs: []
-        };
-      };
-      this._titleVolcanoes = [
-        // Left Obsidian Volcanic Peak (crater ~282, 160; slopes strictly above y=365)
-        makeVolcano({
-          id: 'left', x: 282, y: 160, craterW: 36, clipY: 365,
-          period: 12.4, offset: 0.0, windX: 16,
-          fissures: [
-            [[282, 168], [268, 225], [250, 295]],
-            [[290, 170], [312, 232], [344, 298]]
-          ]
-        }),
-        // Right Obsidian Volcanic Peak (crater ~1068, 178; clipped cleanly above foreground church y=355!)
-        makeVolcano({
-          id: 'right', x: 1068, y: 178, craterW: 38, clipY: 355,
-          period: 11.1, offset: 5.6, windX: -14,
-          fissures: [
-            [[1064, 184], [1048, 245], [1024, 315]],
-            [[1074, 186], [1092, 246], [1110, 312]]
-          ]
-        })
-      ];
-
       // Small gothic birds / ravens gliding across the blood-moon sky
       this._titleBirds = [];
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 11; i++) {
         const dir = i % 3 === 0 ? -1 : 1;
         this._titleBirds.push({
           x: Math.random() * VW,
-          y: 44 + Math.random() * 200,
-          vx: dir * (28 + Math.random() * 34),
-          vyAmp: 6 + Math.random() * 9,
-          scale: 0.45 + Math.random() * 0.6,
-          flapSpeed: 6.5 + Math.random() * 4.2,
+          y: 48 + Math.random() * 215,
+          vx: dir * (30 + Math.random() * 36),
+          vyAmp: 6 + Math.random() * 10,
+          scale: 0.45 + Math.random() * 0.65,
+          flapSpeed: 6.5 + Math.random() * 4.5,
           phase: Math.random() * Math.PI * 2
         });
       }
-      // Wonder Flower magical cyan wisps (rising from painted cliff flower at ~558, 492)
+      // Wonder Flower magical cyan wisps (rising from bottom-left flower at ~210, 595)
       this._titleWisps = [];
       for (let i = 0; i < 16; i++) {
         this._titleWisps.push({
-          x: 558 + (Math.random() - 0.5) * 44,
-          y: 492 - Math.random() * 115,
-          vy: -15 - Math.random() * 22,
-          r: 1.8 + Math.random() * 2.8,
+          x: 195 + (Math.random() - 0.5) * 58,
+          y: 585 - Math.random() * 130,
+          vy: -16 - Math.random() * 24,
+          r: 1.8 + Math.random() * 3.0,
           phase: Math.random() * Math.PI * 2,
           life: Math.random()
         });
       }
-      // Malakor's hellfire trident embers (rising from trident head at ~775, 412)
-      this._titleMalakorEmbers = [];
-      for (let i = 0; i < 18; i++) {
-        this._titleMalakorEmbers.push({
-          x: 775 + (Math.random() - 0.5) * 56,
-          y: 412 - Math.random() * 85,
-          vx: (Math.random() - 0.5) * 18,
-          vy: -28 - Math.random() * 42,
-          r: 1.6 + Math.random() * 3.0,
-          life: Math.random()
-        });
-      }
-      // Gold coin sparkles on the stone cliff ledge (~512..565, 535..546)
+      // Gold coin sparkles (around ~575, 550 & ~260, 665)
       this._titleSparkles = [
-        { x: 516, y: 540, ph: 0.2 }, { x: 534, y: 545, ph: 1.7 },
-        { x: 554, y: 536, ph: 3.1 }, { x: 566, y: 542, ph: 4.6 },
-        { x: 398, y: 520, ph: 2.4 }
+        { x: 562, y: 545, ph: 0.2 }, { x: 585, y: 558, ph: 1.6 },
+        { x: 604, y: 540, ph: 3.1 }, { x: 632, y: 572, ph: 4.5 },
+        { x: 258, y: 662, ph: 2.3 }, { x: 298, y: 668, ph: 5.0 },
+        { x: 430, y: 205, ph: 0.9 }
       ];
       // Low cathedral valley mist
       this._titleMist = [];
       for (let i = 0; i < 6; i++) {
         this._titleMist.push({
           x: i * 260,
-          y: 555 + (i % 2) * 52,
+          y: 560 + (i % 2) * 52,
           rx: 210 + (i % 3) * 50,
-          ry: 44 + (i % 2) * 16,
-          vx: -11 - (i % 3) * 4
+          ry: 46 + (i % 2) * 18,
+          vx: -12 - (i % 3) * 5
+        });
+      }
+      // Right mountain erupting volcano: ballistic lava bombs & billowing ash smoke plumes (peak ~1216, 222)
+      this._titleVolcanoBombs = [];
+      for (let i = 0; i < 20; i++) {
+        this._titleVolcanoBombs.push(this._makeVolcanoBomb(true));
+      }
+      this._titleVolcanoSmoke = [];
+      for (let i = 0; i < 14; i++) {
+        this._titleVolcanoSmoke.push({
+          x: 1214 + (Math.random() - 0.5) * 28,
+          y: 218 - Math.random() * 210,
+          r: 18 + Math.random() * 44,
+          vx: -12 - Math.random() * 20,
+          vy: -24 - Math.random() * 28,
+          life: Math.random()
         });
       }
     }
 
-    _spawnVolcanoBomb(volc, power = 1.0) {
-      const ang = -Math.PI * (0.28 + Math.random() * 0.44);
-      const spd = (145 + Math.random() * 195) * (0.75 + 0.35 * power);
+    _makeVolcanoBomb(randomLife = false) {
+      const ang = -Math.PI * (0.34 + Math.random() * 0.34);
+      const spd = 115 + Math.random() * 175;
       return {
-        x: volc.x + (Math.random() - 0.5) * volc.craterW * 0.65,
-        y: volc.y + (Math.random() - 0.5) * 8,
-        vx: Math.cos(ang) * spd + volc.windX * 0.5,
+        x: 1216 + (Math.random() - 0.5) * 22,
+        y: 220 + (Math.random() - 0.5) * 8,
+        vx: Math.cos(ang) * spd - 14,
         vy: Math.sin(ang) * spd,
-        r: 2.2 + Math.random() * 3.6,
-        rot: Math.random() * Math.PI * 2,
-        vrot: (Math.random() - 0.5) * 9,
-        life: 0,
-        maxLife: 1.15 + Math.random() * 0.85,
-        trail: []
+        r: 2.0 + Math.random() * 3.4,
+        life: randomLife ? Math.random() : 0,
+        maxLife: 0.9 + Math.random() * 0.85
       };
+    }
+
+    // Seamless Live2D-style zero-boundary-displacement strip warp on an illustration patch
+    // Border displacement is strictly 0 (bell envelope sin(pi*u)), so there is zero seam or ghosting.
+    _drawTitleWarpPatch(ctx, img, sx, sy, sw, sh, strips, axis, dispFn) {
+      const ox = -VW / 2, oy = -VH / 2;
+      if (axis === 'h') {
+        const shStep = sh / strips;
+        for (let i = 0; i < strips; i++) {
+          const u = (i + 0.5) / strips;
+          const env = Math.sin(u * Math.PI);
+          const { dx = 0, dy = 0 } = dispFn(u, env);
+          ctx.drawImage(
+            img,
+            sx, sy + i * shStep, sw, shStep + 0.6,
+            ox + sx + dx, oy + sy + i * shStep + dy, sw, shStep + 1.0
+          );
+        }
+      } else {
+        const swStep = sw / strips;
+        for (let i = 0; i < strips; i++) {
+          const u = (i + 0.5) / strips;
+          const env = Math.sin(u * Math.PI);
+          const { dx = 0, dy = 0 } = dispFn(u, env);
+          ctx.drawImage(
+            img,
+            sx + i * swStep, sy, swStep + 0.6, sh,
+            ox + sx + i * swStep + dx, oy + sy + dy, swStep + 1.0, sh
+          );
+        }
+      }
     }
 
     _updateTitleLive(dt) {
       if (!this._titleBirds) return;
-      const t = this.time;
-      this._titleCloudOffFar = (this._titleCloudOffFar + 14 * dt) % 1600;
-      this._titleCloudOffNear = (this._titleCloudOffNear + 28 * dt) % 1600;
+      this._titleCloudOffFar = (this._titleCloudOffFar + 18 * dt) % 1600;
+      this._titleCloudOffNear = (this._titleCloudOffNear + 34 * dt) % 1600;
       for (const em of this.embers) {
         em.x += em.vx * dt;
         em.y += em.vy * dt;
@@ -563,326 +502,240 @@
       }
       for (const bd of this._titleBirds) {
         bd.x += bd.vx * dt;
-        if (bd.vx > 0 && bd.x > VW + 40) { bd.x = -40; bd.y = 44 + Math.random() * 200; }
-        else if (bd.vx < 0 && bd.x < -40) { bd.x = VW + 40; bd.y = 44 + Math.random() * 200; }
+        if (bd.vx > 0 && bd.x > VW + 40) { bd.x = -40; bd.y = 48 + Math.random() * 215; }
+        else if (bd.vx < 0 && bd.x < -40) { bd.x = VW + 40; bd.y = 48 + Math.random() * 215; }
       }
       for (const w of this._titleWisps) {
         w.y += w.vy * dt;
-        w.life += dt * 0.44;
-        if (w.life >= 1 || w.y < 360) {
-          w.x = 558 + (Math.random() - 0.5) * 40;
-          w.y = 496 + (Math.random() - 0.5) * 14;
+        w.life += dt * 0.42;
+        if (w.life >= 1 || w.y < 430) {
+          w.x = 205 + (Math.random() - 0.5) * 54;
+          w.y = 600 + (Math.random() - 0.5) * 18;
           w.life = 0;
-        }
-      }
-      if (this._titleMalakorEmbers) {
-        for (const me of this._titleMalakorEmbers) {
-          me.x += me.vx * dt;
-          me.y += me.vy * dt;
-          me.life += dt * 0.72;
-          if (me.life >= 1) {
-            me.x = 775 + (Math.random() - 0.5) * 48;
-            me.y = 416 + (Math.random() - 0.5) * 20;
-            me.life = 0;
-          }
         }
       }
       for (const ms of this._titleMist) {
         ms.x += ms.vx * dt;
         if (ms.x + ms.rx < -80) ms.x = VW + ms.rx + 80;
       }
-
-      // Update Dual 4-Stage Strombolian Volcano State Machines
-      if (this._titleVolcanoes) {
-        for (const v of this._titleVolcanoes) {
-          const cycle = ((t + v.offset) % v.period) / v.period;
-          if (cycle < 0.40) {
-            v.phaseName = 'quiet';
-            v.intensity = 0.20 + 0.06 * Math.sin(t * 2.1 + v.offset);
-          } else if (cycle < 0.56) {
-            v.phaseName = 'buildup';
-            const u = (cycle - 0.40) / 0.16;
-            v.intensity = 0.24 + 0.62 * (u * u);
-          } else if (cycle < 0.74) {
-            v.phaseName = 'eruption';
-            const u = (cycle - 0.56) / 0.18;
-            v.intensity = 0.86 + 0.14 * Math.sin(u * Math.PI) + 0.06 * Math.sin(t * 19);
-            v.burstTimer -= dt;
-            if (v.burstTimer <= 0 && v.bombs.length < 22) {
-              const volley = 2 + Math.floor(Math.random() * 3);
-              for (let k = 0; k < volley; k++) v.bombs.push(this._spawnVolcanoBomb(v, 1.0));
-              v.burstTimer = 0.16 + Math.random() * 0.14;
-            }
-          } else {
-            v.phaseName = 'afterglow';
-            const u = (cycle - 0.74) / 0.26;
-            v.intensity = 0.86 * (1 - u) + 0.20 * u;
+      if (this._titleVolcanoBombs) {
+        for (let i = 0; i < this._titleVolcanoBombs.length; i++) {
+          const b = this._titleVolcanoBombs[i];
+          b.life += dt;
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+          b.vy += 260 * dt;
+          if (b.life >= b.maxLife || b.y > 460) {
+            this._titleVolcanoBombs[i] = this._makeVolcanoBomb(false);
           }
-
-          // Occasional single spark during buildup
-          if (v.phaseName === 'buildup' && Math.random() < dt * 2.5 && v.bombs.length < 10) {
-            v.bombs.push(this._spawnVolcanoBomb(v, 0.55));
-          }
-
-          // Update cauliflower smoke plume particles
-          const liftBoost = 1 + v.intensity * 1.15;
-          for (const sm of v.smokes) {
-            sm.x += (sm.vx + Math.sin(t * 1.3 + sm.rot) * 6) * dt;
-            sm.y += sm.vy * liftBoost * dt;
-            sm.scale += 0.26 * dt;
-            sm.rot += sm.vrot * dt;
-            sm.life += dt * (0.28 + v.intensity * 0.14);
-            if (sm.life >= 1 || sm.y < -80) {
-              sm.x = v.x + (Math.random() - 0.5) * v.craterW * 0.7;
-              sm.y = v.y - 4;
-              sm.scale = 0.36 + Math.random() * 0.28;
-              sm.life = 0;
-              sm.spriteIdx = (v.intensity > 0.65 && Math.random() < 0.65) ? 2 : Math.floor(Math.random() * 4);
-            }
-          }
-
-          // Update ballistic volcanic bombs with air drag, gravity, spin, and smoke trail history
-          const drag = Math.exp(-0.55 * dt);
-          for (let i = v.bombs.length - 1; i >= 0; i--) {
-            const b = v.bombs[i];
-            b.life += dt;
-            b.trail.push({ x: b.x, y: b.y });
-            if (b.trail.length > 6) b.trail.shift();
-            b.vx *= drag;
-            b.vy = b.vy * drag + 285 * dt;
-            b.x += b.vx * dt;
-            b.y += b.vy * dt;
-            b.rot += b.vrot * dt;
-            if (b.life >= b.maxLife || b.y > v.clipY + 25) {
-              v.bombs.splice(i, 1);
-            }
+        }
+      }
+      if (this._titleVolcanoSmoke) {
+        for (const sm of this._titleVolcanoSmoke) {
+          sm.x += sm.vx * dt;
+          sm.y += sm.vy * dt;
+          sm.r += 16 * dt;
+          sm.life += dt * 0.38;
+          if (sm.life >= 1 || sm.y < -60) {
+            sm.x = 1214 + (Math.random() - 0.5) * 24;
+            sm.y = 216;
+            sm.r = 16 + Math.random() * 14;
+            sm.life = 0;
           }
         }
       }
     }
 
-    _getTitleTintedSprite(key, img, rimSide = 'left') {
-      if (!img) return null;
-      if (!this._titleTintedCache) this._titleTintedCache = {};
-      if (this._titleTintedCache[key]) return this._titleTintedCache[key];
-      const w = img.naturalWidth || img.width || 256;
-      const h = img.naturalHeight || img.height || 256;
-      const c = document.createElement('canvas');
-      c.width = w; c.height = h;
-      const g = c.getContext('2d');
-      g.drawImage(img, 0, 0, w, h);
-      // 1. Dark gothic Blood-Moon ambient grading so sprite melts naturally into title_bg_volcano.jpg
-      g.globalCompositeOperation = 'source-atop';
-      const amb = g.createLinearGradient(0, 0, 0, h);
-      amb.addColorStop(0, 'rgba(36, 14, 24, 0.22)');
-      amb.addColorStop(0.6, 'rgba(26, 10, 20, 0.26)');
-      amb.addColorStop(1, 'rgba(14, 6, 16, 0.38)');
-      g.fillStyle = amb;
-      g.fillRect(0, 0, w, h);
-      // 2. Subtle warm volcanic rim-light along volcano-facing edge
-      const rim = rimSide === 'left'
-        ? g.createLinearGradient(0, 0, w * 0.45, 0)
-        : g.createLinearGradient(w, 0, w * 0.55, 0);
-      rim.addColorStop(0, 'rgba(255, 118, 46, 0.34)');
-      rim.addColorStop(0.45, 'rgba(255, 76, 30, 0.10)');
-      rim.addColorStop(1, 'rgba(255, 60, 20, 0)');
-      g.fillStyle = rim;
-      g.fillRect(0, 0, w, h);
-      this._titleTintedCache[key] = c;
-      return c;
-    }
-
-    _drawTaperedFissure(ctx, p0, p1, p2, wStart, wEnd, col, t) {
-      const segs = 12;
-      const leftPts = [], rightPts = [];
-      for (let i = 0; i <= segs; i++) {
-        const u = i / segs;
-        const inv = 1 - u;
-        const bx = inv * inv * p0[0] + 2 * inv * u * p1[0] + u * u * p2[0] - VW / 2;
-        const by = inv * inv * p0[1] + 2 * inv * u * p1[1] + u * u * p2[1] - VH / 2;
-        const jitter = Math.sin(u * 14 + t * 3.8 + p0[0]) * (1.2 * (1 - u * 0.6));
-        const tx = 2 * inv * (p1[0] - p0[0]) + 2 * u * (p2[0] - p1[0]);
-        const ty = 2 * inv * (p1[1] - p0[1]) + 2 * u * (p2[1] - p1[1]);
-        const len = Math.hypot(tx, ty) || 1;
-        const nx = -ty / len, ny = tx / len;
-        const hw = (wStart * (1 - u) + wEnd * u) * 0.5;
-        leftPts.push([bx + nx * (hw + jitter), by + ny * (hw + jitter)]);
-        rightPts.push([bx - nx * (hw - jitter), by - ny * (hw - jitter)]);
-      }
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.moveTo(leftPts[0][0], leftPts[0][1]);
-      for (let i = 1; i <= segs; i++) ctx.lineTo(leftPts[i][0], leftPts[i][1]);
-      for (let i = segs; i >= 0; i--) ctx.lineTo(rightPts[i][0], rightPts[i][1]);
-      ctx.closePath();
-      ctx.fill();
-    }
-
     _renderTitleLive(ctx) {
       const t = this.time;
-      const tbg = this.images.title_bg_volcano || this.images.title_bg;
+      const tbg = this.images.title_bg;
       if (!tbg) return;
 
-      // 1. Gentle 2.5D breathing camera drift on clean character-free Dual-Volcano background plate (ZERO warping!)
-      const swayX = Math.sin(t * 0.32) * 4.5;
-      const swayY = Math.cos(t * 0.25) * 2.5;
-      const zoom = 1.018 + Math.sin(t * 0.38) * 0.005;
+      // 1. Subtle 2.5D breathing camera sway on base artwork
+      const swayX = Math.sin(t * 0.35) * 6;
+      const swayY = Math.cos(t * 0.28) * 3.5;
+      const zoom = 1.024 + Math.sin(t * 0.42) * 0.008;
       ctx.save();
       ctx.translate(VW / 2 + swayX, VH / 2 + swayY);
       ctx.scale(zoom, zoom);
       ctx.drawImage(tbg, -VW / 2, -VH / 2, VW, VH);
 
-      // 2. Living Blood Moon Glow & Corona Pulse (moon center ~813, 148)
-      const moonX = 813 - VW / 2, moonY = 148 - VH / 2;
-      const moonPulse = 0.22 + 0.09 * Math.sin(t * 1.4);
+      // 1b. Live2D-style Seamless Character Motion (Hair, Cape, Breathing Torso, Sword/Shield Arms, Legs, Malakor Arms!)
+      const breathN = Math.sin(t * 2.25);
+      const breathM = Math.sin(t * 1.75 + 0.8);
+      // Nopang's wind-blown spiky hair (horizontal wave ripple, stronger toward tips)
+      this._drawTitleWarpPatch(ctx, tbg, 310, 182, 188, 108, 14, 'h', (u, env) => ({
+        dx: Math.sin(t * 5.8 + u * 5.2) * 5.5 * env * (1 - u * 0.45),
+        dy: Math.cos(t * 4.2 + u * 3.5) * 2.2 * env
+      }));
+      // Nopang's red cape & scarf billowing strongly in the wind (vertical strips wave from shoulder outward)
+      this._drawTitleWarpPatch(ctx, tbg, 130, 265, 225, 295, 16, 'v', (u, env) => ({
+        dx: Math.sin(t * 5.2 - u * 6.0) * 5.0 * env * (1 - u * 0.65),
+        dy: Math.sin(t * 4.8 - u * 7.2) * 9.5 * env * (1 - u * 0.55)
+      }));
+      // Nopang's breathing torso & subtle leg/knee stance shift
+      this._drawTitleWarpPatch(ctx, tbg, 305, 310, 185, 285, 14, 'h', (u, env) => ({
+        dx: Math.sin(t * 1.4 + u * 2.0) * 2.2 * env,
+        dy: breathN * 4.5 * env * (1 - u * 0.5)
+      }));
+      // Nopang's sword arm & greatsword gently rising/rocking with breath
+      this._drawTitleWarpPatch(ctx, tbg, 250, 138, 365, 215, 16, 'v', (u, env) => ({
+        dx: breathN * 2.0 * env,
+        dy: (breathN * 5.8 + Math.sin(t * 3.1) * 1.5) * env * u
+      }));
+      // Nopang's left shield arm subtly flexing counter-phase
+      this._drawTitleWarpPatch(ctx, tbg, 472, 355, 118, 188, 12, 'h', (u, env) => ({
+        dx: -breathN * 3.2 * env,
+        dy: Math.cos(t * 2.25) * 4.8 * env
+      }));
+      // Lord Malakor's towering breathing torso & furnace chest
+      this._drawTitleWarpPatch(ctx, tbg, 865, 155, 180, 295, 14, 'h', (u, env) => ({
+        dx: Math.sin(t * 1.3 + u * 2.5) * 2.5 * env,
+        dy: breathM * 5.5 * env
+      }));
+      // Lord Malakor's left & right clawed arms menacingly flexing
+      this._drawTitleWarpPatch(ctx, tbg, 770, 270, 125, 190, 12, 'h', (u, env) => ({
+        dx: Math.sin(t * 2.1 + u * 2.8) * 5.5 * env,
+        dy: Math.cos(t * 2.1) * 6.0 * env
+      }));
+      this._drawTitleWarpPatch(ctx, tbg, 995, 255, 135, 210, 12, 'h', (u, env) => ({
+        dx: -Math.sin(t * 2.0 + 1.1 + u * 2.8) * 5.5 * env,
+        dy: -Math.cos(t * 2.0 + 1.1) * 6.0 * env
+      }));
+
+      // 2. Living Blood Moon Glow & Corona Pulse (moon center ~812, 140)
+      const moonX = 812 - VW / 2, moonY = 140 - VH / 2;
+      const moonPulse = 0.25 + 0.11 * Math.sin(t * 1.45);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const mg = ctx.createRadialGradient(moonX, moonY, 58, moonX, moonY, 235);
-      mg.addColorStop(0, `rgba(255, 118, 82, ${moonPulse})`);
-      mg.addColorStop(0.48, `rgba(218, 38, 48, ${moonPulse * 0.52})`);
+      const mg = ctx.createRadialGradient(moonX, moonY, 55, moonX, moonY, 245);
+      mg.addColorStop(0, `rgba(255, 115, 78, ${moonPulse})`);
+      mg.addColorStop(0.45, `rgba(220, 38, 48, ${moonPulse * 0.55})`);
       mg.addColorStop(1, 'rgba(180, 20, 30, 0)');
       ctx.fillStyle = mg;
       ctx.beginPath();
-      ctx.arc(moonX, moonY, 235, 0, Math.PI * 2);
+      ctx.arc(moonX, moonY, 245, 0, Math.PI * 2);
       ctx.fill();
+
+      // Rotating faint moonbeams
       ctx.translate(moonX, moonY);
-      ctx.rotate(t * 0.045);
+      ctx.rotate(t * 0.05);
       for (let i = 0; i < 6; i++) {
         ctx.rotate(Math.PI / 3);
-        const bg = ctx.createLinearGradient(0, 0, 240, 0);
-        bg.addColorStop(0, `rgba(255, 148, 112, ${0.055 + 0.025 * Math.sin(t * 1.7 + i)})`);
+        const bg = ctx.createLinearGradient(0, 0, 260, 0);
+        bg.addColorStop(0, `rgba(255, 145, 110, ${0.065 + 0.03 * Math.sin(t * 1.8 + i)})`);
         bg.addColorStop(1, 'rgba(255, 90, 70, 0)');
         ctx.fillStyle = bg;
         ctx.beginPath();
-        ctx.moveTo(76, -12); ctx.lineTo(240, -38); ctx.lineTo(240, 38); ctx.lineTo(76, 12);
+        ctx.moveTo(78, -14); ctx.lineTo(260, -42); ctx.lineTo(260, 42); ctx.lineTo(78, 14);
         ctx.closePath();
         ctx.fill();
       }
       ctx.restore();
 
-      // 3. DUAL STAGGERED 4-STAGE STROMBOLIAN VOLCANOES (Left + Right — BEHIND near storm clouds & clipped above foreground buildings!)
-      const leftInt = this._titleVolcanoes ? this._titleVolcanoes[0].intensity : 0.25;
-      const rightInt = this._titleVolcanoes ? this._titleVolcanoes[1].intensity : 0.25;
-      if (this._titleVolcanoes && this._titleSmokeSprites) {
-        for (const v of this._titleVolcanoes) {
-          const vx = v.x - VW / 2, vy = v.y - VH / 2;
-          ctx.save();
-          // Strict Z-order clip: never draw lava/bombs over foreground church or stone ruins!
-          ctx.beginPath();
-          ctx.rect(-VW / 2, -VH / 2, VW, v.clipY);
-          ctx.clip();
-
-          // 3a. Pre-baked painterly multi-lobe cauliflower volcanic smoke plume
-          for (const sm of v.smokes) {
-            const sp = this._titleSmokeSprites[sm.spriteIdx];
-            if (!sp) continue;
-            const sx = sm.x - VW / 2, sy = sm.y - VH / 2;
-            const env = Math.sin(sm.life * Math.PI);
-            const alpha = env * (0.48 + v.intensity * 0.28);
-            const sz = 110 * sm.scale;
-            ctx.save();
-            ctx.globalAlpha = alpha;
-            ctx.translate(sx, sy);
-            ctx.rotate(sm.rot);
-            ctx.drawImage(sp, -sz / 2, -sz / 2, sz, sz);
-            ctx.restore();
-          }
-
-          // 3b. Dynamic magma crater glow & organic slope fissure shimmer (ZERO setLineDash!)
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          const glowR = 88 + v.intensity * 115;
-          const vGlow = ctx.createRadialGradient(vx, vy - 8, 8, vx, vy - 8, glowR);
-          vGlow.addColorStop(0, `rgba(255, 224, 120, ${0.28 + 0.56 * v.intensity})`);
-          vGlow.addColorStop(0.35, `rgba(255, 92, 24, ${0.18 + 0.42 * v.intensity})`);
-          vGlow.addColorStop(0.72, `rgba(185, 24, 14, ${0.08 + 0.20 * v.intensity})`);
-          vGlow.addColorStop(1, 'rgba(110, 10, 10, 0)');
-          ctx.fillStyle = vGlow;
-          ctx.beginPath();
-          ctx.arc(vx, vy - 8, glowR, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Tapered organic magma fissure polygons along painted mountain lava channels (wide at crater -> razor thin below!)
-          for (const chain of v.fissures) {
-            const p0 = chain[0], p1 = chain[1], p2 = chain[2];
-            const fisA = (0.16 + 0.44 * v.intensity) * (0.86 + 0.14 * Math.sin(t * 4.2 + p0[0]));
-            this._drawTaperedFissure(ctx, p0, p1, p2, 11.5, 1.2, `rgba(255, 92, 24, ${fisA})`, t);
-            this._drawTaperedFissure(ctx, p0, p1, p2, 4.4, 0.4, `rgba(255, 236, 152, ${fisA * 0.9})`, t);
-          }
-
-          // 3c. Ballistic cooling volcanic bombs with irregular rock silhouettes & thin curling smoke tails
-          for (const b of v.bombs) {
-            const u = b.life / b.maxLife;
-            const temp = Math.max(0, 1 - u * 1.15); // 1=white-hot -> 0=cooled basalt ash
-            // Thin curling smoke tail
-            if (b.trail.length > 1) {
-              ctx.save();
-              ctx.globalCompositeOperation = 'source-over';
-              ctx.strokeStyle = `rgba(52, 34, 36, ${(1 - u) * 0.42})`;
-              ctx.lineWidth = b.r * 1.15;
-              ctx.lineCap = 'round';
-              ctx.beginPath();
-              ctx.moveTo(b.trail[0].x - VW / 2, b.trail[0].y - VH / 2);
-              for (let k = 1; k < b.trail.length; k++) {
-                ctx.lineTo(b.trail[k].x - VW / 2, b.trail[k].y - VH / 2);
-              }
-              ctx.stroke();
-              ctx.restore();
-            }
-            // Temperature-cooled irregular lava rock chunk
-            const bx = b.x - VW / 2, by = b.y - VH / 2;
-            const col = temp > 0.66
-              ? `rgba(255, 242, 182, ${1 - u * 0.5})`
-              : (temp > 0.34
-                ? `rgba(255, 124, 32, ${1 - u * 0.65})`
-                : `rgba(178, 34, 24, ${(1 - u) * 0.85})`);
-            ctx.save();
-            ctx.translate(bx, by);
-            ctx.rotate(b.rot);
-            ctx.fillStyle = col;
-            ctx.beginPath();
-            ctx.moveTo(-b.r * 1.25, -b.r * 0.4);
-            ctx.lineTo(-b.r * 0.2, -b.r * 1.1);
-            ctx.lineTo(b.r * 1.15, -b.r * 0.3);
-            ctx.lineTo(b.r * 0.85, b.r * 0.95);
-            ctx.lineTo(-b.r * 0.75, b.r * 0.8);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-          }
-          ctx.restore();
-          ctx.restore();
-        }
-      }
-
-      // 4. Multi-Layer Rolling Storm Clouds (IN FRONT OF upper volcano plumes + catching volcanic bounce light!)
+      // 3. Multi-Layer Rolling Storm Clouds (two parallax speeds sweeping across sky!)
       ctx.save();
-      ctx.globalAlpha = 0.78;
+      ctx.globalAlpha = 0.85;
       const fx = -VW / 2 + this._titleCloudOffFar;
-      ctx.drawImage(this._titleCloudStripFar, fx - 1600, -VH / 2 - 14);
-      ctx.drawImage(this._titleCloudStripFar, fx, -VH / 2 - 14);
-      ctx.globalAlpha = 0.66;
+      ctx.drawImage(this._titleCloudStripFar, fx - 1600, -VH / 2 - 12);
+      ctx.drawImage(this._titleCloudStripFar, fx, -VH / 2 - 12);
+      ctx.globalAlpha = 0.72;
       const nx = -VW / 2 + this._titleCloudOffNear;
-      ctx.drawImage(this._titleCloudStripNear, nx - 1600, -VH / 2 + 18);
-      ctx.drawImage(this._titleCloudStripNear, nx, -VH / 2 + 18);
-      // Dynamic cloud underside bounce light ONLY peaking during eruptions
+      ctx.drawImage(this._titleCloudStripNear, nx - 1600, -VH / 2 + 28);
+      ctx.drawImage(this._titleCloudStripNear, nx, -VH / 2 + 28);
+      ctx.restore();
+
+      // 3b. Erupting Volcano on Right Rocky Mountain (peak ~1216, 222)
+      const vx = 1216 - VW / 2, vy = 222 - VH / 2;
+      const eruptPulse = 0.72 + 0.28 * Math.sin(t * 5.2) + 0.14 * Math.sin(t * 11.7);
+      // Billowing dark volcanic ash/smoke column rising from crater
+      if (this._titleVolcanoSmoke) {
+        ctx.save();
+        for (const sm of this._titleVolcanoSmoke) {
+          const sx = sm.x - VW / 2, sy = sm.y - VH / 2;
+          const a = Math.sin(sm.life * Math.PI) * 0.42;
+          const sg = ctx.createRadialGradient(sx, sy, 4, sx, sy, sm.r);
+          sg.addColorStop(0, `rgba(42, 22, 24, ${a})`);
+          sg.addColorStop(0.6, `rgba(110, 34, 20, ${a * 0.55})`);
+          sg.addColorStop(1, 'rgba(20, 10, 14, 0)');
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sm.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      // Molten sky reflection + lava fountain + glowing magma veins down the mountain slope
+      ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      for (const [cx, cy, inten] of [[282, 95, leftInt], [1068, 110, rightInt]]) {
-        if (inten < 0.35) continue;
-        const bA = (inten - 0.35) * 0.42;
-        const cg = ctx.createRadialGradient(cx - VW / 2, cy - VH / 2, 16, cx - VW / 2, cy - VH / 2, 210);
-        cg.addColorStop(0, `rgba(255, 118, 42, ${bA})`);
-        cg.addColorStop(1, 'rgba(200, 40, 20, 0)');
-        ctx.fillStyle = cg;
+      const vGlow = ctx.createRadialGradient(vx, vy - 18, 10, vx, vy - 18, 195);
+      vGlow.addColorStop(0, `rgba(255, 210, 95, ${0.58 * eruptPulse})`);
+      vGlow.addColorStop(0.32, `rgba(255, 86, 22, ${0.42 * eruptPulse})`);
+      vGlow.addColorStop(0.7, `rgba(195, 24, 14, ${0.18 * eruptPulse})`);
+      vGlow.addColorStop(1, 'rgba(120, 10, 10, 0)');
+      ctx.fillStyle = vGlow;
+      ctx.beginPath();
+      ctx.arc(vx, vy - 18, 195, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Vertical lava fountain jet
+      const jetH = 58 + 34 * eruptPulse;
+      const jetG = ctx.createLinearGradient(vx, vy + 10, vx, vy - jetH);
+      jetG.addColorStop(0, 'rgba(255, 248, 180, 0.95)');
+      jetG.addColorStop(0.45, 'rgba(255, 118, 28, 0.82)');
+      jetG.addColorStop(1, 'rgba(255, 38, 12, 0)');
+      ctx.fillStyle = jetG;
+      ctx.beginPath();
+      ctx.moveTo(vx - 18, vy + 8);
+      ctx.quadraticCurveTo(vx - 8 + Math.sin(t * 9) * 5, vy - jetH * 0.55, vx + Math.sin(t * 13) * 6, vy - jetH);
+      ctx.quadraticCurveTo(vx + 8 + Math.cos(t * 8) * 5, vy - jetH * 0.55, vx + 18, vy + 8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Branching molten lava rivers flowing down the right mountain slope (animated dashed magma veins!)
+      const flowShift = (t * 36) % 32;
+      ctx.lineCap = 'round';
+      for (const [lw, col, dash] of [
+        [7.0, `rgba(255, 62, 16, ${0.65 * eruptPulse})`, null],
+        [3.2, `rgba(255, 232, 138, ${0.92 * eruptPulse})`, [18, 14]]
+      ]) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = lw;
+        if (dash) { ctx.setLineDash(dash); ctx.lineDashOffset = -flowShift; }
+        else { ctx.setLineDash([]); }
         ctx.beginPath();
-        ctx.ellipse(cx - VW / 2, cy - VH / 2, 210, 92, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(vx - 4, vy + 4);
+        ctx.quadraticCurveTo(vx - 26, vy + 52 + Math.sin(t * 3) * 2, vx - 46, vy + 112);
+        ctx.quadraticCurveTo(vx - 58, vy + 148, vx - 72, vy + 195);
+        ctx.moveTo(vx + 5, vy + 6);
+        ctx.quadraticCurveTo(vx + 22, vy + 62, vx + 40, vy + 128);
+        ctx.quadraticCurveTo(vx + 48, vy + 162, vx + 54, vy + 205);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      // Ballistic molten volcanic bombs arcing out of the crater
+      if (this._titleVolcanoBombs) {
+        for (const b of this._titleVolcanoBombs) {
+          const bx = b.x - VW / 2, by = b.y - VH / 2;
+          const fade = 1 - b.life / b.maxLife;
+          ctx.fillStyle = `rgba(255, 215, 110, ${fade * 0.95})`;
+          ctx.beginPath();
+          ctx.arc(bx, by, b.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(255, 88, 22, ${fade * 0.65})`;
+          ctx.lineWidth = b.r * 0.9;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx - b.vx * 0.045, by - b.vy * 0.045);
+          ctx.stroke();
+        }
       }
       ctx.restore();
 
-      // 5. Flapping Gothic Birds / Ravens silhouetted across the sky
+      // 4. Small Flapping Gothic Birds / Ravens across the sky
       ctx.save();
       ctx.strokeStyle = 'rgba(16, 10, 22, 0.88)';
+      ctx.fillStyle = 'rgba(16, 10, 22, 0.88)';
       for (const bd of this._titleBirds) {
         const bx = bd.x - VW / 2;
         const by = bd.y + Math.sin(t * 1.9 + bd.phase) * bd.vyAmp - VH / 2;
@@ -891,7 +744,7 @@
         ctx.save();
         ctx.translate(bx, by);
         ctx.scale(bd.vx < 0 ? -s : s, s);
-        ctx.lineWidth = 2.3;
+        ctx.lineWidth = 2.4;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(-13, -flap * 7);
@@ -902,171 +755,110 @@
       }
       ctx.restore();
 
-      // 6. REAL CHARACTER ANIMATION — LORD MALAKOR (ambient-graded boss_malakor.png hovering over misty valley!)
-      const malRaw = this.images.boss_malakor;
-      const malImg = this._getTitleTintedSprite('malakor', malRaw, 'right');
-      if (malImg) {
-        const mCx = 876 - VW / 2;
-        const mFootY = 562 - VH / 2;
-        const mHover = Math.sin(t * 1.65) * 8.5;
-        const mBreath = Math.sin(t * 2.1 + 0.6);
-        const mH = 290;
-        const mW = mH * (malImg.width / Math.max(1, malImg.height));
-        const mSx = 1 - mBreath * 0.015;
-        const mSy = 1 + mBreath * 0.022;
-
-        // Hovering demonic crimson mist & arcane ember glow beneath Malakor (no flat ground shadow in mid-air!)
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const mistR = 115 + Math.sin(t * 2.4) * 10;
-        const dmG = ctx.createRadialGradient(mCx, mFootY - 6, 8, mCx, mFootY - 6, mistR);
-        dmG.addColorStop(0, `rgba(255, 86, 32, ${0.26 + rightInt * 0.14})`);
-        dmG.addColorStop(0.5, `rgba(165, 22, 34, ${0.18 + rightInt * 0.08})`);
-        dmG.addColorStop(1, 'rgba(110, 10, 18, 0)');
-        ctx.fillStyle = dmG;
-        ctx.beginPath();
-        ctx.ellipse(mCx, mFootY - 4, mistR, 30, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Subtle demonic hover rune ring
-        ctx.strokeStyle = `rgba(255, 128, 52, ${0.28 + 0.14 * Math.sin(t * 3.1)})`;
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.ellipse(mCx, mFootY + 2, 74 + Math.sin(t * 2.1) * 4, 15, 0, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Dark crimson demonic aura behind Malakor
-        const auraR = 135 + rightInt * 32;
-        const ag = ctx.createRadialGradient(mCx, mFootY - 135 + mHover, 14, mCx, mFootY - 135 + mHover, auraR);
-        ag.addColorStop(0, `rgba(255, 86, 28, ${0.18 + rightInt * 0.14})`);
-        ag.addColorStop(0.55, `rgba(170, 18, 28, ${0.12 + rightInt * 0.08})`);
-        ag.addColorStop(1, 'rgba(120, 10, 18, 0)');
-        ctx.fillStyle = ag;
-        ctx.beginPath();
-        ctx.arc(mCx, mFootY - 135 + mHover, auraR, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        // Articulated whole-sprite draw (breathing + hover + subtle menacing sway)
-        ctx.save();
-        ctx.translate(mCx, mFootY + mHover);
-        ctx.rotate(Math.sin(t * 1.1) * 0.016);
-        ctx.scale(mSx, mSy);
-        ctx.drawImage(malImg, -mW / 2, -mH, mW, mH);
-        ctx.restore();
-
-        // Malakor hellfire trident flames & molten chest core glow synced to hover
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const chestG = ctx.createRadialGradient(mCx + 2, mFootY - 148 + mHover, 4, mCx + 2, mFootY - 148 + mHover, 52);
-        chestG.addColorStop(0, `rgba(255, 188, 72, ${0.32 + 0.16 * mBreath})`);
-        chestG.addColorStop(1, 'rgba(255, 60, 18, 0)');
-        ctx.fillStyle = chestG;
-        ctx.beginPath();
-        ctx.arc(mCx + 2, mFootY - 148 + mHover, 52, 0, Math.PI * 2);
-        ctx.fill();
-        if (this._titleMalakorEmbers) {
-          for (const me of this._titleMalakorEmbers) {
-            const ex = me.x - VW / 2, ey = me.y + mHover * 0.6 - VH / 2;
-            const a = Math.sin(me.life * Math.PI) * 0.85;
-            ctx.fillStyle = `rgba(255, 175, 64, ${a})`;
-            ctx.beginPath();
-            ctx.arc(ex, ey, me.r, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-        ctx.restore();
-      }
-
-      // 7. REAL CHARACTER ANIMATION — NOPANG (ambient-graded nopang_idle.png on stone cliff, ZERO double-cape!)
-      const nopRaw = this.images.nopang_idle;
-      const nopImg = this._getTitleTintedSprite('nopang', nopRaw, 'left');
-      if (nopImg) {
-        const nCx = 365 - VW / 2;
-        const nFootY = 588 - VH / 2;
-        const nBreath = Math.sin(t * 2.35);
-        const nH = 224;
-        const nW = nH * (nopImg.width / Math.max(1, nopImg.height));
-        const nSx = 1 - nBreath * 0.014;
-        const nSy = 1 + nBreath * 0.022;
-        const nLean = Math.sin(t * 1.15) * 0.018;
-
-        // Grounded stone contact shadow
-        ctx.save();
-        ctx.fillStyle = 'rgba(6, 4, 10, 0.62)';
-        ctx.beginPath();
-        ctx.ellipse(nCx + 4, nFootY - 2, 66, 14, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        // Subtle crimson wind-gust wisps streaming off Nopang's existing painted cape edge (no duplicate cape!)
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        for (let k = 0; k < 3; k++) {
-          const ph = (t * 0.85 + k * 0.33) % 1;
-          const wx0 = nCx - 66 - ph * 46;
-          const wy0 = nFootY - 72 + k * 14 + Math.sin(t * 5.2 + k * 1.8) * 6;
-          const wa = Math.sin(ph * Math.PI) * (0.28 + leftInt * 0.22);
-          ctx.strokeStyle = `rgba(255, 118, 68, ${wa})`;
-          ctx.lineWidth = 2.0 - ph * 1.2;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(wx0 + 24, wy0);
-          ctx.quadraticCurveTo(wx0 + 8, wy0 - 5, wx0 - 14, wy0 + 3);
-          ctx.stroke();
-        }
-        ctx.restore();
-
-        // Nopang ambient-graded crisp sprite with volume-preserving breathing & subtle ready-stance sway
-        ctx.save();
-        ctx.translate(nCx, nFootY);
-        ctx.rotate(nLean);
-        ctx.scale(nSx, nSy);
-        ctx.drawImage(nopImg, -nW / 2, -nH, nW, nH);
-        ctx.restore();
-
-        // Periodic metallic glint sweeping along Nopang's greatsword & golden shield star pulse
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const shieldA = 0.16 + 0.14 * Math.sin(t * 2.6 + 1.1);
-        const sg = ctx.createRadialGradient(nCx + 52, nFootY - 102, 4, nCx + 52, nFootY - 102, 44);
-        sg.addColorStop(0, `rgba(255, 224, 118, ${shieldA})`);
-        sg.addColorStop(1, 'rgba(255, 180, 48, 0)');
-        ctx.fillStyle = sg;
-        ctx.beginPath();
-        ctx.arc(nCx + 52, nFootY - 102, 44, 0, Math.PI * 2);
-        ctx.fill();
-
-        const glintCycle = (t * 0.34) % 1;
-        if (glintCycle < 0.24) {
-          const gp = glintCycle / 0.24;
-          const gx = nCx - 16 + gp * 84;
-          const gy = nFootY - 72 + gp * 26 + nBreath * 2;
-          const ga = Math.sin(gp * Math.PI) * 0.88;
-          ctx.translate(gx, gy);
-          ctx.fillStyle = `rgba(242, 252, 255, ${ga})`;
-          ctx.beginPath();
-          ctx.moveTo(-22, 0); ctx.lineTo(0, -3.5); ctx.lineTo(22, 0); ctx.lineTo(0, 3.5); ctx.fill();
-          ctx.beginPath();
-          ctx.moveTo(0, -16); ctx.lineTo(2.8, 0); ctx.lineTo(0, 16); ctx.lineTo(-2.8, 0); ctx.fill();
-        }
-        ctx.restore();
-      }
-
-      // 8. Wonder Flower pulsing cyan-violet aura & rising wisps (~558, 492) + Gold coin sparkles
+      // 5. Living Character Overlays — Lord Malakor (pulsing molten core & eyes synced with breathM)
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      const eyeGlow = 0.45 + 0.35 * Math.sin(t * 3.8);
+      const malEyeY = breathM * 3.2;
+      for (const [ex, ey] of [[926, 212], [947, 215]]) {
+        const eg = ctx.createRadialGradient(ex - VW / 2, ey + malEyeY - VH / 2, 1, ex - VW / 2, ey + malEyeY - VH / 2, 16);
+        eg.addColorStop(0, `rgba(255, 235, 140, ${eyeGlow})`);
+        eg.addColorStop(0.45, `rgba(255, 88, 28, ${eyeGlow * 0.7})`);
+        eg.addColorStop(1, 'rgba(255, 40, 10, 0)');
+        ctx.fillStyle = eg;
+        ctx.beginPath();
+        ctx.arc(ex - VW / 2, ey + malEyeY - VH / 2, 16, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const coreA = 0.24 + 0.14 * breathM;
+      const coreG = ctx.createRadialGradient(955 - VW / 2, 345 + breathM * 4 - VH / 2, 8, 955 - VW / 2, 345 + breathM * 4 - VH / 2, 82);
+      coreG.addColorStop(0, `rgba(255, 120, 36, ${coreA})`);
+      coreG.addColorStop(0.6, `rgba(210, 32, 24, ${coreA * 0.5})`);
+      coreG.addColorStop(1, 'rgba(180, 10, 10, 0)');
+      ctx.fillStyle = coreG;
+      ctx.beginPath();
+      ctx.arc(955 - VW / 2, 345 + breathM * 4 - VH / 2, 82, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 6. Living Character Overlays — Nopang (hair tips wind wisps, fluttering cape strands, cyan eyes, shield runes, sword glint)
+      ctx.save();
+      const wind = Math.sin(t * 4.8);
+      const wind2 = Math.cos(t * 5.9);
+      // Fluttering dark hair lock accents near Nopang's spikes
+      ctx.strokeStyle = 'rgba(28, 34, 52, 0.75)';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(352 - VW / 2, 236 - VH / 2);
+      ctx.quadraticCurveTo(324 - VW / 2, 224 + wind * 6 - VH / 2, 304 - VW / 2, 232 + wind2 * 9 - VH / 2);
+      ctx.moveTo(372 - VW / 2, 206 - VH / 2);
+      ctx.quadraticCurveTo(346 - VW / 2, 188 + wind2 * 6 - VH / 2, 322 - VW / 2, 194 + wind * 8 - VH / 2);
+      ctx.stroke();
+
+      // Animated wind-blown red cape ribbons
+      ctx.fillStyle = 'rgba(148, 22, 28, 0.48)';
+      ctx.beginPath();
+      ctx.moveTo(272 - VW / 2, 315 - VH / 2);
+      ctx.quadraticCurveTo(212 - VW / 2, 286 + wind * 15 - VH / 2, 148 - VW / 2, 284 + wind2 * 19 - VH / 2);
+      ctx.quadraticCurveTo(205 - VW / 2, 322 + wind * 11 - VH / 2, 268 - VW / 2, 342 - VH / 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 6b. Nopang glowing cyan eyes & shield runes
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const nEyeA = 0.42 + 0.28 * Math.sin(t * 3.1);
+      const nEyeY = breathN * 1.8;
+      for (const [nx, ny] of [[422, 303], [456, 304]]) {
+        const ng = ctx.createRadialGradient(nx - VW / 2, ny + nEyeY - VH / 2, 1, nx - VW / 2, ny + nEyeY - VH / 2, 16);
+        ng.addColorStop(0, `rgba(170, 248, 255, ${nEyeA})`);
+        ng.addColorStop(0.5, `rgba(56, 200, 255, ${nEyeA * 0.55})`);
+        ng.addColorStop(1, 'rgba(30, 140, 255, 0)');
+        ctx.fillStyle = ng;
+        ctx.beginPath();
+        ctx.arc(nx - VW / 2, ny + nEyeY - VH / 2, 16, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const runeA = 0.22 + 0.16 * Math.sin(t * 2.5 + 1.2);
+      const rg = ctx.createRadialGradient(538 - breathN * 2.5 - VW / 2, 470 + Math.cos(t * 2.25) * 3 - VH / 2, 4, 538 - breathN * 2.5 - VW / 2, 470 + Math.cos(t * 2.25) * 3 - VH / 2, 56);
+      rg.addColorStop(0, `rgba(110, 232, 255, ${runeA})`);
+      rg.addColorStop(1, 'rgba(40, 170, 255, 0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(538 - breathN * 2.5 - VW / 2, 470 + Math.cos(t * 2.25) * 3 - VH / 2, 56, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 6c. Periodic metallic glint sweeping along Nopang's greatsword blade
+      const glintCycle = (t * 0.36) % 1;
+      if (glintCycle < 0.26) {
+        const gp = glintCycle / 0.26;
+        const gx = (375 + gp * 228) - VW / 2;
+        const gy = (242 - gp * 88 + breathN * 3.5) - VH / 2;
+        const ga = Math.sin(gp * Math.PI) * 0.85;
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.fillStyle = `rgba(240, 252, 255, ${ga})`;
+        ctx.beginPath();
+        ctx.moveTo(-26, 0); ctx.lineTo(0, -4); ctx.lineTo(26, 0); ctx.lineTo(0, 4); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(0, -18); ctx.lineTo(3, 0); ctx.lineTo(0, 18); ctx.lineTo(-3, 0); ctx.fill();
+        ctx.restore();
+      }
+
+      // 6d. Wonder Flower pulsing cyan aura & rising wisps (~210, 595)
       const flPulse = 0.28 + 0.16 * Math.sin(t * 2.8);
-      const fg = ctx.createRadialGradient(558 - VW / 2, 492 - VH / 2, 4, 558 - VW / 2, 492 - VH / 2, 68);
+      const fg = ctx.createRadialGradient(210 - VW / 2, 595 - VH / 2, 4, 210 - VW / 2, 595 - VH / 2, 74);
       fg.addColorStop(0, `rgba(130, 250, 255, ${flPulse})`);
       fg.addColorStop(0.55, `rgba(120, 90, 255, ${flPulse * 0.45})`);
       fg.addColorStop(1, 'rgba(80, 40, 200, 0)');
       ctx.fillStyle = fg;
       ctx.beginPath();
-      ctx.arc(558 - VW / 2, 492 - VH / 2, 68, 0, Math.PI * 2);
+      ctx.arc(210 - VW / 2, 595 - VH / 2, 74, 0, Math.PI * 2);
       ctx.fill();
       for (const w of this._titleWisps) {
-        const wx = w.x + Math.sin(t * 2.4 + w.phase) * 12 - VW / 2;
+        const wx = w.x + Math.sin(t * 2.4 + w.phase) * 14 - VW / 2;
         const wy = w.y - VH / 2;
         const wa = Math.sin(w.life * Math.PI) * 0.85;
         ctx.fillStyle = `rgba(145, 245, 255, ${wa})`;
@@ -1074,19 +866,21 @@
         ctx.arc(wx, wy, w.r, 0, Math.PI * 2);
         ctx.fill();
       }
+
+      // 6e. Gold coin & blade star sparkles
       for (const sp of this._titleSparkles) {
         const sa = Math.pow(Math.max(0, Math.sin(t * 2.6 + sp.ph)), 6);
         if (sa < 0.08) continue;
-        const sx = sp.x - VW / 2, sy = sp.y - VH / 2, sz = 6.5 + sa * 7.5;
+        const sx = sp.x - VW / 2, sy = sp.y - VH / 2, sz = 7 + sa * 8;
         ctx.fillStyle = `rgba(255, 242, 168, ${sa * 0.9})`;
         ctx.beginPath();
-        ctx.moveTo(sx - sz, sy); ctx.lineTo(sx, sy - 1.5); ctx.lineTo(sx + sz, sy); ctx.lineTo(sx, sy + 1.5); ctx.fill();
+        ctx.moveTo(sx - sz, sy); ctx.lineTo(sx, sy - 1.6); ctx.lineTo(sx + sz, sy); ctx.lineTo(sx, sy + 1.6); ctx.fill();
         ctx.beginPath();
-        ctx.moveTo(sx, sy - sz); ctx.lineTo(sx + 1.5, sy); ctx.lineTo(sx, sy + sz); ctx.lineTo(sx - 1.5, sy); ctx.fill();
+        ctx.moveTo(sx, sy - sz); ctx.lineTo(sx + 1.6, sy); ctx.lineTo(sx, sy + sz); ctx.lineTo(sx - 1.6, sy); ctx.fill();
       }
       ctx.restore();
 
-      // 9. Drifting Low Valley Mist
+      // 7. Drifting Low Valley Mist
       ctx.save();
       for (const ms of this._titleMist) {
         const mx = ms.x - VW / 2, my = ms.y - VH / 2;
@@ -1430,7 +1224,7 @@
       if (pCanvas) this.art.renderPortrait(pCanvas, cur.portrait || 'nopang', this.images);
       if (cs.mode === 'full' && cur.sceneKey) {
         const sCanvas = document.getElementById('cutscene-stage-canvas');
-        if (sCanvas) this.art.renderCutsceneStage(sCanvas, cur.sceneKey, this.images, this.time);
+        if (sCanvas) this.art.renderCutsceneStage(sCanvas, cur.sceneKey, this.images, this.time, cur.portrait || '');
       }
     }
 
@@ -1517,6 +1311,11 @@
 
       const spawnPt = (fromCheckpoint && src.checkpoint) ? src.checkpoint : src.spawn;
       const armor = this.getArmor();
+      const activeRune = this.overworld ? this.overworld.equippedBadgeId : 'wind';
+      this._bloodKills = 0;
+      if (activeRune === 'hellfire' && !fromCheckpoint) {
+        this.rpg.magicCount = Math.max(this.rpg.magicCount, 5) + 3;
+      }
       this.player = {
         x: spawnPt.x,
         y: spawnPt.y,
@@ -1533,7 +1332,7 @@
         airJumpsLeft: 0,
         hp: armor.maxHp,
         maxHp: armor.maxHp,
-        silverShield: false,
+        silverShield: activeRune === 'aegis',
         invuln: 0,
         magicCooldown: 0,
         comboStep: 0,
@@ -2221,7 +2020,7 @@
         const cur = cs.entries[cs.idx];
         const sCanvas = document.getElementById('cutscene-stage-canvas');
         if (sCanvas && cur && cur.sceneKey) {
-          this.art.renderCutsceneStage(sCanvas, cur.sceneKey, this.images, this.time);
+          this.art.renderCutsceneStage(sCanvas, cur.sceneKey, this.images, this.time, cur.portrait || '');
         }
       }
     }
@@ -2378,10 +2177,11 @@
       // Guard / Just-Guard (Shift always guards; Down guards ONLY on solid ground when not dropping!)
       const guardInput = this.keys.guard || (this.keys.down && !standingOnOneWay && p.dropThroughTimer <= 0);
       const justGuardPress = this._justPressed('guard') || (this._justPressed('down') && !standingOnOneWay && p.dropThroughTimer <= 0);
+      const activeRune = this.overworld ? this.overworld.equippedBadgeId : 'wind';
       if (justGuardPress && p.slashTimer <= 0) {
         p.isGuarding = true;
         if (p.parryCooldown <= 0) {
-          p.justGuardTimer = 0.20;
+          p.justGuardTimer = activeRune === 'aegis' ? 0.30 : 0.20;
           p.parryCooldown = 0.36;
         }
         p.guardExpand = 0.25;
@@ -2398,7 +2198,8 @@
 
       // Horizontal Movement
       const guardMult = p.isGuarding ? 0.35 : 1.0;
-      const maxSpd = boots.speed * frenzyMult * (isGiant ? 1.2 : 1.0) * guardMult;
+      const windSpdMult = activeRune === 'wind' ? 1.18 : 1.0;
+      const maxSpd = boots.speed * frenzyMult * windSpdMult * (isGiant ? 1.2 : 1.0) * guardMult;
       const accel = p.onGround ? 2500 : 1700;
       if (this.keys.left && !this.keys.right) {
         p.vx = Math.max(-maxSpd, p.vx - accel * dt);
@@ -2424,7 +2225,8 @@
 
       if (p.jumpBuffer > 0) {
         if (p.coyote > 0) {
-          p.vy = -boots.jump * (isLowGrav ? 1.08 : 1.0);
+          const windJumpMult = activeRune === 'wind' ? 1.08 : 1.0;
+          p.vy = -boots.jump * windJumpMult * (isLowGrav ? 1.08 : 1.0);
           p.onGround = false;
           p.coyote = 0; p.jumpBuffer = 0;
           p.scaleX = 0.82; p.scaleY = 1.22;
@@ -2545,7 +2347,7 @@
           if (this.boss && this.boss.alive && aabb(strikeBox, this.boss)) {
             hitAny = true;
             this.vfx.spawnThunderBolt(this.boss.x + this.boss.w / 2, this.camY, this.boss.y + this.boss.h);
-            this._damageBoss(5, false); // Boss thunder cap = 5 dmg (MAJ-05)
+            this._damageBoss(activeRune === 'hellfire' ? 7 : 5, false);
           }
           if (!hitAny) {
             const tx = p.x + p.facing * 210;
@@ -2560,7 +2362,7 @@
             y: p.y + 18,
             w: 32, h: 32,
             vx: p.facing * 580, vy: -90,
-            dmg: 3, bounces: 3, life: 2.2,
+            dmg: activeRune === 'hellfire' ? 4 : 3, bounces: 3, life: 2.2,
             trail: []
           });
         }
@@ -3246,6 +3048,18 @@
         this.audio.play('stomp', 0.65);
         this._spawnCoinBurst(e.x + e.w / 2, e.y + e.h / 2, e.gold);
         this._spawnParticles(e.x + e.w / 2, e.y + e.h / 2, '#ff4d4d', 24, 310);
+        // Blood Rune Badge: heal +1 HP every 4 enemy kills!
+        if (this.overworld && this.overworld.equippedBadgeId === 'blood' && this.player) {
+          this._bloodKills = (this._bloodKills || 0) + 1;
+          if (this._bloodKills >= 4) {
+            this._bloodKills = 0;
+            if (this.player.hp < this.player.maxHp) {
+              this.player.hp++;
+              this.audio.play('legendaryDrop', 0.55);
+              this.vfx.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 16, '+1 HP 🩸', '#ff6b8b', 'crit');
+            }
+          }
+        }
       }
     }
 
@@ -4051,12 +3865,20 @@
         petHud.classList.add('hidden');
       }
 
-      // Live World Mechanic HUD Badge (Worlds 2~6 & W1-5/1-6)
+      // Live World Mechanic + Active Diablo Rune Badge HUD Pill
       const mechHud = document.getElementById('world-mechanic-hud');
       if (mechHud) {
-        if (this.state === 'playing' && this.stage && this.stage.mechanicHint) {
-          mechHud.classList.remove('hidden');
-          mechHud.textContent = `⚡ ${this.stage.code} 기믹: ${this.stage.mechanicHint}`;
+        if (this.state === 'playing' && this.stage) {
+          const eq = this.overworld ? this.overworld.getEquippedBadge() : null;
+          const runeTxt = eq ? `${eq.icon} ${eq.name}` : '';
+          const mechTxt = this.stage.mechanicHint ? `${this.stage.code} · ${this.stage.mechanicHint}` : '';
+          const combined = [runeTxt, mechTxt].filter(Boolean).join('  |  ');
+          if (combined) {
+            mechHud.classList.remove('hidden');
+            mechHud.textContent = combined;
+          } else {
+            mechHud.classList.add('hidden');
+          }
         } else {
           mechHud.classList.add('hidden');
         }

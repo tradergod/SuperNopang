@@ -1038,91 +1038,461 @@
       ctx.restore();
     }
 
-    // === CUTSCENE BACKDROP STAGE & CHARACTER PORTRAITS ===
-    renderCutsceneStage(canvas, sceneKey, images, time) {
+    // === CINEMATIC STORY CUTSCENE RENDERER (PROLOGUE & ENDING — 92+ ANIME CRAFT) ===
+    _getGradedActor(cacheKey, img, tintColor, rimColor, rimSide = 'left') {
+      if (!img) return null;
+      if (!tintColor && !rimColor) return img;
+      if (!this._gradedActorCache) this._gradedActorCache = {};
+      if (this._gradedActorCache[cacheKey]) return this._gradedActorCache[cacheKey];
+      const w = img.naturalWidth || img.width || 256;
+      const h = img.naturalHeight || img.height || 256;
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0, w, h);
+      g.globalCompositeOperation = 'source-atop';
+      if (tintColor) {
+        g.fillStyle = tintColor;
+        g.fillRect(0, 0, w, h);
+      }
+      if (rimColor) {
+        const rg = rimSide === 'right'
+          ? g.createLinearGradient(w, 0, w * 0.52, 0)
+          : (rimSide === 'top'
+            ? g.createLinearGradient(0, 0, 0, h * 0.55)
+            : g.createLinearGradient(0, 0, w * 0.48, 0));
+        rg.addColorStop(0, rimColor);
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = rg;
+        g.fillRect(0, 0, w, h);
+      }
+      this._gradedActorCache[cacheKey] = c;
+      return c;
+    }
+
+    _drawCutsceneWedgeLines(ctx, cx, cy, W, H, time, count, innerR, color) {
+      // Irregular-angle, irregular-width filled wedge concentration lines stepped on 12fps (twos)
+      const step = Math.floor(time * 12);
+      const maxR = Math.hypot(W, H);
+      ctx.save();
+      ctx.fillStyle = color;
+      for (let i = 0; i < count; i++) {
+        const h1 = Math.sin(i * 127.1 + step * 31.7) * 43758.5453;
+        const r1 = h1 - Math.floor(h1);
+        const h2 = Math.sin(i * 269.5 + step * 17.3) * 43758.5453;
+        const r2 = h2 - Math.floor(h2);
+        const ang = (i / count) * Math.PI * 2 + (r1 - 0.5) * (Math.PI * 2 / count) * 0.85;
+        const ir = innerR * (0.78 + r2 * 0.52);
+        const spread = 0.006 + r1 * 0.016;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * ir, cy + Math.sin(ang) * ir);
+        ctx.lineTo(cx + Math.cos(ang - spread) * maxR, cy + Math.sin(ang - spread) * maxR);
+        ctx.lineTo(cx + Math.cos(ang + spread) * maxR, cy + Math.sin(ang + spread) * maxR);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawCutsceneCrescentSlash(ctx, cx, cy, radius, sweepProg, time) {
+      // Real filled 2-layer tapered crescent slash polygon that sweeps across on a 2.2s cycle + sparks
+      if (sweepProg <= 0 || sweepProg >= 1) return;
+      const startAng = -Math.PI * 0.92 + Math.max(0, sweepProg - 0.35) * Math.PI * 1.15;
+      const endAng = -Math.PI * 0.92 + Math.min(1, sweepProg * 1.25) * Math.PI * 1.28;
+      if (endAng <= startAng + 0.05) return;
+      const fade = Math.sin(sweepProg * Math.PI);
+      const segs = 22;
+
+      const drawLayer = (maxThick, fillStyle) => {
+        const outer = [], inner = [];
+        for (let i = 0; i <= segs; i++) {
+          const u = i / segs;
+          const a = startAng + (endAng - startAng) * u;
+          const taper = Math.pow(Math.sin(u * Math.PI), 0.72) * maxThick;
+          outer.push([cx + Math.cos(a) * (radius + taper * 0.55), cy + Math.sin(a) * (radius + taper * 0.55)]);
+          inner.push([cx + Math.cos(a) * (radius - taper * 0.45), cy + Math.sin(a) * (radius - taper * 0.45)]);
+        }
+        ctx.fillStyle = fillStyle;
+        ctx.beginPath();
+        ctx.moveTo(outer[0][0], outer[0][1]);
+        for (let i = 1; i <= segs; i++) ctx.lineTo(outer[i][0], outer[i][1]);
+        for (let i = segs; i >= 0; i--) ctx.lineTo(inner[i][0], inner[i][1]);
+        ctx.closePath();
+        ctx.fill();
+      };
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      drawLayer(34, `rgba(56, 212, 255, ${0.58 * fade})`);
+      drawLayer(14, `rgba(240, 252, 255, ${0.92 * fade})`);
+      // Trailing sword-edge sparks at leading tip
+      for (let k = 0; k < 6; k++) {
+        const ka = endAng - k * 0.14;
+        const kr = radius + Math.sin(time * 24 + k * 2.1) * 16;
+        ctx.fillStyle = k % 2 === 0 ? `rgba(255, 248, 195, ${0.85 * fade})` : `rgba(126, 242, 255, ${0.75 * fade})`;
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(ka) * kr, cy + Math.sin(ka) * kr, 2.6 - k * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawCutsceneActor(ctx, img, cx, footY, targetH, opts = {}) {
+      if (!img) return;
+      const {
+        flip = false,
+        breathAmp = 0.022,
+        breathSpd = 2.3,
+        hoverAmp = 0,
+        hoverSpd = 1.8,
+        leanAmp = 0.015,
+        time = 0,
+        phase = 0,
+        shadow = true,
+        glowColor = null,
+        glowRadius = 68,
+        alpha = 1,
+        gradeKey = null,
+        tintColor = null,
+        rimColor = null,
+        rimSide = 'left',
+        speaking = false
+      } = opts;
+      const drawImg = gradeKey ? this._getGradedActor(gradeKey, img, tintColor, rimColor, rimSide) : img;
+      const spScale = speaking ? 1.048 : 1.0;
+      const h = targetH * spScale;
+      const w = h * (drawImg.width / Math.max(1, drawImg.height));
+      const br = Math.sin(time * breathSpd + phase);
+      const hv = hoverAmp ? Math.sin(time * hoverSpd + phase) * hoverAmp : 0;
+      const sx = (flip ? -1 : 1) * (1 - br * breathAmp * 0.65);
+      const sy = 1 + br * breathAmp;
+      const lean = Math.sin(time * 1.15 + phase) * leanAmp;
+
+      if (shadow) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(6, 3, 12, 0.54)';
+        const shScale = Math.max(0.65, 1 - hv * 0.014);
+        ctx.beginPath();
+        ctx.ellipse(cx, footY - 2, w * 0.34 * shScale, 10 * shScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      if (glowColor || speaking) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const gr = glowRadius * (speaking ? 1.24 : 1.0);
+        const col = glowColor || 'rgba(255, 224, 138, 0.24)';
+        const g = ctx.createRadialGradient(cx, footY - h * 0.5 + hv, 6, cx, footY - h * 0.5 + hv, gr);
+        g.addColorStop(0, col);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, footY - h * 0.5 + hv, gr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(cx, footY + hv);
+      ctx.rotate(lean);
+      ctx.scale(sx, sy);
+      ctx.drawImage(drawImg, -w / 2, -h, w, h);
+      ctx.restore();
+    }
+
+    _drawCutsceneBackdrop(ctx, img, W, H, zoom, panX, panY, tintOverlay) {
+      if (img && img.width > 0) {
+        const iw = img.width, ih = img.height;
+        const baseScale = Math.max(W / iw, H / ih) * zoom;
+        const dw = iw * baseScale, dh = ih * baseScale;
+        ctx.drawImage(img, (W - dw) / 2 + panX, (H - dh) / 2 + panY, dw, dh);
+      } else {
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, '#1a1026'); g.addColorStop(1, '#08050d');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+      }
+      if (tintOverlay) {
+        ctx.fillStyle = tintOverlay;
+        ctx.fillRect(0, 0, W, H);
+      }
+    }
+
+    _drawCutsceneParticles(ctx, W, H, time, mode) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const count = mode === 'eclipse' ? 36 : 28;
+      for (let i = 0; i < count; i++) {
+        const seed = i * 79.31;
+        if (mode === 'golden') {
+          const px = ((seed * 17 + time * (16 + (i % 5) * 6)) % (W + 60)) - 30;
+          const py = H - ((seed * 23 + time * (22 + (i % 4) * 10)) % (H + 40));
+          const r = 1.6 + (i % 4) * 0.9;
+          const a = 0.32 + 0.35 * Math.sin(time * 2.6 + seed);
+          ctx.fillStyle = i % 3 === 0 ? `rgba(180, 248, 255, ${a})` : `rgba(255, 232, 148, ${a})`;
+          ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+        } else if (mode === 'eclipse') {
+          const px = W - ((seed * 19 + time * (68 + (i % 5) * 26)) % (W + 80)) + 40;
+          const py = ((seed * 13 + time * (32 + (i % 3) * 18)) % (H + 40)) - 20;
+          const a = 0.45 + 0.35 * Math.sin(time * 5.2 + seed);
+          ctx.strokeStyle = i % 2 === 0 ? `rgba(255, 78, 42, ${a})` : `rgba(255, 198, 92, ${a * 0.85})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 14, py - 5); ctx.stroke();
+        } else if (mode === 'forge') {
+          const px = ((seed * 29 + Math.sin(time * 2.2 + seed) * 28) % W + W) % W;
+          const py = H - ((seed * 31 + time * (48 + (i % 5) * 18)) % (H + 30));
+          const r = 1.4 + (i % 3) * 1.1;
+          const a = 0.42 + 0.45 * Math.sin(time * 6.4 + seed);
+          ctx.fillStyle = i % 3 === 0 ? `rgba(255, 244, 175, ${a})` : `rgba(255, 112, 32, ${a})`;
+          ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+        } else {
+          const px = ((seed * 21 - time * (165 + (i % 4) * 55)) % (W + 120) + (W + 120)) % (W + 120) - 60;
+          const py = (seed * 37) % H;
+          const a = 0.24 + 0.25 * Math.sin(time * 4.0 + seed);
+          ctx.strokeStyle = i % 2 === 0 ? `rgba(126, 242, 255, ${a})` : `rgba(255, 212, 128, ${a})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 34, py + 7); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    renderCutsceneStage(canvas, sceneKey, images, time, activePortrait = '') {
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
       const W = canvas.width, H = canvas.height;
-      ctx.clearRect(0, 0, W, H);
-
-      const isEnding = sceneKey.startsWith('ending');
-      const isEclipse = sceneKey === 'prologue_2';
-
-      // Sky Backdrop
-      const sky = ctx.createLinearGradient(0, 0, 0, H);
-      if (sceneKey === 'prologue_1') {
-        sky.addColorStop(0, '#3b2848'); sky.addColorStop(0.5, '#7c4d3a'); sky.addColorStop(1, '#1e1424');
-      } else if (isEclipse) {
-        sky.addColorStop(0, '#2b050d'); sky.addColorStop(0.55, '#6b0f1e'); sky.addColorStop(1, '#11060c');
-      } else if (isEnding) {
-        sky.addColorStop(0, '#1e3a5f'); sky.addColorStop(0.5, '#d97706'); sky.addColorStop(1, '#fef08a');
-      } else {
-        sky.addColorStop(0, '#120a1c'); sky.addColorStop(0.6, '#26142e'); sky.addColorStop(1, '#09060e');
+      if (this._lastCutsceneKey !== sceneKey) {
+        this._lastCutsceneKey = sceneKey;
+        this._cutsceneStartTime = time;
       }
-      ctx.fillStyle = sky;
+      const localT = Math.max(0, time - (this._cutsceneStartTime || 0));
+      const easeOut = 1 - Math.pow(1 - Math.min(1, localT / 4.5), 3);
+      const fadeIn = Math.min(1, localT / 0.42);
+      const floorY = H - 38; // Cleanly above the 22px bottom letterbox bar!
+
+      ctx.clearRect(0, 0, W, H);
+      ctx.save();
+
+      // Entrance camera shake on Eclipse arrival (prologue_2)
+      if (sceneKey === 'prologue_2' && localT < 0.75) {
+        const amp = (1 - localT / 0.75) * 9;
+        ctx.translate(Math.sin(time * 58) * amp, Math.cos(time * 64) * amp * 0.7);
+      }
+
+      if (sceneKey === 'prologue_1') {
+        this._drawCutsceneBackdrop(ctx, images.cine_stage1 || images.bg_stage1, W, H, 1.05 + easeOut * 0.08, -12 + easeOut * 24, -6, 'rgba(62, 34, 24, 0.34)');
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 4; i++) {
+          const rx = W * (0.24 + i * 0.17) + Math.sin(time * 0.45 + i) * 16;
+          const rg = ctx.createLinearGradient(rx, 0, rx + 95, H);
+          rg.addColorStop(0, `rgba(255, 232, 152, ${0.15 + 0.05 * Math.sin(time * 1.4 + i)})`);
+          rg.addColorStop(1, 'rgba(255, 210, 120, 0)');
+          ctx.fillStyle = rg;
+          ctx.beginPath(); ctx.moveTo(rx - 22, 0); ctx.lineTo(rx + 28, 0); ctx.lineTo(rx + 125, H); ctx.lineTo(rx + 24, H); ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+        const fl = ctx.createLinearGradient(0, H - 96, 0, H);
+        fl.addColorStop(0, 'rgba(18, 12, 24, 0)'); fl.addColorStop(1, 'rgba(12, 7, 16, 0.88)');
+        ctx.fillStyle = fl; ctx.fillRect(0, H - 96, W, 96);
+
+        this._drawCutsceneActor(ctx, images.nopang_idle, W * 0.34, floorY, 154, {
+          time, breathAmp: 0.022, glowColor: 'rgba(126, 242, 255, 0.22)', glowRadius: 72,
+          gradeKey: 'p1_nopang', tintColor: 'rgba(54, 28, 16, 0.16)', rimColor: 'rgba(255, 224, 148, 0.32)', rimSide: 'top',
+          speaking: activePortrait === 'nopang'
+        });
+        this._drawCutsceneActor(ctx, images.princess_freed, W * 0.65, floorY, 160, {
+          time, phase: 1.3, breathAmp: 0.018, hoverAmp: 2.5, glowColor: 'rgba(255, 232, 148, 0.30)', glowRadius: 86,
+          gradeKey: 'p1_seraphina', tintColor: 'rgba(54, 28, 16, 0.14)', rimColor: 'rgba(255, 238, 168, 0.34)', rimSide: 'top',
+          speaking: activePortrait === 'seraphina_gentle'
+        });
+
+        const starX = W * 0.495, starY = H - 122 + Math.sin(time * 2.8) * 6;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const sg = ctx.createRadialGradient(starX, starY, 3, starX, starY, 44 + Math.sin(time * 4) * 6);
+        sg.addColorStop(0, 'rgba(255, 255, 240, 0.95)');
+        sg.addColorStop(0.4, 'rgba(148, 242, 255, 0.55)');
+        sg.addColorStop(1, 'rgba(120, 180, 255, 0)');
+        ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(starX, starY, 50, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fffef0';
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const ang = (k / 8) * Math.PI * 2 + time * 0.8;
+          const rr = k % 2 === 0 ? 13 : 5;
+          if (k === 0) ctx.moveTo(starX + Math.cos(ang) * rr, starY + Math.sin(ang) * rr);
+          else ctx.lineTo(starX + Math.cos(ang) * rr, starY + Math.sin(ang) * rr);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+        this._drawCutsceneParticles(ctx, W, H, time, 'golden');
+
+      } else if (sceneKey === 'prologue_2') {
+        ctx.save();
+        ctx.translate(W / 2, H / 2);
+        ctx.rotate(-0.022 + easeOut * 0.015);
+        ctx.translate(-W / 2, -H / 2);
+        this._drawCutsceneBackdrop(ctx, images.cine_stage4 || images.title_bg_volcano, W, H, 1.08 + easeOut * 0.10, 14 - easeOut * 28, -8, 'rgba(58, 6, 14, 0.34)');
+        ctx.restore();
+
+        // 44 irregular filled wedge concentration lines stepped at 12fps (twos)
+        this._drawCutsceneWedgeLines(ctx, W * 0.50, H * 0.36, W, H, time, 44, 155, 'rgba(22, 2, 6, 0.42)');
+
+        this._drawCutsceneActor(ctx, images.boss_malakor, W * 0.73, floorY + 2, 254, {
+          time, hoverAmp: 9, hoverSpd: 2.1, breathAmp: 0.028, shadow: false,
+          glowColor: 'rgba(255, 68, 28, 0.38)', glowRadius: 132,
+          gradeKey: 'p2_malakor', tintColor: 'rgba(48, 8, 16, 0.24)', rimColor: 'rgba(255, 96, 42, 0.42)', rimSide: 'left',
+          speaking: activePortrait === 'malakor'
+        });
+        this.renderPrincessAltar(ctx, W * 0.47, H * 0.44, false, 0, time, false, images);
+        this._drawCutsceneActor(ctx, images.nopang_idle, W * 0.21, floorY, 146, {
+          time, breathAmp: 0.025, leanAmp: 0.025, glowColor: 'rgba(126, 242, 255, 0.24)', glowRadius: 68,
+          gradeKey: 'p2_nopang', tintColor: 'rgba(46, 10, 18, 0.26)', rimColor: 'rgba(255, 86, 54, 0.36)', rimSide: 'right',
+          speaking: activePortrait === 'nopang'
+        });
+
+        // 6-segment Silver Star comet trail arcing from Seraphina -> Nopang + shoulder brand impact flash!
+        const arcU = (time * 0.52) % 1;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let k = 5; k >= 0; k--) {
+          const u = Math.max(0, arcU - k * 0.045);
+          const tx = W * (0.46 - u * 0.24);
+          const ty = H * (0.47 + u * 0.21) - Math.sin(u * Math.PI) * 38;
+          const ta = (1 - k / 6) * 0.72;
+          const tr = (1 - k / 6) * 14 + 3;
+          const tg = ctx.createRadialGradient(tx, ty, 1, tx, ty, tr);
+          tg.addColorStop(0, `rgba(255, 255, 240, ${ta})`);
+          tg.addColorStop(0.5, `rgba(110, 235, 255, ${ta * 0.65})`);
+          tg.addColorStop(1, 'rgba(80, 160, 255, 0)');
+          ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(tx, ty, tr, 0, Math.PI * 2); ctx.fill();
+        }
+        // Spinning 8-point silver star core
+        const sx = W * (0.46 - arcU * 0.24);
+        const sy = H * (0.47 + arcU * 0.21) - Math.sin(arcU * Math.PI) * 38;
+        ctx.fillStyle = '#fffef4';
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const ang = (k / 8) * Math.PI * 2 + time * 4.5;
+          const rr = k % 2 === 0 ? 11 : 4;
+          if (k === 0) ctx.moveTo(sx + Math.cos(ang) * rr, sy + Math.sin(ang) * rr);
+          else ctx.lineTo(sx + Math.cos(ang) * rr, sy + Math.sin(ang) * rr);
+        }
+        ctx.closePath(); ctx.fill();
+        // Shoulder brand impact flash pulse when star arrives at Nopang (arcU > 0.86)
+        if (arcU > 0.86) {
+          const imp = Math.sin(((arcU - 0.86) / 0.14) * Math.PI);
+          const ix = W * 0.215, iy = floorY - 96;
+          const ig = ctx.createRadialGradient(ix, iy, 2, ix, iy, 54 * imp + 12);
+          ig.addColorStop(0, `rgba(255, 255, 245, ${imp * 0.95})`);
+          ig.addColorStop(0.45, `rgba(110, 240, 255, ${imp * 0.65})`);
+          ig.addColorStop(1, 'rgba(60, 140, 255, 0)');
+          ctx.fillStyle = ig; ctx.beginPath(); ctx.arc(ix, iy, 66, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+
+        if (Math.sin(time * 3.7) > 0.94) {
+          ctx.fillStyle = 'rgba(255, 190, 180, 0.22)';
+          ctx.fillRect(0, 0, W, H);
+        }
+        this._drawCutsceneParticles(ctx, W, H, time, 'eclipse');
+
+      } else if (sceneKey === 'prologue_3') {
+        this._drawCutsceneBackdrop(ctx, images.bg_world4_forge || images.cine_stage2, W, H, 1.06 + easeOut * 0.07, -14 + easeOut * 22, 0, 'rgba(34, 12, 8, 0.36)');
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const fPulse = 0.36 + 0.14 * Math.sin(time * 5.2);
+        const fg = ctx.createRadialGradient(W * 0.26, H * 0.72, 16, W * 0.26, H * 0.72, 240);
+        fg.addColorStop(0, `rgba(255, 188, 72, ${fPulse})`);
+        fg.addColorStop(0.5, `rgba(255, 78, 22, ${fPulse * 0.55})`);
+        fg.addColorStop(1, 'rgba(180, 24, 10, 0)');
+        ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(W * 0.26, H * 0.72, 240, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        if (images.item_sword) {
+          this._drawCutsceneActor(ctx, images.item_sword, W * 0.33, floorY - 46, 126, {
+            time, hoverAmp: 6, hoverSpd: 2.6, breathAmp: 0.01, shadow: false,
+            glowColor: 'rgba(126, 242, 255, 0.44)', glowRadius: 78,
+            speaking: activePortrait === 'godo'
+          });
+        }
+        this._drawCutsceneActor(ctx, images.nopang_idle, W * 0.60, floorY, 162, {
+          time, flip: true, breathAmp: 0.024, glowColor: 'rgba(255, 136, 52, 0.30)', glowRadius: 84,
+          gradeKey: 'p3_nopang', tintColor: 'rgba(42, 16, 8, 0.24)', rimColor: 'rgba(255, 146, 52, 0.44)', rimSide: 'right',
+          speaking: activePortrait === 'nopang'
+        });
+        this._drawCutsceneParticles(ctx, W, H, time, 'forge');
+
+      } else if (sceneKey === 'prologue_4') {
+        this._drawCutsceneBackdrop(ctx, images.title_bg_volcano || images.cine_stage1, W, H, 1.06 + easeOut * 0.11, 16 - easeOut * 30, -10, 'rgba(16, 8, 26, 0.32)');
+        // Real animated sweeping 2-layer tapered crescent sword slash (2.2s cycle)
+        const slashProg = (time % 2.2) / 1.15;
+        this._drawCutsceneCrescentSlash(ctx, W * 0.50, H * 0.54, 134, slashProg, time);
+
+        this._drawCutsceneActor(ctx, images.nopang_slash || images.nopang_idle, W * 0.50, floorY, 186, {
+          time, breathAmp: 0.028, leanAmp: 0.024, glowColor: 'rgba(126, 242, 255, 0.34)', glowRadius: 108,
+          gradeKey: 'p4_nopang', tintColor: 'rgba(24, 12, 28, 0.22)', rimColor: 'rgba(126, 242, 255, 0.36)', rimSide: 'left',
+          speaking: activePortrait === 'nopang'
+        });
+        this._drawCutsceneParticles(ctx, W, H, time, 'resolve');
+
+      } else if (sceneKey === 'ending_1' || sceneKey === 'ending_2') {
+        this._drawCutsceneBackdrop(ctx, images.cine_stage4 || images.cine_stage1, W, H, 1.05 + easeOut * 0.08, 0, -8 + easeOut * 14, 'rgba(160, 96, 28, 0.28)');
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const dg = ctx.createRadialGradient(W * 0.5, H * 0.25, 18, W * 0.5, H * 0.25, 340);
+        dg.addColorStop(0, 'rgba(255, 250, 210, 0.72)');
+        dg.addColorStop(0.5, 'rgba(255, 196, 86, 0.28)');
+        dg.addColorStop(1, 'rgba(255, 180, 60, 0)');
+        ctx.fillStyle = dg; ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+
+        this._drawCutsceneActor(ctx, images.nopang_victory || images.nopang_idle, W * 0.38, floorY, 160, {
+          time, breathAmp: 0.022, glowColor: 'rgba(255, 232, 148, 0.28)', glowRadius: 80,
+          gradeKey: 'e1_nopang', tintColor: 'rgba(64, 34, 12, 0.14)', rimColor: 'rgba(255, 236, 152, 0.36)', rimSide: 'top',
+          speaking: activePortrait === 'nopang'
+        });
+        this.renderPrincessAltar(ctx, W * 0.60, floorY - 82, true, 1, time, false, images);
+        this._drawCutsceneParticles(ctx, W, H, time, 'golden');
+
+      } else {
+        this._drawCutsceneBackdrop(ctx, images.bg_world2_sky || images.cine_stage1, W, H, 1.04 + easeOut * 0.08, -10 + easeOut * 20, -6, 'rgba(140, 82, 24, 0.22)');
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const sunG = ctx.createRadialGradient(W * 0.5, H * 0.28, 16, W * 0.5, H * 0.28, 320);
+        sunG.addColorStop(0, 'rgba(255, 252, 224, 0.85)');
+        sunG.addColorStop(0.45, 'rgba(255, 208, 96, 0.36)');
+        sunG.addColorStop(1, 'rgba(255, 190, 72, 0)');
+        ctx.fillStyle = sunG; ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+
+        this._drawCutsceneActor(ctx, images.nopang_victory || images.nopang_idle, W * 0.37, floorY, 154, {
+          time, breathAmp: 0.022, glowColor: 'rgba(255, 232, 148, 0.26)', glowRadius: 76,
+          gradeKey: 'e3_nopang', tintColor: 'rgba(64, 34, 12, 0.12)', rimColor: 'rgba(255, 238, 156, 0.36)', rimSide: 'top',
+          speaking: activePortrait === 'nopang'
+        });
+        this.renderPrincessAltar(ctx, W * 0.58, floorY - 82, true, 1, time, false, images);
+        this.renderMiniPet(ctx, { id: 'belli', x: W * 0.25, y: floorY - 88, facing: 1, attackAnim: 0 }, time, images);
+        this.renderMiniPet(ctx, { id: 'bony',  x: W * 0.48, y: floorY - 40, facing: 1, guardCooldown: 0 }, time, images);
+        this.renderMiniPet(ctx, { id: 'lulu',  x: W * 0.72, y: floorY - 102, facing: -1, warnTimer: 0 }, time, images);
+        this._drawCutsceneParticles(ctx, W, H, time, 'golden');
+      }
+
+      const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.32, W / 2, H / 2, W * 0.65);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(4,2,8,0.68)');
+      ctx.fillStyle = vig;
       ctx.fillRect(0, 0, W, H);
 
-      // Sun / Crimson Eclipse
-      ctx.save();
-      const sx = W * 0.5, sy = H * 0.34;
-      if (isEclipse || sceneKey === 'prologue_4') {
-        const eg = ctx.createRadialGradient(sx, sy, 36, sx, sy, 150);
-        eg.addColorStop(0, 'rgba(255, 40, 56, 0.85)');
-        eg.addColorStop(0.45, 'rgba(185, 28, 28, 0.35)');
-        eg.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = eg;
-        ctx.beginPath(); ctx.arc(sx, sy, 150, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#090308';
-        ctx.beginPath(); ctx.arc(sx, sy, 48, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#ff3b5c'; ctx.lineWidth = 4; ctx.stroke();
-      } else if (isEnding || sceneKey === 'prologue_1') {
-        const sg = ctx.createRadialGradient(sx, sy, 12, sx, sy, 175);
-        sg.addColorStop(0, 'rgba(255, 250, 210, 0.92)');
-        sg.addColorStop(0.45, 'rgba(251, 191, 36, 0.42)');
-        sg.addColorStop(1, 'rgba(251, 191, 36, 0)');
-        ctx.fillStyle = sg;
-        ctx.beginPath(); ctx.arc(sx, sy, 175, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#050308';
+      ctx.fillRect(0, 0, W, 22);
+      ctx.fillRect(0, H - 22, W, 22);
+
+      if (fadeIn < 1) {
+        ctx.fillStyle = `rgba(5, 3, 8, ${1 - fadeIn})`;
+        ctx.fillRect(0, 0, W, H);
       }
       ctx.restore();
-
-      // Cathedral Silhouette Horizon
-      ctx.fillStyle = isEnding ? 'rgba(30, 24, 48, 0.72)' : 'rgba(12, 8, 18, 0.88)';
-      ctx.fillRect(0, H - 72, W, 72);
-      for (let i = 0; i < 7; i++) {
-        const tx = 80 + i * 165;
-        const th = 70 + (i % 3) * 42;
-        ctx.beginPath();
-        ctx.moveTo(tx - 32, H - 70);
-        ctx.lineTo(tx, H - 70 - th);
-        ctx.lineTo(tx + 32, H - 70);
-        ctx.closePath(); ctx.fill();
-      }
-
-      // Scene Actors Composition (using matching Nopang-style sprites!)
-      if (sceneKey === 'prologue_1') {
-        if (images.nopang_idle) ctx.drawImage(images.nopang_idle, W * 0.35 - 48, H - 188, 120, 120);
-        this.renderPrincessAltar(ctx, W * 0.62, H - 134, true, 0, time, false, images);
-      } else if (sceneKey === 'prologue_2') {
-        if (images.boss_malakor) ctx.drawImage(images.boss_malakor, W * 0.57, H - 290, 240, 230);
-        this.renderPrincessAltar(ctx, W * 0.47, H * 0.46, false, 0, time, false, images);
-        if (images.nopang_idle) ctx.drawImage(images.nopang_idle, W * 0.23, H - 182, 114, 114);
-      } else if (sceneKey === 'prologue_3' || sceneKey === 'prologue_4') {
-        if (images.nopang_slash) ctx.drawImage(images.nopang_slash, W * 0.44, H - 196, 134, 130);
-      } else if (sceneKey === 'ending_1' || sceneKey === 'ending_2') {
-        if (images.nopang_victory || images.nopang_idle) {
-          ctx.drawImage(images.nopang_victory || images.nopang_idle, W * 0.37, H - 190, 122, 122);
-        }
-        this.renderPrincessAltar(ctx, W * 0.59, H - 134, true, 1, time, false, images);
-      } else {
-        // Ending 3 & 4: Nopang + Seraphina + all 3 purified mini-pets together!
-        if (images.nopang_victory || images.nopang_idle) {
-          ctx.drawImage(images.nopang_victory || images.nopang_idle, W * 0.37, H - 190, 120, 120);
-        }
-        this.renderPrincessAltar(ctx, W * 0.57, H - 134, true, 1, time, false, images);
-        this.renderMiniPet(ctx, { id: 'belli', x: W * 0.28, y: H - 150, facing: 1, attackAnim: 0 }, time, images);
-        this.renderMiniPet(ctx, { id: 'bony',  x: W * 0.48, y: H - 102, facing: 1, guardCooldown: 0 }, time, images);
-        this.renderMiniPet(ctx, { id: 'lulu',  x: W * 0.69, y: H - 165, facing: -1, warnTimer: 0 }, time, images);
-      }
     }
 
     renderPortrait(canvas, portraitKey, images) {
@@ -1130,37 +1500,63 @@
       const ctx = canvas.getContext('2d');
       const W = canvas.width, H = canvas.height;
       ctx.clearRect(0, 0, W, H);
-      const bg = ctx.createRadialGradient(W / 2, H / 2, 8, W / 2, H / 2, W * 0.72);
-      bg.addColorStop(0, '#2d1c42');
-      bg.addColorStop(1, '#0e0817');
+      const isWarm = portraitKey === 'godo' || portraitKey === 'malakor';
+      const bg = ctx.createRadialGradient(W / 2, H / 2, 8, W / 2, H / 2, W * 0.76);
+      bg.addColorStop(0, isWarm ? '#4a1c1a' : '#2d1c42');
+      bg.addColorStop(1, '#0d0714');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
 
+      const drawContain = (img, pad = 6) => {
+        const maxW = W - pad * 2, maxH = H - pad * 2;
+        const sc = Math.min(maxW / Math.max(1, img.width), maxH / Math.max(1, img.height));
+        const dw = img.width * sc, dh = img.height * sc;
+        ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      };
+      const drawCover = (img) => {
+        const sc = Math.max(W / Math.max(1, img.width), H / Math.max(1, img.height));
+        const dw = img.width * sc, dh = img.height * sc;
+        ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      };
+
       if (portraitKey === 'nopang' && images.nopang_idle) {
-        ctx.drawImage(images.nopang_idle, 6, 8, W - 12, H - 12);
+        drawContain(images.nopang_idle, 4);
       } else if (portraitKey === 'malakor' && images.boss_malakor) {
-        ctx.drawImage(images.boss_malakor, 4, 4, W - 8, H - 8);
+        drawContain(images.boss_malakor, 2);
       } else if ((portraitKey === 'seraphina_gentle' || portraitKey === 'seraphina_captive') && (images.princess_freed || images.princess_captive)) {
         const img = portraitKey === 'seraphina_gentle' ? images.princess_freed : images.princess_captive;
-        ctx.drawImage(img, 10, 4, W - 20, H - 4);
+        drawContain(img, 4);
       } else if (portraitKey === 'valtor' && images.boss_valtor) {
-        ctx.drawImage(images.boss_valtor, 4, 4, W - 8, H - 8);
+        drawContain(images.boss_valtor, 2);
       } else if (portraitKey === 'morgoth' && images.boss_morgoth) {
-        ctx.drawImage(images.boss_morgoth, 4, 4, W - 8, H - 8);
+        drawContain(images.boss_morgoth, 2);
       } else if (portraitKey === 'lunaris' && images.boss_lunaris) {
-        ctx.drawImage(images.boss_lunaris, 4, 4, W - 8, H - 8);
+        drawContain(images.boss_lunaris, 2);
       } else if ((portraitKey === 'belli' || portraitKey === 'bony' || portraitKey === 'lulu') && images['pet_' + portraitKey]) {
-        ctx.drawImage(images['pet_' + portraitKey], 10, 10, W - 20, H - 20);
+        drawContain(images['pet_' + portraitKey], 8);
       } else {
-        // Blacksmith Godo portrait
-        ctx.fillStyle = '#cbd5e1';
-        ctx.beginPath(); ctx.arc(W / 2, H * 0.44, 24, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#475569';
-        ctx.fillRect(W / 2 - 28, H * 0.65, 56, 36);
-        ctx.fillStyle = '#f59e0b';
-        ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText('⚒', W / 2, H * 0.56);
+        // Aspect-preserving center-square cover crop of forge backdrop + forged steel blade & warm glow
+        if (images.bg_world4_forge) {
+          ctx.save();
+          ctx.globalAlpha = 0.48;
+          drawCover(images.bg_world4_forge);
+          ctx.restore();
+        }
+        if (images.item_sword) {
+          drawContain(images.item_sword, 14);
+        }
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const fg = ctx.createRadialGradient(W / 2, H * 0.72, 4, W / 2, H * 0.72, W * 0.5);
+        fg.addColorStop(0, 'rgba(255, 190, 72, 0.55)');
+        fg.addColorStop(1, 'rgba(255, 80, 20, 0)');
+        ctx.fillStyle = fg; ctx.fillRect(0, 0, W, H);
+        ctx.restore();
       }
+
+      ctx.strokeStyle = 'rgba(255, 218, 120, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(2, 2, W - 4, H - 4);
     }
   }
 
