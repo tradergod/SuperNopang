@@ -257,7 +257,7 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (webView != null && !webViewDestroyed) {
             webView.evaluateJavascript(
-                    "(function(){if(!window.game)return 'exit';if(window.game.state==='shop'){window.game.closeShop();return 'ok';}if(window.game.state==='playing'){window.game.togglePause();return 'ok';}return 'exit';})()",
+                    "(function(){if(!window.game)return 'exit';if(window.game.state==='stage_intro'){window.game.skipStageIntro();return 'ok';}if(window.game.state==='cutscene'){window.game.skipCutscene();return 'ok';}if(window.game.state==='shop'){window.game.closeShop();return 'ok';}if(window.game.state==='playing'){window.game.togglePause();return 'ok';}return 'exit';})()",
                     result -> {
                         if ("\"exit\"".equals(result)) {
                             finish();

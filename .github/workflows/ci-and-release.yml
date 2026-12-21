@@ -35,6 +35,7 @@ jobs:
           node --check game/src/levels.js
           node --check game/src/vfx.js
           node --check game/src/parallax.js
+          node --check game/src/cinematic.js
           node --check game/src/engine.js
           node --check game/src/updater.js
           test -f game/index.html
@@ -42,6 +43,7 @@ jobs:
           test -f game/assets/images/boss_malakor.png
           test -f game/assets/images/prop_brazier.png
           test -f game/assets/images/bg_stage1.jpg
+          test -f game/assets/images/cine_stage1.jpg
           test -f game/assets/sfx/sfx_jump.wav
           echo "All core game files and assets verified!"
 

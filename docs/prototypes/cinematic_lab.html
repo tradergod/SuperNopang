@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Super Nopang — 스테이지 인트로 시네마틱 시안 (Cinematic Lab)</title>
+<style>
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
+  html, body { margin: 0; background: #050307; color: #efe6f5; font-family: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 14px; border-bottom: 1px solid #2c2236; background: #0e0a14; }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; color: #f2c869; }
+  .grp { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .grp > span { font-size: 12px; color: #9d8fae; margin-right: 2px; }
+  button.tab { background: #1a1322; color: #cbbcdc; border: 1px solid #3a2c48; border-radius: 8px; padding: 6px 11px; font-size: 13px; cursor: pointer; }
+  button.tab.on { background: #4a1212; color: #ffd98a; border-color: #d04a3a; }
+  button.play { background: #8f1d1d; color: #fff3d6; border: 1px solid #ff6b4a; border-radius: 8px; padding: 6px 14px; font-weight: 800; cursor: pointer; }
+  label.chk { font-size: 12.5px; color: #cbbcdc; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  #wrap { position: relative; width: 100%; max-width: 1280px; margin: 10px auto 0; aspect-ratio: 16 / 9; background: #000; cursor: pointer; }
+  canvas { width: 100%; height: 100%; display: block; }
+  #startCover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: radial-gradient(circle, rgba(60,10,14,.85), rgba(0,0,0,.95)); }
+  #startCover b { font-size: 26px; color: #ffd98a; letter-spacing: 2px; }
+  #startCover span { font-size: 13px; color: #c9b8d8; }
+  #shots { max-width: 1280px; margin: 8px auto; display: flex; gap: 4px; padding: 0 2px; }
+  .shot { flex: 1; position: relative; height: 26px; border-radius: 6px; background: #1a1322; border: 1px solid #2c2236; overflow: hidden; font-size: 11.5px; color: #cbbcdc; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .shot i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #7a1a1a, #c2412d); opacity: .75; width: 0; }
+  .shot em { position: relative; font-style: normal; }
+  #help { max-width: 1280px; margin: 4px auto 16px; font-size: 12.5px; color: #9d8fae; padding: 0 12px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<header>
+  <h1>⚔️ Cinematic Lab — 스테이지 인트로 연출 시안</h1>
+  <div class="grp"><span>스테이지</span>
+    <button class="tab" data-stage="0">1 잿빛 대성당</button>
+    <button class="tab" data-stage="1">2 피의 지하묘지</button>
+    <button class="tab" data-stage="2">3 통곡의 종탑</button>
+    <button class="tab" data-stage="3">4 일식 성소</button>
+  </div>
+  <button class="play" id="btnPlay">▶ 재생 / 처음부터</button>
+  <label class="chk"><input type="checkbox" id="optSound" checked /> 효과음</label>
+  <label class="chk"><input type="checkbox" id="optLoop" checked /> 반복</label>
+</header>
+
+<div id="wrap">
+  <canvas id="cv" width="1280" height="720"></canvas>
+  <div id="startCover"><b>▶ 클릭하여 시네마틱 재생</b><span>(효과음 재생을 위해 첫 클릭이 필요합니다)</span></div>
+</div>
+<div id="shots"></div>
+<div id="help">화면 클릭: 다음 컷으로 넘기기 · 아래 컷 바 클릭: 해당 컷부터 재생 · 연출 포인트 — 레터박스 슬램, 집중선(集中線), 붓 터치 타이틀 + 낙관 도장, 보스 실루엣 리빌, 대각선 컷인, 우키요에풍 검기 리본, 임팩트 프레임(반전 2컷), 휩팬 전환, 리미티드 애니메이션(2프레임 단위 효과) 질감.</div>
+
+<script>
+(() => {
+  'use strict';
+  const VW = 1280, VH = 720;
+  const IMG = '../../game/assets/images/';
+  const CINE = 'cine_assets/';
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+
+  // ---------------- STAGE DATA ----------------
+  const STAGES = [
+    {
+      code: 'STAGE 1', numeral: '壹', name: '잿빛 대성당 외곽', key: 'stage1_cathedral', fallback: 'bg_stage1',
+      boss: 'boss_valtor', bossName: '재의 종지기 발토르', bossLine: '"댕— 댕— ... 아무도... 들이지 마라!!"',
+      narration: '붉은 일식이 내려앉은 밤 — 잿빛 대성당의 종이 녹아내렸다.',
+      heroLine: '"공주님의 흔적은 저 너머에 있어. 길을 막는다면 — 베어낸다!"',
+      tech: '흑기사 검술 · 제1형', techName: '월광 일섬', techHanja: '月光一閃',
+      sky: ['#05040a', '#1b1426'], tint: [150, 140, 200], accent: '#b9c6ff', accent2: '#ffffff',
+      ribbon: [[150, 190, 255], [235, 245, 255]], weather: 'ash', bgShift: 0.0
+    },
+    {
+      code: 'STAGE 2', numeral: '貳', name: '피의 지하묘지', key: 'stage2_catacombs', fallback: 'bg_stage2',
+      boss: 'boss_morgoth', bossName: '뼈의 묘지기 모르고스', bossLine: '"그르륵... 누구도 이 묘지를 지나갈 수 없다!"',
+      narration: '피와 뼈가 흐르는 지하의 강. 전우들의 원념이 쇠사슬처럼 엉켜 있다.',
+      heroLine: '"모르고스 단장님... 그 저주의 사슬, 제가 끊어드리겠습니다!"',
+      tech: '흑기사 검술 · 제2형', techName: '혈류 회선참', techHanja: '血流回旋斬',
+      sky: ['#030102', '#2a0a0c'], tint: [200, 40, 40], accent: '#ff5a4a', accent2: '#ffd2c2',
+      ribbon: [[200, 20, 30], [255, 200, 180]], weather: 'drip', bgShift: 0.0
+    },
+    {
+      code: 'STAGE 3', numeral: '參', name: '통곡의 종탑', key: 'stage3_spire', fallback: 'bg_stage1',
+      boss: 'boss_lunaris', bossName: '창백한 성가대장 루나리스', bossLine: '"아아아... 탑을 오르는 자는 — 떨어져라!!"',
+      narration: '하늘까지 뻗은 통곡의 종탑. 바람이 비명처럼 울부짖는다.',
+      heroLine: '"아무리 높아도 상관없어. 오르고, 또 오를 뿐이다!"',
+      tech: '흑기사 검술 · 제3형', techName: '천공 승룡참', techHanja: '天空昇龍斬',
+      sky: ['#07051a', '#2a1446'], tint: [170, 120, 255], accent: '#c9a2ff', accent2: '#f4ecff',
+      ribbon: [[150, 90, 255], [240, 225, 255]], weather: 'feather', bgShift: 0.0
+    },
+    {
+      code: 'FINAL STAGE', numeral: '終', name: '일식의 혼돈 성소', key: 'stage4_eclipse', fallback: 'bg_stage3',
+      boss: 'boss_malakor', bossName: '사도 군주 말라코르', bossLine: '"낙인 찍힌 작은 벌레가... 기어이 여기까지 기어올랐구나!"',
+      narration: '검은 태양이 세계를 삼키는 혼돈의 성소. 가시 제단 위에서 — 그녀가 기다린다.',
+      heroLine: '"오래 기다리게 해서 미안해요, 공주님. 이 일격에 — 모든 것을 건다!"',
+      tech: '흑기사 검술 · 최종형', techName: '여명 일식참', techHanja: '黎明日蝕斬',
+      sky: ['#0a0204', '#4a0e10'], tint: [255, 80, 50], accent: '#ffb347', accent2: '#fff4c8',
+      ribbon: [[255, 120, 30], [255, 245, 200]], weather: 'ember', bgShift: 0.0, princess: true
+    }
+  ];
+
+  const SHOTS = [
+    { id: 'establish', label: '① 전경 푸시인', dur: 3.8 },
+    { id: 'title', label: '② 붓 타이틀', dur: 2.4 },
+    { id: 'threat', label: '③ 보스 리빌', dur: 3.0 },
+    { id: 'cutin', label: '④ 컷인 대사', dur: 2.9 },
+    { id: 'tech', label: '⑤ 검기 일섬', dur: 2.9 },
+    { id: 'outro', label: '⑥ 휩팬 → 시작', dur: 1.5 }
+  ];
+  const TOTAL = SHOTS.reduce((a, s) => a + s.dur, 0);
+
+  // ---------------- ASSETS ----------------
+  const images = {};
+  function load(key, src) {
+    return new Promise(res => { const im = new Image(); im.onload = () => { images[key] = im; res(true); }; im.onerror = () => res(false); im.src = src; });
+  }
+  async function loadAll() {
+    const base = ['bg_stage1', 'bg_stage2', 'bg_stage3', 'nopang_idle', 'nopang_slash', 'nopang_jump', 'nopang_victory', 'boss_valtor', 'boss_morgoth', 'boss_lunaris', 'boss_malakor', 'princess_captive'];
+    await Promise.all(base.map(k => load(k, IMG + k + (k.startsWith('bg_') ? '.jpg' : '.png'))));
+    await Promise.all(STAGES.map(async st => {
+      for (const ext of ['png', 'jpg', 'jpeg', 'webp']) { if (await load(st.key, CINE + st.key + '.' + ext)) return; }
+    }));
+  }
+
+  // ---------------- UTILS ----------------
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const ease = { out: t => 1 - Math.pow(1 - t, 3), in: t => t * t * t, inOut: t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, back: t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); } };
+  const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  // "Animate on twos": effect randomness steps at 12fps like limited TV animation
+  const twos = (t) => Math.floor(t * 12);
+  const SERIF = '"Noto Serif KR", "Nanum Myeongjo", "Batang", "바탕", serif';
+
+  // film grain
+  const grain = document.createElement('canvas'); grain.width = grain.height = 256;
+  (() => { const g = grain.getContext('2d'), d = g.createImageData(256, 256); for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 22; } g.putImageData(d, 0, 0); })();
+
+  // silhouette cache (sprite → solid color)
+  const silCache = new Map();
+  function silhouette(img, color) {
+    const k = img.src + color; if (silCache.has(k)) return silCache.get(k);
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+    silCache.set(k, c); return c;
+  }
+
+  // ---------------- AUDIO (procedural hits) ----------------
+  let AC = null, master = null, noiseBuf = null;
+  function audioInit() {
+    if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+    AC = new A(); master = AC.createGain(); master.gain.value = 0.55; master.connect(AC.destination);
+    noiseBuf = AC.createBuffer(1, AC.sampleRate * 1.5, AC.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const soundOn = () => document.getElementById('optSound').checked && AC;
+  function sfx(kind) {
+    if (!soundOn()) return;
+    const t = AC.currentTime;
+    const osc = (type, f0, f1, dur, vol, delay = 0) => {
+      const o = AC.createOscillator(), g = AC.createGain(); o.type = type;
+      o.frequency.setValueAtTime(f0, t + delay); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + delay + dur);
+      g.gain.setValueAtTime(vol, t + delay); g.gain.exponentialRampToValueAtTime(0.0008, t + delay + dur);
+      o.connect(g); g.connect(master); o.start(t + delay); o.stop(t + delay + dur + 0.02);
+    };
+    const noise = (type, f0, f1, q, dur, vol, delay = 0) => {
+      const s = AC.createBufferSource(); s.buffer = noiseBuf;
+      const f = AC.createBiquadFilter(); f.type = type; f.Q.value = q;
+      f.frequency.setValueAtTime(f0, t + delay); f.frequency.exponentialRampToValueAtTime(f1, t + delay + dur);
+      const g = AC.createGain(); g.gain.setValueAtTime(vol, t + delay); g.gain.exponentialRampToValueAtTime(0.0008, t + delay + dur);
+      s.connect(f); f.connect(g); g.connect(master); s.start(t + delay, Math.random(), dur + 0.05);
+    };
+    if (kind === 'taiko') { osc('sine', 120, 42, 0.55, 0.95); noise('lowpass', 900, 120, 0.7, 0.18, 0.5); }
+    else if (kind === 'taiko2') { osc('sine', 120, 42, 0.5, 0.8); osc('sine', 150, 50, 0.45, 0.7, 0.16); noise('lowpass', 900, 120, 0.7, 0.15, 0.4, 0.16); }
+    else if (kind === 'whoosh') noise('bandpass', 300, 3200, 1.2, 0.45, 0.6);
+    else if (kind === 'whip') noise('bandpass', 4000, 400, 1.0, 0.3, 0.7);
+    else if (kind === 'shing') { [2200, 3310, 4870].forEach((f, i) => osc('triangle', f, f * 0.98, 1.1, 0.12 / (i + 1))); noise('highpass', 5000, 9000, 0.6, 0.25, 0.25); }
+    else if (kind === 'impact') { osc('sine', 90, 30, 0.9, 1.0); osc('sawtooth', 220, 40, 0.35, 0.35); noise('lowpass', 2400, 80, 0.8, 0.7, 0.9); }
+    else if (kind === 'heart') { osc('sine', 70, 38, 0.22, 0.85); osc('sine', 66, 36, 0.2, 0.6, 0.24); }
+    else if (kind === 'brush') noise('bandpass', 900, 2600, 0.9, 0.5, 0.45);
+    else if (kind === 'stamp') { osc('sine', 180, 60, 0.18, 0.6); noise('lowpass', 1600, 200, 0.7, 0.1, 0.5); }
+    else if (kind === 'drone') { osc('sawtooth', 55, 52, 3.5, 0.08); osc('sine', 36.7, 36, 3.5, 0.2); }
+  }
+
+  // ---------------- PLAYER STATE ----------------
+  const S = { stage: 0, t: 0, playing: false, shotIdx: -1, shotT: 0, cuesFired: new Set(), shake: 0, impact: 0, flash: 0 };
+  let parts = [];
+
+  function stageData() { return STAGES[S.stage]; }
+  function shotAt(t) {
+    let acc = 0;
+    for (let i = 0; i < SHOTS.length; i++) { if (t < acc + SHOTS[i].dur) return { i, local: t - acc, p: (t - acc) / SHOTS[i].dur }; acc += SHOTS[i].dur; }
+    return { i: SHOTS.length - 1, local: SHOTS[SHOTS.length - 1].dur, p: 1 };
+  }
+  function shotStart(i) { let a = 0; for (let k = 0; k < i; k++) a += SHOTS[k].dur; return a; }
+
+  function cue(name, atLocal, local, fn) {
+    const key = S.shotIdx + ':' + name;
+    if (local >= atLocal && !S.cuesFired.has(key)) { S.cuesFired.add(key); fn(); }
+  }
+
+  function initParticles() {
+    const st = stageData(), r = rng(9 + S.stage);
+    parts = [];
+    for (let i = 0; i < 140; i++) parts.push({ x: r() * VW, y: r() * VH, z: 0.3 + r() * 1.5, ph: r() * 10, s: r() });
+  }
+
+  // ---------------- DRAW HELPERS ----------------
+  function drawCover(img, zoom, panX, panY, alpha = 1) {
+    if (!img) return;
+    const s = Math.max(VW / img.width, VH / img.height) * zoom;
+    const w = img.width * s, h = img.height * s;
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(img, (VW - w) / 2 + panX, (VH - h) / 2 + panY, w, h);
+    ctx.globalAlpha = 1;
+  }
+  function bgImage() { const st = stageData(); return images[st.key] || images[st.fallback]; }
+  const hasKeyArt = () => !!images[stageData().key];
+
+  function letterbox(amount) {
+    const h = 86 * amount;
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, VW, h); ctx.fillRect(0, VH - h, VW, h);
+  }
+
+  function concentrationLines(cx, cy, t, count, inner, color, alpha) {
+    const r = rng(twos(t) * 13 + 7);
+    ctx.save(); ctx.fillStyle = color; ctx.globalAlpha = alpha;
+    for (let i = 0; i < count; i++) {
+      const a = r() * Math.PI * 2, w = 0.004 + r() * 0.012, rin = inner * (0.75 + r() * 0.6);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a - w) * 1400, cy + Math.sin(a - w) * 1400);
+      ctx.lineTo(cx + Math.cos(a) * rin, cy + Math.sin(a) * rin);
+      ctx.lineTo(cx + Math.cos(a + w) * 1400, cy + Math.sin(a + w) * 1400);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  function speedLinesH(t, color, alpha, dir = -1) {
+    const r = rng(twos(t) * 31 + 3);
+    ctx.save(); ctx.fillStyle = color; ctx.globalAlpha = alpha;
+    for (let i = 0; i < 60; i++) {
+      const y = r() * VH, len = 200 + r() * 700, x = r() * VW * 1.4 - 200, h = 1 + r() * 3;
+      ctx.fillRect(x, y, len * (dir < 0 ? 1 : 1), h);
+    }
+    ctx.restore();
+  }
+
+  // ink brush stroke along a curve: progress p (0..1)
+  function brushStroke(pts, p, width, color, seed) {
+    const r = rng(seed);
+    const n = pts.length - 1, upto = p * n;
+    ctx.save(); ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineCap = 'round';
+    for (let layer = 0; layer < 7; layer++) {
+      const off = (r() - 0.5) * width * 0.5, wv = width * (0.35 + r() * 0.5);
+      ctx.globalAlpha = 0.55 + r() * 0.45;
+      ctx.lineWidth = wv;
+      ctx.beginPath();
+      for (let i = 0; i <= upto; i++) {
+        const k = Math.min(i, n), pt = pts[k];
+        const taper = Math.sin(Math.PI * clamp(i / n, 0.02, 0.98));
+        const y = pt[1] + off * taper;
+        if (i === 0) ctx.moveTo(pt[0], y); else ctx.lineTo(pt[0], y);
+      }
+      ctx.stroke();
+    }
+    // dry-brush bristle streaks + splatter
+    ctx.globalAlpha = 0.8;
+    for (let i = 0; i < 26; i++) {
+      const k = Math.floor(r() * Math.max(1, upto)); const pt = pts[Math.min(k, n)];
+      ctx.fillRect(pt[0] + (r() - 0.5) * 30, pt[1] + (r() - 0.5) * width * 0.9, 20 + r() * 60, 1 + r() * 2);
+    }
+    if (p > 0.9) for (let i = 0; i < 18; i++) { const pt = pts[n]; ctx.beginPath(); ctx.arc(pt[0] + r() * 90 - 20, pt[1] + (r() - 0.5) * 120, 1 + r() * 6, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+
+  function hanko(x, y, size, text, p) {
+    if (p <= 0) return;
+    const sc = p < 1 ? lerp(2.2, 1, ease.out(p)) : 1;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(-0.08); ctx.scale(sc, sc);
+    ctx.globalAlpha = clamp(p * 3, 0, 1);
+    ctx.fillStyle = '#c4161c';
+    ctx.beginPath(); ctx.roundRect(-size / 2, -size / 2, size, size, 10); ctx.fill();
+    ctx.strokeStyle = '#fbe9d8'; ctx.lineWidth = 4; ctx.strokeRect(-size / 2 + 8, -size / 2 + 8, size - 16, size - 16);
+    ctx.fillStyle = '#fbe9d8'; ctx.font = `900 ${size * 0.62}px ${SERIF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, 0, 4);
+    ctx.restore();
+  }
+
+  function subtitle(text, p, opts = {}) {
+    const n = Math.floor(text.length * clamp(p, 0, 1));
+    const s = text.slice(0, n);
+    ctx.save();
+    ctx.font = `${opts.weight || 800} ${opts.size || 30}px ${opts.font || '"Malgun Gothic", sans-serif'}`;
+    ctx.textAlign = opts.align || 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = opts.stroke || 7; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.lineJoin = 'round';
+    const x = opts.x ?? VW / 2, y = opts.y ?? VH - 126;
+    ctx.strokeText(s, x, y);
+    ctx.fillStyle = opts.color || '#fff6e8'; ctx.fillText(s, x, y);
+    ctx.restore();
+  }
+
+  function weather(t, dt, dx, intensity = 1) {
+    const st = stageData();
+    ctx.save();
+    for (const q of parts) {
+      if (st.weather === 'ash') { q.y += (20 + q.z * 30) * dt; q.x += (Math.sin(t + q.ph) * 12 - 18 * q.z) * dt + dx * q.z; }
+      else if (st.weather === 'ember') { q.y -= (40 + q.z * 60) * dt; q.x += Math.sin(t * 2 + q.ph) * 30 * dt + dx * q.z; }
+      else if (st.weather === 'feather') { q.y += (14 + q.z * 22) * dt; q.x += (Math.sin(t * 1.3 + q.ph) * 50) * dt + dx * q.z; }
+      else { q.y += (q.s < 0.2 ? 500 : 8) * q.z * dt; q.x += dx * q.z; }
+      if (q.y > VH + 20) q.y -= VH + 40; if (q.y < -20) q.y += VH + 40;
+      if (q.x > VW + 20) q.x -= VW + 40; if (q.x < -20) q.x += VW + 40;
+      const s = 1 + q.z * 2.2;
+      if (st.weather === 'ember') { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,${130 + q.s * 100 | 0},60,${0.5 * intensity})`; }
+      else if (st.weather === 'drip') { ctx.fillStyle = q.s < 0.2 ? `rgba(200,210,230,${0.6 * intensity})` : `rgba(220,180,150,${0.35 * intensity})`; }
+      else if (st.weather === 'feather') ctx.fillStyle = `rgba(230,220,255,${0.45 * intensity})`;
+      else ctx.fillStyle = `rgba(210,205,225,${0.5 * intensity})`;
+      if (st.weather === 'drip' && q.s < 0.2) ctx.fillRect(q.x, q.y, 1.6, 9 * q.z);
+      else if (st.weather === 'feather') { ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(Math.sin(t + q.ph)); ctx.fillRect(-s * 2, -0.8, s * 4, 1.6); ctx.restore(); }
+      else { ctx.beginPath(); ctx.arc(q.x, q.y, s, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.restore();
+  }
+
+  function vignette(strength = 0.6, col = '0,0,0') {
+    const g = ctx.createRadialGradient(VW / 2, VH / 2, VW * 0.25, VW / 2, VH / 2, VW * 0.72);
+    g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(1, `rgba(${col},${strength})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+  }
+
+  function grade(colorArr, a, mode = 'soft-light') {
+    ctx.save(); ctx.globalCompositeOperation = mode; ctx.fillStyle = rgba(colorArr, a); ctx.fillRect(0, 0, VW, VH); ctx.restore();
+  }
+
+  // Procedural stylized scene backdrop (used when no key art is available, and as depth layers)
+  function proceduralBackdrop(t, zoom, panX) {
+    const st = stageData();
+    const g = ctx.createLinearGradient(0, 0, 0, VH);
+    g.addColorStop(0, st.sky[0]); g.addColorStop(1, st.sky[1]);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+    const img = images[st.fallback];
+    if (img) drawCover(img, zoom * 1.05, panX * 0.6, 20, 0.85);
+  }
+
+  // Ukiyo-e styled elemental sword ribbon ("breathing technique" swirl)
+  function ribbon(cx, cy, p, t, st, scale = 1) {
+    const [c1, c2] = st.ribbon;
+    const turns = S.stage === 2 ? 1.25 : 1.05;
+    const a0 = -Math.PI * 0.85, a1 = a0 + Math.PI * 2 * turns;
+    const N = 70, upto = Math.max(2, Math.floor(N * clamp(p, 0, 1)));
+    const pts = [];
+    for (let i = 0; i <= upto; i++) {
+      const s = i / N, a = lerp(a0, a1, s);
+      const rad = (150 + 230 * s + Math.sin(s * 18 + t * 6) * 14) * scale;
+      const lift = S.stage === 2 ? -s * 260 * scale : 0;
+      pts.push([cx + Math.cos(a) * rad * 1.35, cy + Math.sin(a) * rad * 0.62 + lift, s, a]);
+    }
+    const width = (s) => (18 + 46 * Math.sin(Math.PI * clamp(s, 0, 1))) * scale;
+    // layered bands (outer glow → body → white core)
+    for (const layer of [{ w: 1.7, col: rgba(c1, 0.25), comp: 'lighter' }, { w: 1.0, col: rgba(c1, 0.9), comp: 'source-over' }, { w: 0.42, col: rgba(c2, 0.95), comp: 'lighter' }]) {
+      ctx.save(); ctx.globalCompositeOperation = layer.comp; ctx.fillStyle = layer.col;
+      ctx.beginPath();
+      const L = [], R = [];
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[Math.min(i + 1, pts.length - 1)], pa = pts[Math.max(i - 1, 0)];
+        let nx = -(b[1] - pa[1]), ny = b[0] - pa[0]; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+        const w = width(a[2]) * layer.w * (i === pts.length - 1 ? 0.3 : 1);
+        L.push([a[0] + nx * w, a[1] + ny * w]); R.push([a[0] - nx * w, a[1] - ny * w]);
+      }
+      L.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]));
+      for (let i = R.length - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]);
+      ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+    // ukiyo-e foam curls / flame tongues along the outer edge (animated on twos)
+    const r = rng(twos(t) * 7 + S.stage);
+    ctx.save(); ctx.strokeStyle = rgba(c2, 0.95); ctx.lineWidth = 3.2 * scale; ctx.lineCap = 'round';
+    for (let i = 4; i < pts.length - 2; i += 5) {
+      const a = pts[i], w = width(a[2]);
+      const ox = Math.cos(a[3]) * w * 1.1, oy = Math.sin(a[3]) * w * 0.6;
+      const cx2 = a[0] + ox, cy2 = a[1] + oy, rr = (8 + r() * 12) * scale;
+      ctx.beginPath();
+      if (S.stage === 3) { // flame tongues
+        ctx.moveTo(cx2 - rr, cy2); ctx.quadraticCurveTo(cx2 + ox * 0.3, cy2 + oy * 0.3 - rr * 2.2, cx2 + rr, cy2);
+      } else { // spiral foam curl
+        for (let k = 0; k < 14; k++) { const aa = k * 0.55 + a[3], rk = rr * (1 - k / 16); const x = cx2 + Math.cos(aa) * rk, y = cy2 + Math.sin(aa) * rk * 0.8; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+    // sparks
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 40; i++) {
+      const a = pts[Math.floor(r() * pts.length)]; if (!a) continue;
+      ctx.fillStyle = rgba(c2, 0.4 + r() * 0.6);
+      ctx.fillRect(a[0] + (r() - 0.5) * 120, a[1] + (r() - 0.5) * 80, 2 + r() * 3, 2 + r() * 3);
+    }
+    ctx.restore();
+  }
+
+  function drawSprite(img, x, y, h, flip = false, alpha = 1) {
+    if (!img) return;
+    const w = img.width * (h / img.height);
+    ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(img, -w / 2, -h, w, h); ctx.restore();
+  }
+
+  function chroma(img, x, y, h, amt) {
+    if (!img || amt <= 0) return;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    drawSprite(silhouette(img, 'rgba(255,0,40,0.55)'), x - amt, y, h);
+    drawSprite(silhouette(img, 'rgba(0,200,255,0.55)'), x + amt, y, h);
+    ctx.restore();
+  }
+
+  // ---------------- SHOTS ----------------
+  function shotEstablish(p, local, t, dt) {
+    const st = stageData();
+    const z = lerp(1.18, 1.02, ease.out(p)), panX = lerp(70, -40, ease.inOut(p)), panY = lerp(-30, 10, ease.inOut(p));
+    if (hasKeyArt()) drawCover(bgImage(), z, panX, panY); else proceduralBackdrop(t, z, panX);
+    // depth fog sweeping
+    const fg = ctx.createLinearGradient(0, VH * 0.55, 0, VH);
+    fg.addColorStop(0, rgba(st.tint, 0)); fg.addColorStop(1, rgba(st.tint, 0.22));
+    ctx.fillStyle = fg; ctx.fillRect(0, 0, VW, VH);
+    // god rays
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 5; i++) {
+      const x = 180 + i * 240 + Math.sin(t * 0.4 + i) * 30 - panX * 0.5;
+      const gr = ctx.createLinearGradient(x, 0, x + 220, VH);
+      gr.addColorStop(0, rgba(st.tint, 0.10 + 0.05 * Math.sin(t * 1.2 + i * 2))); gr.addColorStop(1, rgba(st.tint, 0));
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 70, 0); ctx.lineTo(x + 330, VH); ctx.lineTo(x + 170, VH); ctx.fill();
+    }
+    ctx.restore();
+    // lightning flicker for cathedral/eclipse
+    if ((S.stage === 0 || S.stage === 3) && local > 1.6 && local < 1.75) S.flash = Math.max(S.flash, 0.6);
+    cue('drone', 0, local, () => sfx('drone'));
+    cue('thunder', 1.6, local, () => { if (S.stage === 0 || S.stage === 3) sfx('impact'); });
+    weather(t, dt, -0.4, 1);
+    letterbox(ease.out(clamp(local / 0.5, 0, 1)));
+    subtitle(st.narration, (local - 0.5) / 2.2, { font: SERIF, size: 28, weight: 700, y: VH - 46, color: '#efe3d0' });
+  }
+
+  function shotTitle(p, local, t, dt) {
+    const st = stageData();
+    // dimmed frozen backdrop with slow zoom
+    if (hasKeyArt()) drawCover(bgImage(), 1.04 + p * 0.04, -40, 10); else proceduralBackdrop(t, 1.05, -40);
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, VW, VH);
+    weather(t, dt, 0, 0.6);
+    // ink stroke sweeping across
+    const pts = []; for (let i = 0; i <= 40; i++) { const s = i / 40; pts.push([lerp(-60, VW + 60, s), VH * 0.5 + Math.sin(s * 3.2) * 28 - s * 20]); }
+    const bp = ease.out(clamp(local / 0.55, 0, 1));
+    brushStroke(pts, bp, 190, '#0b0607', 77 + S.stage);
+    // red under-stroke accent
+    const pts2 = pts.map(q => [q[0], q[1] + 72]);
+    brushStroke(pts2, ease.out(clamp((local - 0.2) / 0.5, 0, 1)), 14, '#a3141a', 99 + S.stage);
+    // stage code + name reveal following the brush
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, lerp(0, VW, bp), VH); ctx.clip();
+    const slam = clamp((local - 0.45) / 0.25, 0, 1), sc = lerp(1.35, 1, ease.back(slam));
+    ctx.translate(VW / 2, VH / 2 - 6); ctx.scale(sc, sc);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `900 22px ${SERIF}`; ctx.fillStyle = '#d9b26a'; ctx.fillText(`— ${st.code} —`, 0, -64);
+    ctx.font = `900 84px ${SERIF}`; ctx.lineWidth = 10; ctx.strokeStyle = '#000'; ctx.strokeText(st.name, 0, 6);
+    const tg = ctx.createLinearGradient(0, -40, 0, 40); tg.addColorStop(0, '#fffaf0'); tg.addColorStop(1, '#e8cfa0');
+    ctx.fillStyle = tg; ctx.fillText(st.name, 0, 6);
+    ctx.restore();
+    hanko(VW / 2 + 330, VH / 2 - 70, 96, st.numeral, clamp((local - 0.8) / 0.25, 0, 1));
+    cue('brush', 0, local, () => sfx('brush'));
+    cue('taiko', 0.45, local, () => { sfx('taiko'); S.shake = 0.35; });
+    cue('stamp', 0.8, local, () => { sfx('stamp'); S.shake = Math.max(S.shake, 0.2); });
+    letterbox(1);
+  }
+
+  function shotThreat(p, local, t, dt) {
+    const st = stageData();
+    const boss = images[st.boss];
+    // dark red void + dutch angle
+    ctx.save();
+    ctx.translate(VW / 2, VH / 2); ctx.rotate(lerp(-0.06, 0.04, p)); ctx.translate(-VW / 2, -VH / 2);
+    if (hasKeyArt()) drawCover(bgImage(), 1.25 + p * 0.1, 0, -40, 1); else proceduralBackdrop(t, 1.3, 0);
+    ctx.fillStyle = 'rgba(10,0,2,0.72)'; ctx.fillRect(-100, -100, VW + 200, VH + 200);
+    const pulse = Math.pow(Math.max(0, Math.sin(local * Math.PI * 2 * 1.1)), 8);
+    const rg = ctx.createRadialGradient(VW / 2, VH * 0.55, 40, VW / 2, VH * 0.55, 620);
+    rg.addColorStop(0, `rgba(200,20,30,${0.35 + pulse * 0.25})`); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rg; ctx.fillRect(-100, -100, VW + 200, VH + 200);
+    concentrationLines(VW / 2, VH * 0.45, t, 90, 300, '#000', 0.55);
+    // boss: silhouette w/ red rim, then full reveal on lightning
+    const reveal = local > 1.2 && local < 1.45;
+    const bz = lerp(1.0, 1.12, ease.out(p)) * (1 + pulse * 0.03);
+    const bh = 560 * bz, bx = VW / 2 + Math.sin(t * 30) * (pulse * 3), by = VH * 0.95;
+    if (boss) {
+      ctx.save(); ctx.shadowColor = 'rgba(255,40,40,0.95)'; ctx.shadowBlur = 40;
+      drawSprite(silhouette(boss, '#ff2a2a'), bx, by + 4, bh * 1.01);
+      ctx.restore();
+      drawSprite(reveal ? boss : silhouette(boss, '#050102'), bx, by, bh);
+      if (reveal) chroma(boss, bx, by, bh, 8);
+    }
+    ctx.restore();
+    if (reveal) S.flash = Math.max(S.flash, 0.5);
+    cue('heart1', 0.05, local, () => sfx('heart'));
+    cue('heart2', 0.95, local, () => sfx('heart'));
+    cue('reveal', 1.2, local, () => { sfx('impact'); S.shake = 0.45; });
+    // name plate: diagonal red slash band
+    const np = ease.out(clamp((local - 1.25) / 0.35, 0, 1));
+    if (np > 0) {
+      ctx.save(); ctx.translate(lerp(-700, 0, np), 0);
+      ctx.fillStyle = '#9c1016'; ctx.beginPath(); ctx.moveTo(60, VH - 250); ctx.lineTo(760, VH - 280); ctx.lineTo(740, VH - 196); ctx.lineTo(40, VH - 170); ctx.fill();
+      ctx.font = `900 46px ${SERIF}`; ctx.fillStyle = '#fff1e0'; ctx.lineWidth = 6; ctx.strokeStyle = '#1a0204';
+      ctx.save(); ctx.translate(90, VH - 214); ctx.rotate(-0.04); ctx.strokeText(st.bossName, 0, 0); ctx.fillText(st.bossName, 0, 0); ctx.restore();
+      ctx.restore();
+    }
+    subtitle(st.bossLine, (local - 1.6) / 1.0, { size: 30, color: '#ffd2c8', y: VH - 46 });
+    letterbox(1);
+  }
+
+  function shotCutin(p, local, t, dt) {
+    const st = stageData();
+    // split diagonal panels: top = Nopang close-up with speed lines, bottom = eyes strip
+    ctx.fillStyle = '#0a0608'; ctx.fillRect(0, 0, VW, VH);
+    const slide = ease.out(clamp(local / 0.3, 0, 1));
+    // panel A (main) background color burst
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(lerp(VW, 0, slide), 0); ctx.lineTo(VW, 0); ctx.lineTo(VW, VH * 0.78); ctx.lineTo(lerp(VW, 0, slide), VH * 0.92); ctx.closePath(); ctx.clip();
+    const bg = ctx.createLinearGradient(0, 0, VW, VH);
+    bg.addColorStop(0, st.sky[1]); bg.addColorStop(1, '#000');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, VW, VH);
+    concentrationLines(VW * 0.62, VH * 0.42, t, 120, 220, rgba(st.ribbon[1], 0.9), 0.35);
+    // Nopang hero close-up (cropped big), slow push + chroma
+    const hero = images.nopang_idle;
+    const hz = lerp(1.0, 1.08, p);
+    const hx = VW * 0.62 + Math.sin(t * 2) * 3, hy = VH * 1.18, hh = 900 * hz;
+    ctx.save(); ctx.shadowColor = rgba(st.ribbon[0], 0.9); ctx.shadowBlur = 30;
+    drawSprite(hero, hx, hy, hh, true);
+    ctx.restore();
+    chroma(hero, hx, hy, hh, local < 0.4 ? (0.4 - local) * 30 : 0);
+    // eye glint
+    const gl = clamp((local - 0.9) / 0.2, 0, 1) * (1 - clamp((local - 1.3) / 0.3, 0, 1));
+    if (gl > 0) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(VW * 0.585, VH * 0.36);
+      ctx.fillStyle = `rgba(255,255,255,${gl})`;
+      ctx.beginPath(); ctx.moveTo(-60 * gl, 0); ctx.lineTo(0, -4); ctx.lineTo(60 * gl, 0); ctx.lineTo(0, 4); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0, -30 * gl); ctx.lineTo(3, 0); ctx.lineTo(0, 30 * gl); ctx.lineTo(-3, 0); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+    // panel B: bottom-left dark strip with silver star amulet memory
+    const sb = ease.out(clamp((local - 0.15) / 0.35, 0, 1));
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(0, VH * 0.08); ctx.lineTo(lerp(-200, VW * 0.44, sb), VH * 0.02); ctx.lineTo(lerp(-200, VW * 0.36, sb), VH); ctx.lineTo(0, VH); ctx.closePath(); ctx.clip();
+    ctx.fillStyle = '#060406'; ctx.fillRect(0, 0, VW, VH);
+    // silver star (princess' amulet) glowing
+    const sx = VW * 0.17, sy = VH * 0.45, pr = 1 + Math.sin(t * 4) * 0.06;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const sg = ctx.createRadialGradient(sx, sy, 5, sx, sy, 200); sg.addColorStop(0, 'rgba(220,235,255,0.7)'); sg.addColorStop(1, 'rgba(120,150,255,0)');
+    ctx.fillStyle = sg; ctx.fillRect(sx - 220, sy - 220, 440, 440); ctx.restore();
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(t * 0.4); ctx.scale(pr, pr); ctx.fillStyle = '#eef4ff';
+    ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 22 : 58; i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.fill();
+    ctx.restore();
+    if (st.princess && images.princess_captive) drawSprite(images.princess_captive, VW * 0.17, VH * 0.98, 250, false, 0.85);
+    ctx.restore();
+    // panel borders (thick white manga frames)
+    ctx.save(); ctx.strokeStyle = '#f4efe6'; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.moveTo(lerp(VW, 0, slide), VH * 0.92); ctx.lineTo(VW, VH * 0.78); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(lerp(-200, VW * 0.44, sb), VH * 0.02); ctx.lineTo(lerp(-200, VW * 0.36, sb), VH); ctx.stroke();
+    ctx.restore();
+    cue('whoosh', 0, local, () => sfx('whoosh'));
+    cue('shing', 0.9, local, () => sfx('shing'));
+    // name tag + line
+    ctx.save(); ctx.font = `900 22px ${SERIF}`; ctx.fillStyle = '#d9b26a'; ctx.textAlign = 'left';
+    ctx.globalAlpha = sb; ctx.fillText('흑기사 노팡', VW * 0.47, VH * 0.86); ctx.restore();
+    subtitle(st.heroLine, (local - 0.45) / 1.5, { size: 31, y: VH - 46, color: '#fff6e8' });
+  }
+
+  function shotTech(p, local, t, dt) {
+    const st = stageData();
+    // 0.0-0.55 dash (speed lines) → 0.55 slash → 0.6-0.72 impact frame → ribbon bloom → title card
+    const dashP = clamp(local / 0.55, 0, 1);
+    if (hasKeyArt()) drawCover(bgImage(), 1.12, lerp(160, -160, ease.in(dashP)), 0); else proceduralBackdrop(t, 1.12, lerp(160, -160, dashP));
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 0, VW, VH);
+    if (local < 0.6) speedLinesH(t, '#ffffff', 0.35);
+    const hero = local < 0.55 ? images.nopang_jump : images.nopang_slash;
+    const hx = local < 0.55 ? lerp(-100, VW * 0.5, ease.in(dashP)) : VW * 0.5 + (local - 0.55) * 30;
+    const hy = VH * 0.82;
+    // afterimages during dash
+    if (local < 0.55) for (let k = 1; k <= 4; k++) drawSprite(silhouette(hero, rgba(st.ribbon[0], 0.5)), hx - k * 60, hy, 330, false, 0.4 - k * 0.08);
+    // ribbon bloom
+    const rp = ease.out(clamp((local - 0.55) / 0.9, 0, 1));
+    if (local > 0.55) ribbon(VW * 0.5, VH * 0.5, rp, t, st, 1);
+    drawSprite(hero, hx, hy, 330);
+    // slash arc (white blade trail)
+    if (local > 0.5 && local < 0.9) {
+      const sp = clamp((local - 0.5) / 0.15, 0, 1);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 22 * (1 - (local - 0.5) / 0.4); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(VW * 0.5, VH * 0.55, 300, Math.PI * 1.1, Math.PI * (1.1 + 1.0 * sp)); ctx.stroke(); ctx.restore();
+    }
+    cue('whoosh', 0, local, () => sfx('whoosh'));
+    cue('impact', 0.58, local, () => { sfx('impact'); sfx('shing'); S.impact = 0.12; S.shake = 0.6; });
+    cue('taiko', 1.3, local, () => sfx('taiko2'));
+    // technique title card (vertical tategaki hanja + horizontal Korean)
+    const tp = ease.out(clamp((local - 1.25) / 0.35, 0, 1));
+    if (tp > 0) {
+      ctx.save();
+      ctx.globalAlpha = tp;
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(VW - 250 * tp, 0, 250, VH);
+      ctx.font = `900 74px ${SERIF}`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff6e0'; ctx.strokeStyle = '#000'; ctx.lineWidth = 8;
+      const chars = st.techHanja.split('');
+      chars.forEach((c, i) => { const y = 150 + i * 92; ctx.strokeText(c, VW - 125, y); ctx.fillText(c, VW - 125, y); });
+      ctx.restore();
+      subtitle(st.tech, tp, { font: SERIF, size: 22, weight: 700, color: '#d9b26a', x: 70, y: VH - 160, align: 'left' });
+      subtitle(st.techName, tp, { font: SERIF, size: 64, weight: 900, color: st.accent2, x: 70, y: VH - 100, align: 'left', stroke: 10 });
+    }
+    letterbox(1);
+  }
+
+  function shotOutro(p, local, t, dt) {
+    const st = stageData();
+    // whip pan: heavy horizontal motion blur streaks then cut to black + START
+    const off = ease.in(p) * VW * 1.6;
+    if (hasKeyArt()) { for (let k = 0; k < 6; k++) drawCover(bgImage(), 1.1, -off - k * 40, 0, 0.25); } else proceduralBackdrop(t, 1.1, -off);
+    speedLinesH(t, '#ffffff', 0.5);
+    ctx.fillStyle = `rgba(0,0,0,${clamp((p - 0.45) / 0.3, 0, 1)})`; ctx.fillRect(0, 0, VW, VH);
+    cue('whip', 0, local, () => sfx('whip'));
+    cue('go', 0.8, local, () => sfx('taiko'));
+    const gp = clamp((local - 0.8) / 0.25, 0, 1);
+    if (gp > 0) {
+      ctx.save(); ctx.translate(VW / 2, VH / 2); ctx.scale(lerp(1.6, 1, ease.back(gp)), lerp(1.6, 1, ease.back(gp)));
+      ctx.globalAlpha = gp; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `900 64px ${SERIF}`; ctx.strokeStyle = '#000'; ctx.lineWidth = 8; ctx.fillStyle = st.accent;
+      ctx.strokeText('— 출 진 —', 0, 0); ctx.fillText('— 출 진 —', 0, 0);
+      ctx.font = `700 20px ${SERIF}`; ctx.fillStyle = '#d9b26a'; ctx.fillText(`${st.code} · ${st.name}`, 0, 56);
+      ctx.restore();
+    }
+    letterbox(1 - clamp((p - 0.6) / 0.4, 0, 1) * 0.0 + 0);
+  }
+
+  const SHOT_FN = { establish: shotEstablish, title: shotTitle, threat: shotThreat, cutin: shotCutin, tech: shotTech, outro: shotOutro };
+
+  // ---------------- MAIN LOOP ----------------
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (S.playing) {
+      S.t += dt;
+      if (S.t >= TOTAL + 0.8) {
+        if (document.getElementById('optLoop').checked) restart(); else { S.playing = false; S.t = TOTAL - 0.001; }
+      }
+    }
+    const sh = shotAt(Math.min(S.t, TOTAL - 0.0001));
+    if (sh.i !== S.shotIdx) { S.shotIdx = sh.i; }
+    S.shake = Math.max(0, S.shake - dt); S.flash = Math.max(0, S.flash - dt * 2.5); S.impact = Math.max(0, S.impact - dt);
+
+    ctx.save();
+    ctx.clearRect(0, 0, VW, VH);
+    if (S.shake > 0) { const m = S.shake * 26; ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m); }
+    SHOT_FN[SHOTS[sh.i].id](sh.p, sh.local, S.t, S.playing ? dt : 0);
+    ctx.restore();
+
+    // impact frame: inverted 2-tone flash (anime "impact frame")
+    if (S.impact > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'difference'; ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, VW, VH);
+      ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, VW, VH);
+      ctx.restore();
+      concentrationLines(VW / 2, VH / 2, S.t * 3, 70, 120, '#000', 0.9);
+    }
+    if (S.flash > 0) { ctx.fillStyle = `rgba(255,250,240,${S.flash * 0.6})`; ctx.fillRect(0, 0, VW, VH); }
+    vignette(0.55);
+    ctx.save(); ctx.globalCompositeOperation = 'overlay';
+    const gx = Math.random() * 256, gy = Math.random() * 256;
+    for (let y = -gy; y < VH; y += 256) for (let x = -gx; x < VW; x += 256) ctx.drawImage(grain, x, y);
+    ctx.restore();
+
+    updateShotBar();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------- UI ----------------
+  const shotsEl = document.getElementById('shots');
+  SHOTS.forEach((s, i) => {
+    const d = document.createElement('div'); d.className = 'shot'; d.innerHTML = `<i></i><em>${s.label}</em>`;
+    d.onclick = () => { audioInit(); hideCover(); S.t = shotStart(i) + 0.001; S.cuesFired = new Set(); S.playing = true; };
+    shotsEl.appendChild(d);
+  });
+  function updateShotBar() {
+    const sh = shotAt(Math.min(S.t, TOTAL - 0.0001));
+    shotsEl.querySelectorAll('.shot i').forEach((el, i) => { el.style.width = i < sh.i ? '100%' : (i === sh.i ? `${sh.p * 100}%` : '0'); });
+  }
+  function syncTabs() { document.querySelectorAll('[data-stage]').forEach(b => b.classList.toggle('on', +b.dataset.stage === S.stage)); }
+  function restart() { S.t = 0; S.cuesFired = new Set(); S.playing = true; S.shotIdx = -1; initParticles(); }
+  function hideCover() { document.getElementById('startCover').style.display = 'none'; }
+  document.querySelectorAll('[data-stage]').forEach(b => b.onclick = () => { S.stage = +b.dataset.stage; syncTabs(); audioInit(); hideCover(); restart(); });
+  document.getElementById('btnPlay').onclick = () => { audioInit(); hideCover(); restart(); };
+  document.getElementById('wrap').onclick = () => {
+    audioInit();
+    if (document.getElementById('startCover').style.display !== 'none') { hideCover(); restart(); return; }
+    const sh = shotAt(S.t); if (sh.i < SHOTS.length - 1) { S.t = shotStart(sh.i + 1) + 0.001; } else restart();
+  };
+  window.addEventListener('keydown', (e) => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); document.getElementById('wrap').onclick(); } });
+
+  // hash: #stage=2&autoplay=1&t=9.5
+  function applyHash() {
+    const h = new URLSearchParams((location.hash || '').slice(1));
+    if (h.get('stage')) S.stage = clamp(+h.get('stage') - 1, 0, 3);
+    syncTabs(); initParticles();
+    if (h.get('autoplay') === '1') { hideCover(); S.playing = true; }
+    if (h.get('t')) { S.t = +h.get('t'); S.playing = h.get('autoplay') === '1'; hideCover(); }
+  }
+
+  loadAll().then(() => { applyHash(); window.addEventListener('hashchange', applyHash); requestAnimationFrame(t => { last = t; frame(t); }); });
+})();
+</script>
+</body>
+</html>

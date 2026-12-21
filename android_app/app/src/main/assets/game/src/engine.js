@@ -14,6 +14,10 @@
     bg_stage1: 'assets/images/bg_stage1.jpg',
     bg_stage2: 'assets/images/bg_stage2.jpg',
     bg_stage3: 'assets/images/bg_stage3.jpg',
+    cine_stage1: 'assets/images/cine_stage1.jpg',
+    cine_stage2: 'assets/images/cine_stage2.jpg',
+    cine_stage3: 'assets/images/cine_stage3.jpg',
+    cine_stage4: 'assets/images/cine_stage4.jpg',
     nopang_idle: 'assets/images/nopang_idle.png',
     nopang_run1: 'assets/images/nopang_run1.png',
     nopang_run2: 'assets/images/nopang_run2.png',
@@ -63,6 +67,7 @@
       this.vfx = new window.NopangVFX(VW, VH);
       this.art = new window.NopangGothicArt();
       this.parallax = window.NopangParallax ? new window.NopangParallax(VW, VH) : null;
+      this.cinematic = window.NopangCinematic ? new window.NopangCinematic(VW, VH) : null;
       this.images = {};
       this.ready = false;
 
@@ -352,6 +357,14 @@
         ArrowUp: 'up', KeyE: 'up'
       };
       window.addEventListener('keydown', (e) => {
+        if (this.state === 'stage_intro') {
+          if (e.code === 'Escape') { e.preventDefault(); this.skipStageIntro(); }
+          else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyZ' || e.code === 'KeyX') {
+            e.preventDefault();
+            this.advanceStageIntro();
+          }
+          return;
+        }
         if (this.state === 'cutscene') {
           if (e.code === 'Escape') { e.preventDefault(); this.skipCutscene(); }
           else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyZ' || e.code === 'KeyX') {
@@ -477,7 +490,7 @@
       this.startCutscene({
         mode: 'full',
         entries,
-        onComplete: () => { this.loadStage(0); }
+        onComplete: () => { this.enterStageWithIntro(0); }
       });
     }
 
@@ -485,7 +498,37 @@
       this.audio.unlock();
       this.rpg = this._makeInitialRpg(stageIndex);
       this.maxCombo = 0;
-      this.loadStage(stageIndex);
+      if (this._previewFrozen) this.loadStage(stageIndex);
+      else this.enterStageWithIntro(stageIndex);
+    }
+
+    enterStageWithIntro(stageIndex = 0) {
+      if (!this.cinematic || this._previewFrozen) {
+        this.loadStage(stageIndex);
+        return;
+      }
+      this.audio.unlock();
+      this.audio.stopBgm(true);
+      this.state = 'stage_intro';
+      this._hideAllOverlays();
+      const ov = document.getElementById('overlay-cinematic');
+      if (ov) ov.classList.remove('hidden');
+      this.cinematic.start(stageIndex, this.images, this.audio, () => {
+        const el = document.getElementById('overlay-cinematic');
+        if (el) el.classList.add('hidden');
+        this.loadStage(stageIndex);
+      });
+    }
+
+    advanceStageIntro() {
+      if (this.state !== 'stage_intro' || !this.cinematic) return;
+      this.audio.unlock();
+      this.cinematic.advance();
+    }
+
+    skipStageIntro() {
+      if (this.state !== 'stage_intro' || !this.cinematic) return;
+      this.cinematic.finish();
     }
 
     startCutscene({ mode = 'full', entries = [], onComplete = null }) {
@@ -851,7 +894,7 @@
     }
 
     _hideAllOverlays() {
-      ['overlay-title', 'overlay-shop', 'overlay-pause', 'overlay-stage-clear', 'overlay-gameover', 'overlay-victory', 'overlay-worldmap', 'overlay-cutscene']
+      ['overlay-title', 'overlay-shop', 'overlay-pause', 'overlay-stage-clear', 'overlay-gameover', 'overlay-victory', 'overlay-worldmap', 'overlay-cutscene', 'overlay-cinematic']
         .forEach(id => {
           const el = document.getElementById(id);
           if (el) el.classList.add('hidden');
@@ -1268,7 +1311,9 @@
       this._lastTime = now;
       this.time += rawDt;
 
-      if (this.state === 'cutscene' && this.cutscene) {
+      if (this.state === 'stage_intro' && this.cinematic) {
+        this.cinematic.update(rawDt);
+      } else if (this.state === 'cutscene' && this.cutscene) {
         this._updateCutscene(rawDt);
       } else if (this.state === 'playing' && !this._previewFrozen) {
         if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - rawDt);
@@ -2903,7 +2948,7 @@
     }
 
     nextStage() {
-      if (this.stageIdx + 1 < STAGES.length) this.loadStage(this.stageIdx + 1);
+      if (this.stageIdx + 1 < STAGES.length) this.enterStageWithIntro(this.stageIdx + 1);
       else this._launchTrueEndingCutscene();
     }
 
@@ -3104,6 +3149,12 @@
       const ctx = this.ctx;
       ctx.save();
       ctx.clearRect(0, 0, VW, VH);
+
+      if (this.state === 'stage_intro' && this.cinematic && this.cinematic.active) {
+        this.cinematic.render(ctx);
+        ctx.restore();
+        return;
+      }
 
       if (this.state === 'title' || !this.stage) {
         const tbg = this.images.title_bg;

@@ -715,6 +715,11 @@
       </div>
     </div>
 
+    <!-- STAGE INTRO ANIME CINEMATIC OVERLAY (TRANSPARENT TAP-TO-ADVANCE + SKIP BUTTON) -->
+    <div id="overlay-cinematic" class="overlay hidden" style="z-index:49; background:transparent; cursor:pointer;" onclick="window.game && window.game.advanceStageIntro()">
+      <button id="btn-cinematic-skip" style="position:absolute; top:14px; right:18px; z-index:51; background:rgba(16,8,20,0.82); color:#ffd98a; border:1.5px solid #c99d42; border-radius:8px; padding:7px 14px; font-weight:800; font-size:13px; cursor:pointer;" onclick="event.stopPropagation(); window.game && window.game.skipStageIntro()">SKIP ⏭ (ESC)</button>
+    </div>
+
     <!-- STORY CUTSCENE OVERLAY (FULLSCREEN PROLOGUE/ENDING & COMPACT BOSS DIALOGUE) -->
     <div id="overlay-cutscene" class="overlay hidden">
       <button id="btn-cutscene-skip" onclick="window.game && window.game.skipCutscene()">SKIP ⏭ (ESC)</button>
@@ -843,6 +848,7 @@
   <script src="src/levels.js"></script>
   <script src="src/vfx.js"></script>
   <script src="src/parallax.js"></script>
+  <script src="src/cinematic.js"></script>
   <script src="src/engine.js"></script>
   <script src="src/updater.js"></script>
 </body>
