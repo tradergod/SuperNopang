@@ -18,6 +18,15 @@
     cine_stage2: 'assets/images/cine_stage2.jpg',
     cine_stage3: 'assets/images/cine_stage3.jpg',
     cine_stage4: 'assets/images/cine_stage4.jpg',
+    overworld_2d_map: 'assets/images/overworld_2d_map.jpg',
+    bg_world2_sky: 'assets/images/bg_world2_sky.jpg',
+    bg_world3_abyss: 'assets/images/bg_world3_abyss.jpg',
+    bg_world4_forge: 'assets/images/bg_world4_forge.jpg',
+    bg_world5_frost: 'assets/images/bg_world5_frost.jpg',
+    bg_world6_void: 'assets/images/bg_world6_void.jpg',
+    boss_azrakal: 'assets/images/boss_azrakal.png',
+    boss_kraken: 'assets/images/boss_kraken.png',
+    boss_hephaisto: 'assets/images/boss_hephaisto.png',
     nopang_idle: 'assets/images/nopang_idle.png',
     nopang_run1: 'assets/images/nopang_run1.png',
     nopang_run2: 'assets/images/nopang_run2.png',
@@ -68,6 +77,9 @@
       this.art = new window.NopangGothicArt();
       this.parallax = window.NopangParallax ? new window.NopangParallax(VW, VH) : null;
       this.cinematic = window.NopangCinematic ? new window.NopangCinematic(VW, VH) : null;
+      this.worldProgress = window.NOPANG_WORLDS ? new window.NOPANG_WORLDS.WorldProgressManager() : null;
+      this.overworld = window.NopangOverworld ? new window.NopangOverworld(this) : null;
+      this.stageParryCount = 0;
       this.images = {};
       this.ready = false;
 
@@ -153,6 +165,7 @@
       this._prevBgmBeforeShop = null;
 
       this._initEmbers();
+      this._initTitleLiveScene();
       this._bindInput();
       this._bindTitleAutoplay();
       this._bindAppLifecycle();
@@ -333,6 +346,561 @@
       }
     }
 
+    _initTitleLiveScene() {
+      // Pre-bake 2 painterly rolling gothic storm cloud strips (1600x280) for smooth 60fps sky motion
+      const bakeCloudStrip = (seed, colA, colB, count) => {
+        const c = document.createElement('canvas');
+        c.width = 1600; c.height = 280;
+        const g = c.getContext('2d');
+        let s = seed >>> 0;
+        const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+        for (let i = 0; i < count; i++) {
+          const x = rnd() * 1600;
+          const y = 30 + rnd() * 195;
+          const rx = 95 + rnd() * 145;
+          const ry = 28 + rnd() * 44;
+          const a = 0.16 + rnd() * 0.22;
+          const col = i % 3 === 0 ? colB : colA;
+          for (const ox of [-1600, 0, 1600]) {
+            const gr = g.createRadialGradient(x + ox, y, 8, x + ox, y, rx);
+            gr.addColorStop(0, `${col}${a})`);
+            gr.addColorStop(0.55, `${col}${a * 0.45})`);
+            gr.addColorStop(1, `${col}0)`);
+            g.fillStyle = gr;
+            g.beginPath();
+            g.ellipse(x + ox, y, rx, ry, 0, 0, Math.PI * 2);
+            g.fill();
+          }
+        }
+        return c;
+      };
+      this._titleCloudStripFar = bakeCloudStrip(101, 'rgba(68, 52, 86,', 'rgba(165, 58, 66,', 28);
+      this._titleCloudStripNear = bakeCloudStrip(209, 'rgba(38, 28, 52,', 'rgba(130, 42, 54,', 22);
+      this._titleCloudOffFar = 0;
+      this._titleCloudOffNear = 0;
+
+      // Small gothic birds / ravens gliding across the blood-moon sky
+      this._titleBirds = [];
+      for (let i = 0; i < 11; i++) {
+        const dir = i % 3 === 0 ? -1 : 1;
+        this._titleBirds.push({
+          x: Math.random() * VW,
+          y: 48 + Math.random() * 215,
+          vx: dir * (30 + Math.random() * 36),
+          vyAmp: 6 + Math.random() * 10,
+          scale: 0.45 + Math.random() * 0.65,
+          flapSpeed: 6.5 + Math.random() * 4.5,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+      // Wonder Flower magical cyan wisps (rising from bottom-left flower at ~210, 595)
+      this._titleWisps = [];
+      for (let i = 0; i < 16; i++) {
+        this._titleWisps.push({
+          x: 195 + (Math.random() - 0.5) * 58,
+          y: 585 - Math.random() * 130,
+          vy: -16 - Math.random() * 24,
+          r: 1.8 + Math.random() * 3.0,
+          phase: Math.random() * Math.PI * 2,
+          life: Math.random()
+        });
+      }
+      // Gold coin sparkles (around ~575, 550 & ~260, 665)
+      this._titleSparkles = [
+        { x: 562, y: 545, ph: 0.2 }, { x: 585, y: 558, ph: 1.6 },
+        { x: 604, y: 540, ph: 3.1 }, { x: 632, y: 572, ph: 4.5 },
+        { x: 258, y: 662, ph: 2.3 }, { x: 298, y: 668, ph: 5.0 },
+        { x: 430, y: 205, ph: 0.9 }
+      ];
+      // Low cathedral valley mist
+      this._titleMist = [];
+      for (let i = 0; i < 6; i++) {
+        this._titleMist.push({
+          x: i * 260,
+          y: 560 + (i % 2) * 52,
+          rx: 210 + (i % 3) * 50,
+          ry: 46 + (i % 2) * 18,
+          vx: -12 - (i % 3) * 5
+        });
+      }
+      // Right mountain erupting volcano: ballistic lava bombs & billowing ash smoke plumes (peak ~1216, 222)
+      this._titleVolcanoBombs = [];
+      for (let i = 0; i < 20; i++) {
+        this._titleVolcanoBombs.push(this._makeVolcanoBomb(true));
+      }
+      this._titleVolcanoSmoke = [];
+      for (let i = 0; i < 14; i++) {
+        this._titleVolcanoSmoke.push({
+          x: 1214 + (Math.random() - 0.5) * 28,
+          y: 218 - Math.random() * 210,
+          r: 18 + Math.random() * 44,
+          vx: -12 - Math.random() * 20,
+          vy: -24 - Math.random() * 28,
+          life: Math.random()
+        });
+      }
+    }
+
+    _makeVolcanoBomb(randomLife = false) {
+      const ang = -Math.PI * (0.34 + Math.random() * 0.34);
+      const spd = 115 + Math.random() * 175;
+      return {
+        x: 1216 + (Math.random() - 0.5) * 22,
+        y: 220 + (Math.random() - 0.5) * 8,
+        vx: Math.cos(ang) * spd - 14,
+        vy: Math.sin(ang) * spd,
+        r: 2.0 + Math.random() * 3.4,
+        life: randomLife ? Math.random() : 0,
+        maxLife: 0.9 + Math.random() * 0.85
+      };
+    }
+
+    // Seamless Live2D-style zero-boundary-displacement strip warp on an illustration patch
+    // Border displacement is strictly 0 (bell envelope sin(pi*u)), so there is zero seam or ghosting.
+    _drawTitleWarpPatch(ctx, img, sx, sy, sw, sh, strips, axis, dispFn) {
+      const ox = -VW / 2, oy = -VH / 2;
+      if (axis === 'h') {
+        const shStep = sh / strips;
+        for (let i = 0; i < strips; i++) {
+          const u = (i + 0.5) / strips;
+          const env = Math.sin(u * Math.PI);
+          const { dx = 0, dy = 0 } = dispFn(u, env);
+          ctx.drawImage(
+            img,
+            sx, sy + i * shStep, sw, shStep + 0.6,
+            ox + sx + dx, oy + sy + i * shStep + dy, sw, shStep + 1.0
+          );
+        }
+      } else {
+        const swStep = sw / strips;
+        for (let i = 0; i < strips; i++) {
+          const u = (i + 0.5) / strips;
+          const env = Math.sin(u * Math.PI);
+          const { dx = 0, dy = 0 } = dispFn(u, env);
+          ctx.drawImage(
+            img,
+            sx + i * swStep, sy, swStep + 0.6, sh,
+            ox + sx + i * swStep + dx, oy + sy + dy, swStep + 1.0, sh
+          );
+        }
+      }
+    }
+
+    _updateTitleLive(dt) {
+      if (!this._titleBirds) return;
+      this._titleCloudOffFar = (this._titleCloudOffFar + 18 * dt) % 1600;
+      this._titleCloudOffNear = (this._titleCloudOffNear + 34 * dt) % 1600;
+      for (const em of this.embers) {
+        em.x += em.vx * dt;
+        em.y += em.vy * dt;
+        if (em.x < -10) em.x = VW + 10;
+        if (em.y < -10) em.y = VH + 10;
+      }
+      for (const bd of this._titleBirds) {
+        bd.x += bd.vx * dt;
+        if (bd.vx > 0 && bd.x > VW + 40) { bd.x = -40; bd.y = 48 + Math.random() * 215; }
+        else if (bd.vx < 0 && bd.x < -40) { bd.x = VW + 40; bd.y = 48 + Math.random() * 215; }
+      }
+      for (const w of this._titleWisps) {
+        w.y += w.vy * dt;
+        w.life += dt * 0.42;
+        if (w.life >= 1 || w.y < 430) {
+          w.x = 205 + (Math.random() - 0.5) * 54;
+          w.y = 600 + (Math.random() - 0.5) * 18;
+          w.life = 0;
+        }
+      }
+      for (const ms of this._titleMist) {
+        ms.x += ms.vx * dt;
+        if (ms.x + ms.rx < -80) ms.x = VW + ms.rx + 80;
+      }
+      if (this._titleVolcanoBombs) {
+        for (let i = 0; i < this._titleVolcanoBombs.length; i++) {
+          const b = this._titleVolcanoBombs[i];
+          b.life += dt;
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+          b.vy += 260 * dt;
+          if (b.life >= b.maxLife || b.y > 460) {
+            this._titleVolcanoBombs[i] = this._makeVolcanoBomb(false);
+          }
+        }
+      }
+      if (this._titleVolcanoSmoke) {
+        for (const sm of this._titleVolcanoSmoke) {
+          sm.x += sm.vx * dt;
+          sm.y += sm.vy * dt;
+          sm.r += 16 * dt;
+          sm.life += dt * 0.38;
+          if (sm.life >= 1 || sm.y < -60) {
+            sm.x = 1214 + (Math.random() - 0.5) * 24;
+            sm.y = 216;
+            sm.r = 16 + Math.random() * 14;
+            sm.life = 0;
+          }
+        }
+      }
+    }
+
+    _renderTitleLive(ctx) {
+      const t = this.time;
+      const tbg = this.images.title_bg;
+      if (!tbg) return;
+
+      // 1. Subtle 2.5D breathing camera sway on base artwork
+      const swayX = Math.sin(t * 0.35) * 6;
+      const swayY = Math.cos(t * 0.28) * 3.5;
+      const zoom = 1.024 + Math.sin(t * 0.42) * 0.008;
+      ctx.save();
+      ctx.translate(VW / 2 + swayX, VH / 2 + swayY);
+      ctx.scale(zoom, zoom);
+      ctx.drawImage(tbg, -VW / 2, -VH / 2, VW, VH);
+
+      // 1b. Live2D-style Seamless Character Motion (Hair, Cape, Breathing Torso, Sword/Shield Arms, Legs, Malakor Arms!)
+      const breathN = Math.sin(t * 2.25);
+      const breathM = Math.sin(t * 1.75 + 0.8);
+      // Nopang's wind-blown spiky hair (horizontal wave ripple, stronger toward tips)
+      this._drawTitleWarpPatch(ctx, tbg, 310, 182, 188, 108, 14, 'h', (u, env) => ({
+        dx: Math.sin(t * 5.8 + u * 5.2) * 5.5 * env * (1 - u * 0.45),
+        dy: Math.cos(t * 4.2 + u * 3.5) * 2.2 * env
+      }));
+      // Nopang's red cape & scarf billowing strongly in the wind (vertical strips wave from shoulder outward)
+      this._drawTitleWarpPatch(ctx, tbg, 130, 265, 225, 295, 16, 'v', (u, env) => ({
+        dx: Math.sin(t * 5.2 - u * 6.0) * 5.0 * env * (1 - u * 0.65),
+        dy: Math.sin(t * 4.8 - u * 7.2) * 9.5 * env * (1 - u * 0.55)
+      }));
+      // Nopang's breathing torso & subtle leg/knee stance shift
+      this._drawTitleWarpPatch(ctx, tbg, 305, 310, 185, 285, 14, 'h', (u, env) => ({
+        dx: Math.sin(t * 1.4 + u * 2.0) * 2.2 * env,
+        dy: breathN * 4.5 * env * (1 - u * 0.5)
+      }));
+      // Nopang's sword arm & greatsword gently rising/rocking with breath
+      this._drawTitleWarpPatch(ctx, tbg, 250, 138, 365, 215, 16, 'v', (u, env) => ({
+        dx: breathN * 2.0 * env,
+        dy: (breathN * 5.8 + Math.sin(t * 3.1) * 1.5) * env * u
+      }));
+      // Nopang's left shield arm subtly flexing counter-phase
+      this._drawTitleWarpPatch(ctx, tbg, 472, 355, 118, 188, 12, 'h', (u, env) => ({
+        dx: -breathN * 3.2 * env,
+        dy: Math.cos(t * 2.25) * 4.8 * env
+      }));
+      // Lord Malakor's towering breathing torso & furnace chest
+      this._drawTitleWarpPatch(ctx, tbg, 865, 155, 180, 295, 14, 'h', (u, env) => ({
+        dx: Math.sin(t * 1.3 + u * 2.5) * 2.5 * env,
+        dy: breathM * 5.5 * env
+      }));
+      // Lord Malakor's left & right clawed arms menacingly flexing
+      this._drawTitleWarpPatch(ctx, tbg, 770, 270, 125, 190, 12, 'h', (u, env) => ({
+        dx: Math.sin(t * 2.1 + u * 2.8) * 5.5 * env,
+        dy: Math.cos(t * 2.1) * 6.0 * env
+      }));
+      this._drawTitleWarpPatch(ctx, tbg, 995, 255, 135, 210, 12, 'h', (u, env) => ({
+        dx: -Math.sin(t * 2.0 + 1.1 + u * 2.8) * 5.5 * env,
+        dy: -Math.cos(t * 2.0 + 1.1) * 6.0 * env
+      }));
+
+      // 2. Living Blood Moon Glow & Corona Pulse (moon center ~812, 140)
+      const moonX = 812 - VW / 2, moonY = 140 - VH / 2;
+      const moonPulse = 0.25 + 0.11 * Math.sin(t * 1.45);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const mg = ctx.createRadialGradient(moonX, moonY, 55, moonX, moonY, 245);
+      mg.addColorStop(0, `rgba(255, 115, 78, ${moonPulse})`);
+      mg.addColorStop(0.45, `rgba(220, 38, 48, ${moonPulse * 0.55})`);
+      mg.addColorStop(1, 'rgba(180, 20, 30, 0)');
+      ctx.fillStyle = mg;
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, 245, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating faint moonbeams
+      ctx.translate(moonX, moonY);
+      ctx.rotate(t * 0.05);
+      for (let i = 0; i < 6; i++) {
+        ctx.rotate(Math.PI / 3);
+        const bg = ctx.createLinearGradient(0, 0, 260, 0);
+        bg.addColorStop(0, `rgba(255, 145, 110, ${0.065 + 0.03 * Math.sin(t * 1.8 + i)})`);
+        bg.addColorStop(1, 'rgba(255, 90, 70, 0)');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.moveTo(78, -14); ctx.lineTo(260, -42); ctx.lineTo(260, 42); ctx.lineTo(78, 14);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 3. Multi-Layer Rolling Storm Clouds (two parallax speeds sweeping across sky!)
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      const fx = -VW / 2 + this._titleCloudOffFar;
+      ctx.drawImage(this._titleCloudStripFar, fx - 1600, -VH / 2 - 12);
+      ctx.drawImage(this._titleCloudStripFar, fx, -VH / 2 - 12);
+      ctx.globalAlpha = 0.72;
+      const nx = -VW / 2 + this._titleCloudOffNear;
+      ctx.drawImage(this._titleCloudStripNear, nx - 1600, -VH / 2 + 28);
+      ctx.drawImage(this._titleCloudStripNear, nx, -VH / 2 + 28);
+      ctx.restore();
+
+      // 3b. Erupting Volcano on Right Rocky Mountain (peak ~1216, 222)
+      const vx = 1216 - VW / 2, vy = 222 - VH / 2;
+      const eruptPulse = 0.72 + 0.28 * Math.sin(t * 5.2) + 0.14 * Math.sin(t * 11.7);
+      // Billowing dark volcanic ash/smoke column rising from crater
+      if (this._titleVolcanoSmoke) {
+        ctx.save();
+        for (const sm of this._titleVolcanoSmoke) {
+          const sx = sm.x - VW / 2, sy = sm.y - VH / 2;
+          const a = Math.sin(sm.life * Math.PI) * 0.42;
+          const sg = ctx.createRadialGradient(sx, sy, 4, sx, sy, sm.r);
+          sg.addColorStop(0, `rgba(42, 22, 24, ${a})`);
+          sg.addColorStop(0.6, `rgba(110, 34, 20, ${a * 0.55})`);
+          sg.addColorStop(1, 'rgba(20, 10, 14, 0)');
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sm.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      // Molten sky reflection + lava fountain + glowing magma veins down the mountain slope
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const vGlow = ctx.createRadialGradient(vx, vy - 18, 10, vx, vy - 18, 195);
+      vGlow.addColorStop(0, `rgba(255, 210, 95, ${0.58 * eruptPulse})`);
+      vGlow.addColorStop(0.32, `rgba(255, 86, 22, ${0.42 * eruptPulse})`);
+      vGlow.addColorStop(0.7, `rgba(195, 24, 14, ${0.18 * eruptPulse})`);
+      vGlow.addColorStop(1, 'rgba(120, 10, 10, 0)');
+      ctx.fillStyle = vGlow;
+      ctx.beginPath();
+      ctx.arc(vx, vy - 18, 195, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Vertical lava fountain jet
+      const jetH = 58 + 34 * eruptPulse;
+      const jetG = ctx.createLinearGradient(vx, vy + 10, vx, vy - jetH);
+      jetG.addColorStop(0, 'rgba(255, 248, 180, 0.95)');
+      jetG.addColorStop(0.45, 'rgba(255, 118, 28, 0.82)');
+      jetG.addColorStop(1, 'rgba(255, 38, 12, 0)');
+      ctx.fillStyle = jetG;
+      ctx.beginPath();
+      ctx.moveTo(vx - 18, vy + 8);
+      ctx.quadraticCurveTo(vx - 8 + Math.sin(t * 9) * 5, vy - jetH * 0.55, vx + Math.sin(t * 13) * 6, vy - jetH);
+      ctx.quadraticCurveTo(vx + 8 + Math.cos(t * 8) * 5, vy - jetH * 0.55, vx + 18, vy + 8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Branching molten lava rivers flowing down the right mountain slope (animated dashed magma veins!)
+      const flowShift = (t * 36) % 32;
+      ctx.lineCap = 'round';
+      for (const [lw, col, dash] of [
+        [7.0, `rgba(255, 62, 16, ${0.65 * eruptPulse})`, null],
+        [3.2, `rgba(255, 232, 138, ${0.92 * eruptPulse})`, [18, 14]]
+      ]) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = lw;
+        if (dash) { ctx.setLineDash(dash); ctx.lineDashOffset = -flowShift; }
+        else { ctx.setLineDash([]); }
+        ctx.beginPath();
+        ctx.moveTo(vx - 4, vy + 4);
+        ctx.quadraticCurveTo(vx - 26, vy + 52 + Math.sin(t * 3) * 2, vx - 46, vy + 112);
+        ctx.quadraticCurveTo(vx - 58, vy + 148, vx - 72, vy + 195);
+        ctx.moveTo(vx + 5, vy + 6);
+        ctx.quadraticCurveTo(vx + 22, vy + 62, vx + 40, vy + 128);
+        ctx.quadraticCurveTo(vx + 48, vy + 162, vx + 54, vy + 205);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      // Ballistic molten volcanic bombs arcing out of the crater
+      if (this._titleVolcanoBombs) {
+        for (const b of this._titleVolcanoBombs) {
+          const bx = b.x - VW / 2, by = b.y - VH / 2;
+          const fade = 1 - b.life / b.maxLife;
+          ctx.fillStyle = `rgba(255, 215, 110, ${fade * 0.95})`;
+          ctx.beginPath();
+          ctx.arc(bx, by, b.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(255, 88, 22, ${fade * 0.65})`;
+          ctx.lineWidth = b.r * 0.9;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx - b.vx * 0.045, by - b.vy * 0.045);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      // 4. Small Flapping Gothic Birds / Ravens across the sky
+      ctx.save();
+      ctx.strokeStyle = 'rgba(16, 10, 22, 0.88)';
+      ctx.fillStyle = 'rgba(16, 10, 22, 0.88)';
+      for (const bd of this._titleBirds) {
+        const bx = bd.x - VW / 2;
+        const by = bd.y + Math.sin(t * 1.9 + bd.phase) * bd.vyAmp - VH / 2;
+        const flap = Math.sin(t * bd.flapSpeed + bd.phase);
+        const s = bd.scale;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.scale(bd.vx < 0 ? -s : s, s);
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-13, -flap * 7);
+        ctx.quadraticCurveTo(-5, -4 - flap * 4, 0, 0);
+        ctx.quadraticCurveTo(5, -4 - flap * 4, 13, -flap * 7);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // 5. Living Character Overlays — Lord Malakor (pulsing molten core & eyes synced with breathM)
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const eyeGlow = 0.45 + 0.35 * Math.sin(t * 3.8);
+      const malEyeY = breathM * 3.2;
+      for (const [ex, ey] of [[926, 212], [947, 215]]) {
+        const eg = ctx.createRadialGradient(ex - VW / 2, ey + malEyeY - VH / 2, 1, ex - VW / 2, ey + malEyeY - VH / 2, 16);
+        eg.addColorStop(0, `rgba(255, 235, 140, ${eyeGlow})`);
+        eg.addColorStop(0.45, `rgba(255, 88, 28, ${eyeGlow * 0.7})`);
+        eg.addColorStop(1, 'rgba(255, 40, 10, 0)');
+        ctx.fillStyle = eg;
+        ctx.beginPath();
+        ctx.arc(ex - VW / 2, ey + malEyeY - VH / 2, 16, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const coreA = 0.24 + 0.14 * breathM;
+      const coreG = ctx.createRadialGradient(955 - VW / 2, 345 + breathM * 4 - VH / 2, 8, 955 - VW / 2, 345 + breathM * 4 - VH / 2, 82);
+      coreG.addColorStop(0, `rgba(255, 120, 36, ${coreA})`);
+      coreG.addColorStop(0.6, `rgba(210, 32, 24, ${coreA * 0.5})`);
+      coreG.addColorStop(1, 'rgba(180, 10, 10, 0)');
+      ctx.fillStyle = coreG;
+      ctx.beginPath();
+      ctx.arc(955 - VW / 2, 345 + breathM * 4 - VH / 2, 82, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 6. Living Character Overlays — Nopang (hair tips wind wisps, fluttering cape strands, cyan eyes, shield runes, sword glint)
+      ctx.save();
+      const wind = Math.sin(t * 4.8);
+      const wind2 = Math.cos(t * 5.9);
+      // Fluttering dark hair lock accents near Nopang's spikes
+      ctx.strokeStyle = 'rgba(28, 34, 52, 0.75)';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(352 - VW / 2, 236 - VH / 2);
+      ctx.quadraticCurveTo(324 - VW / 2, 224 + wind * 6 - VH / 2, 304 - VW / 2, 232 + wind2 * 9 - VH / 2);
+      ctx.moveTo(372 - VW / 2, 206 - VH / 2);
+      ctx.quadraticCurveTo(346 - VW / 2, 188 + wind2 * 6 - VH / 2, 322 - VW / 2, 194 + wind * 8 - VH / 2);
+      ctx.stroke();
+
+      // Animated wind-blown red cape ribbons
+      ctx.fillStyle = 'rgba(148, 22, 28, 0.48)';
+      ctx.beginPath();
+      ctx.moveTo(272 - VW / 2, 315 - VH / 2);
+      ctx.quadraticCurveTo(212 - VW / 2, 286 + wind * 15 - VH / 2, 148 - VW / 2, 284 + wind2 * 19 - VH / 2);
+      ctx.quadraticCurveTo(205 - VW / 2, 322 + wind * 11 - VH / 2, 268 - VW / 2, 342 - VH / 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 6b. Nopang glowing cyan eyes & shield runes
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const nEyeA = 0.42 + 0.28 * Math.sin(t * 3.1);
+      const nEyeY = breathN * 1.8;
+      for (const [nx, ny] of [[422, 303], [456, 304]]) {
+        const ng = ctx.createRadialGradient(nx - VW / 2, ny + nEyeY - VH / 2, 1, nx - VW / 2, ny + nEyeY - VH / 2, 16);
+        ng.addColorStop(0, `rgba(170, 248, 255, ${nEyeA})`);
+        ng.addColorStop(0.5, `rgba(56, 200, 255, ${nEyeA * 0.55})`);
+        ng.addColorStop(1, 'rgba(30, 140, 255, 0)');
+        ctx.fillStyle = ng;
+        ctx.beginPath();
+        ctx.arc(nx - VW / 2, ny + nEyeY - VH / 2, 16, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const runeA = 0.22 + 0.16 * Math.sin(t * 2.5 + 1.2);
+      const rg = ctx.createRadialGradient(538 - breathN * 2.5 - VW / 2, 470 + Math.cos(t * 2.25) * 3 - VH / 2, 4, 538 - breathN * 2.5 - VW / 2, 470 + Math.cos(t * 2.25) * 3 - VH / 2, 56);
+      rg.addColorStop(0, `rgba(110, 232, 255, ${runeA})`);
+      rg.addColorStop(1, 'rgba(40, 170, 255, 0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(538 - breathN * 2.5 - VW / 2, 470 + Math.cos(t * 2.25) * 3 - VH / 2, 56, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 6c. Periodic metallic glint sweeping along Nopang's greatsword blade
+      const glintCycle = (t * 0.36) % 1;
+      if (glintCycle < 0.26) {
+        const gp = glintCycle / 0.26;
+        const gx = (375 + gp * 228) - VW / 2;
+        const gy = (242 - gp * 88 + breathN * 3.5) - VH / 2;
+        const ga = Math.sin(gp * Math.PI) * 0.85;
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.fillStyle = `rgba(240, 252, 255, ${ga})`;
+        ctx.beginPath();
+        ctx.moveTo(-26, 0); ctx.lineTo(0, -4); ctx.lineTo(26, 0); ctx.lineTo(0, 4); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(0, -18); ctx.lineTo(3, 0); ctx.lineTo(0, 18); ctx.lineTo(-3, 0); ctx.fill();
+        ctx.restore();
+      }
+
+      // 6d. Wonder Flower pulsing cyan aura & rising wisps (~210, 595)
+      const flPulse = 0.28 + 0.16 * Math.sin(t * 2.8);
+      const fg = ctx.createRadialGradient(210 - VW / 2, 595 - VH / 2, 4, 210 - VW / 2, 595 - VH / 2, 74);
+      fg.addColorStop(0, `rgba(130, 250, 255, ${flPulse})`);
+      fg.addColorStop(0.55, `rgba(120, 90, 255, ${flPulse * 0.45})`);
+      fg.addColorStop(1, 'rgba(80, 40, 200, 0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.arc(210 - VW / 2, 595 - VH / 2, 74, 0, Math.PI * 2);
+      ctx.fill();
+      for (const w of this._titleWisps) {
+        const wx = w.x + Math.sin(t * 2.4 + w.phase) * 14 - VW / 2;
+        const wy = w.y - VH / 2;
+        const wa = Math.sin(w.life * Math.PI) * 0.85;
+        ctx.fillStyle = `rgba(145, 245, 255, ${wa})`;
+        ctx.beginPath();
+        ctx.arc(wx, wy, w.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 6e. Gold coin & blade star sparkles
+      for (const sp of this._titleSparkles) {
+        const sa = Math.pow(Math.max(0, Math.sin(t * 2.6 + sp.ph)), 6);
+        if (sa < 0.08) continue;
+        const sx = sp.x - VW / 2, sy = sp.y - VH / 2, sz = 7 + sa * 8;
+        ctx.fillStyle = `rgba(255, 242, 168, ${sa * 0.9})`;
+        ctx.beginPath();
+        ctx.moveTo(sx - sz, sy); ctx.lineTo(sx, sy - 1.6); ctx.lineTo(sx + sz, sy); ctx.lineTo(sx, sy + 1.6); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - sz); ctx.lineTo(sx + 1.6, sy); ctx.lineTo(sx, sy + sz); ctx.lineTo(sx - 1.6, sy); ctx.fill();
+      }
+      ctx.restore();
+
+      // 7. Drifting Low Valley Mist
+      ctx.save();
+      for (const ms of this._titleMist) {
+        const mx = ms.x - VW / 2, my = ms.y - VH / 2;
+        const msg = ctx.createRadialGradient(mx, my, 10, mx, my, ms.rx);
+        msg.addColorStop(0, 'rgba(130, 120, 155, 0.14)');
+        msg.addColorStop(1, 'rgba(130, 120, 155, 0)');
+        ctx.fillStyle = msg;
+        ctx.beginPath();
+        ctx.ellipse(mx, my, ms.rx, ms.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      ctx.restore();
+
+      // 8. Soft top/bottom vignette for title UI contrast + rising embers
+      const grad = ctx.createLinearGradient(0, 0, 0, VH);
+      grad.addColorStop(0, 'rgba(8,5,12,0.44)');
+      grad.addColorStop(0.5, 'rgba(8,5,12,0.12)');
+      grad.addColorStop(1, 'rgba(8,5,12,0.66)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, VW, VH);
+      this._renderEmbers(ctx);
+    }
+
     async _loadAssets() {
       const entries = Object.entries(IMAGE_MANIFEST);
       await Promise.all(entries.map(([key, src]) => new Promise((resolve) => {
@@ -507,17 +1075,42 @@
         this.loadStage(stageIndex);
         return;
       }
+      const st = STAGES[stageIndex];
+      const worldId = (st && st.worldId) ? st.worldId : 1;
+      // Map World 1 stages 1-4 -> cine 0-3, World 1 stages 5-6 -> cine 0/3, World 2..6 -> cine 4..8
+      const cineIdx = worldId === 1 ? Math.min(3, stageIndex) : (worldId + 2);
       this.audio.unlock();
       this.audio.stopBgm(true);
       this.state = 'stage_intro';
       this._hideAllOverlays();
       const ov = document.getElementById('overlay-cinematic');
       if (ov) ov.classList.remove('hidden');
-      this.cinematic.start(stageIndex, this.images, this.audio, () => {
+      this.cinematic.start(cineIdx, this.images, this.audio, () => {
         const el = document.getElementById('overlay-cinematic');
         if (el) el.classList.add('hidden');
         this.loadStage(stageIndex);
       });
+    }
+
+    openOverworld(focusWorldId = null) {
+      if (!this.overworld) return;
+      this.audio.unlock();
+      this.overworld.open(focusWorldId);
+    }
+
+    launchFromOverworld(stageIdx) {
+      const st = STAGES[stageIdx];
+      if (!st) return;
+      this.audio.unlock();
+      const tierPreset = Math.min(3, Math.max(0, (st.worldId || 1) - 1));
+      this.rpg = this._makeInitialRpg(tierPreset);
+      if (this.worldProgress && this.worldProgress.data.unlockedPets.length) {
+        const set = new Set(this.rpg.pets);
+        this.worldProgress.data.unlockedPets.forEach(p => set.add(p));
+        this.rpg.pets = Array.from(set);
+      }
+      this.maxCombo = 0;
+      this.enterStageWithIntro(stageIdx);
     }
 
     advanceStageIntro() {
@@ -626,6 +1219,7 @@
       this.bellPadTimers.clear();
       this.hitCombo = 0;
       this.hitComboTimer = 0;
+      this.stageParryCount = 0;
       this.slowMoTimer = 0;
       this.timeScale = 1.0;
       this.vfx.clear();
@@ -678,6 +1272,7 @@
         comboWindow: 0,
         slashTimer: 0,
         slashCooldown: 0,
+        slashBuffer: 0,
         whirlwindTicks: 0,
         slashHitSet: new Set(),
         isGuarding: false,
@@ -783,6 +1378,8 @@
         brute:    { w: 64, h: 76, hp: 6, speed: 75,  gold: 35, score: 500, canStomp: false, shoots: true }
       };
       const sp = specs[type] || specs.imp;
+      const hpMult = (this.stage && this.stage.enemyHpScale) ? this.stage.enemyHpScale : 1;
+      const scaledHp = Math.max(1, Math.round(sp.hp * hpMult));
       return {
         id, type,
         x, y: sp.flying ? y : y - sp.h + TILE_SIZE,
@@ -790,7 +1387,7 @@
         w: sp.w, h: sp.h,
         vx: -sp.speed, vy: 0,
         facing: -1,
-        hp: sp.hp, maxHp: sp.hp,
+        hp: scaledHp, maxHp: scaledHp,
         speed: sp.speed,
         gold: sp.gold, score: sp.score,
         canStomp: sp.canStomp,
@@ -894,7 +1491,7 @@
     }
 
     _hideAllOverlays() {
-      ['overlay-title', 'overlay-shop', 'overlay-pause', 'overlay-stage-clear', 'overlay-gameover', 'overlay-victory', 'overlay-worldmap', 'overlay-cutscene', 'overlay-cinematic']
+      ['overlay-title', 'overlay-shop', 'overlay-pause', 'overlay-stage-clear', 'overlay-gameover', 'overlay-victory', 'overlay-worldmap', 'overlay-cutscene', 'overlay-cinematic', 'overlay-overworld']
         .forEach(id => {
           const el = document.getElementById(id);
           if (el) el.classList.add('hidden');
@@ -909,6 +1506,8 @@
       if (!showHud) {
         const pt = document.getElementById('pet-toast');
         if (pt) pt.classList.add('hidden');
+        const mh = document.getElementById('world-mechanic-hud');
+        if (mh) mh.classList.add('hidden');
       }
     }
 
@@ -1311,7 +1910,11 @@
       this._lastTime = now;
       this.time += rawDt;
 
-      if (this.state === 'stage_intro' && this.cinematic) {
+      if (this.state === 'title') {
+        this._updateTitleLive(rawDt);
+      } else if (this.state === 'overworld' && this.overworld) {
+        this.overworld.updateAndRender(rawDt, this.time);
+      } else if (this.state === 'stage_intro' && this.cinematic) {
         this.cinematic.update(rawDt);
       } else if (this.state === 'cutscene' && this.cutscene) {
         this._updateCutscene(rawDt);
@@ -1580,12 +2183,32 @@
         p.onGround = false;
         p.airJumpsLeft = (boots.doubleJump || isLowGrav) ? 1 : 0;
       } else {
-        const grav = isLowGrav ? 980 : 1780;
-        p.vy = Math.min(920, p.vy + grav * dt);
+        const mech = this.stage.mechanic || 'standard';
+        const isUnderwater = mech === 'underwater' || mech === 'kraken_ink';
+        const isStorm = mech === 'storm_wind' || mech === 'dragon_flight';
+        const isFrost = mech === 'frost_ice';
+        const isVoid = mech === 'gravity_void';
+        const isGliding = isStorm && !p.onGround && p.vy > 0 && this.keys.jump;
+        if (isStorm && !p.isGuarding) {
+          const gust = Math.sin(this.time * 1.5) * 340;
+          if (Math.abs(gust) > 120) p.vx += gust * 0.65 * dt;
+        }
+        if (isFrost && (p.isGuarding || p.slashTimer > 0)) {
+          p.vx *= 0.25; // Crisp 0.05s instant combat brake on ice!
+        }
+        if ((isUnderwater || isVoid) && p.onGround) {
+          p.airJumpsLeft = Math.max(p.airJumpsLeft, 2);
+        }
+        const grav = isGliding ? 420 : (isUnderwater ? 1080 : (isVoid ? 1180 : (isLowGrav ? 980 : 1780)));
+        const maxFall = isGliding ? 220 : (isUnderwater ? 460 : (isVoid ? 620 : 920));
+        p.vy = Math.min(maxFall, p.vy + grav * dt);
       }
 
-      // 3-HIT SWORD COMBO + WHIRLWIND FINISHER
-      if (this._justPressed('slash') && p.slashCooldown <= 0) {
+      // 3-HIT SWORD COMBO + WHIRLWIND FINISHER (with 0.12s Attack Input Buffer!)
+      if (this._justPressed('slash')) p.slashBuffer = 0.12;
+      if (p.slashBuffer > 0) p.slashBuffer -= dt;
+      if (p.slashBuffer > 0 && p.slashCooldown <= 0) {
+        p.slashBuffer = 0;
         p.isGuarding = false;
         p.comboStep = (p.comboWindow > 0 && p.comboStep < 3) ? (p.comboStep + 1) : 1;
         p.comboWindow = p.comboStep === 3 ? 0 : 0.48;
@@ -1609,6 +2232,13 @@
 
         this.audio.playCombat('slash_combo', p.comboStep);
         this.vfx.spawnSlash(p.x + p.w / 2, p.y + p.h * 0.46, p.facing, p.comboStep, this.rpg.swordTier, isGiant);
+        if (p.comboStep === 3 && (this.stage.mechanic === 'kraken_ink' || this.stage.mechanic === 'underwater')) {
+          this.vfx.spawnElementalBurst(p.x + p.w / 2, p.y + p.h * 0.45, 'ink_clear');
+          this.audio.playCombat('sea_burst');
+          for (const e of this.enemies) {
+            if (e.alive && Math.hypot(e.x - p.x, e.y - p.y) < 260) e.stunTimer = Math.max(e.stunTimer || 0, 1.0);
+          }
+        }
 
         if (sword.wave || isGiant || (p.comboStep === 3 && this.rpg.swordTier >= 2)) {
           this.projectiles.push({
@@ -1714,9 +2344,9 @@
         }
       }
 
-      // Active Sword Hitbox
+      // Active Sword Hitbox (crisp 3-beat Whirlwind tick rhythm: 0.36 -> 0.24 -> 0.12!)
       if (p.slashTimer > 0) {
-        if (p.comboStep === 3 && p.whirlwindTicks > 1 && p.slashTimer < 0.19) {
+        if (p.comboStep === 3 && ((p.whirlwindTicks === 3 && p.slashTimer < 0.24) || (p.whirlwindTicks === 2 && p.slashTimer < 0.12))) {
           p.slashHitSet.clear();
           p.whirlwindTicks--;
         }
@@ -1993,6 +2623,18 @@
         } else if (pet.id === 'lulu') {
           tx = p.x + p.w / 2 + p.facing * 14;
           ty = p.y - 44 + Math.cos(this.time * 3.5) * 8;
+        } else if (pet.id === 'zephyr') {
+          tx = p.x + p.w / 2 - p.facing * 82;
+          ty = p.y - 36 + Math.sin(this.time * 4.8) * 9;
+        } else if (pet.id === 'coral') {
+          tx = p.x + p.w / 2 + p.facing * 42;
+          ty = p.y - 26 + Math.cos(this.time * 3.2) * 8;
+        } else if (pet.id === 'spark') {
+          tx = p.x + p.w / 2 - p.facing * 68;
+          ty = p.y + 14 + Math.sin(this.time * 6.0) * 6;
+        } else if (pet.id === 'glaci') {
+          tx = p.x + p.w / 2 + p.facing * 26;
+          ty = p.y - 62 + Math.sin(this.time * 3.8 + 1.1) * 7;
         }
         pet.x += (tx - pet.x) * Math.min(1, dt * 8.5);
         pet.y += (ty - pet.y) * Math.min(1, dt * 8.5);
@@ -2072,6 +2714,18 @@
               vx: Math.cos(ang) * 480, vy: Math.sin(ang) * 480,
               dmg: 2, life: 1.6
             });
+            this.audio.playCombat('pet_chime');
+          } else if (pet.id === 'zephyr' || pet.id === 'coral' || pet.id === 'spark' || pet.id === 'glaci') {
+            pet.attackTimer = pet.id === 'spark' ? 2.0 : (pet.id === 'zephyr' ? 2.3 : 2.5);
+            const ang = Math.atan2(tCy - pet.y, tCx - pet.x);
+            this.projectiles.push({
+              fromPlayer: true, isPet: true, kind: 'pet_starbolt',
+              homing: pet.id === 'zephyr' || pet.id === 'glaci',
+              x: pet.x - 7, y: pet.y - 7, w: 14, h: 14,
+              vx: Math.cos(ang) * 490, vy: Math.sin(ang) * 490,
+              dmg: 2, life: 1.6
+            });
+            if (pet.id === 'glaci' && !tgt.isBoss) tObj.stunTimer = Math.max(tObj.stunTimer || 0, 0.45);
             this.audio.playCombat('pet_chime');
           }
         }
@@ -2169,7 +2823,25 @@
       this.slowMoTimer = 0.18;
       this._shake(0.24, 11);
       this.audio.playCombat('just_parry');
+      this.stageParryCount++;
       this.vfx.spawnPerfectParry(impactX, impactY);
+      if (this.stage.mechanic === 'frost_ice') {
+        this.vfx.spawnElementalBurst(impactX, impactY, 'thaw');
+        this.audio.playCombat('frost_shatter');
+        for (const e of this.enemies) {
+          if (e.alive && Math.hypot(e.x - impactX, e.y - impactY) < 220) this._damageEnemy(e, 4, Math.sign(e.x - impactX) * 280, true);
+        }
+      } else if (this.stage.mechanic === 'storm_wind' || this.stage.mechanic === 'dragon_flight') {
+        this.vfx.spawnElementalBurst(impactX, impactY, 'storm_dash');
+        this.player.vx = this.player.facing * 540;
+        this.player.invuln = Math.max(this.player.invuln, 0.75);
+      } else if (this.stage.mechanic === 'gravity_void') {
+        this.vfx.spawnElementalBurst(impactX, impactY, 'void_flip');
+        this.audio.playCombat('void_warp');
+        this.frenzyTimer = Math.max(this.frenzyTimer, 3.0);
+      } else if (this.stage.mechanic === 'hellforge') {
+        this.audio.playCombat('forge_anvil');
+      }
       this._registerComboHit();
       if (attackerEnemy) {
         attackerEnemy.stunTimer = Math.max(attackerEnemy.stunTimer || 0, bonusStun);
@@ -2300,9 +2972,12 @@
       if (e.hp <= 0) {
         e.alive = false;
         this.rpg.score += e.score;
-        this.audio.play('stomp', 0.6);
+        this.hitStop = Math.max(this.hitStop, 0.048);
+        this.vfx.zoomPulse = Math.max(this.vfx.zoomPulse, 0.16);
+        this.vfx.spawnHitImpact(e.x + e.w / 2, e.y + e.h * 0.45, Math.sign(knockX) || this.player.facing, this.rpg.swordTier, true, false);
+        this.audio.play('stomp', 0.65);
         this._spawnCoinBurst(e.x + e.w / 2, e.y + e.h / 2, e.gold);
-        this._spawnParticles(e.x + e.w / 2, e.y + e.h / 2, '#ff4d4d', 18, 280);
+        this._spawnParticles(e.x + e.w / 2, e.y + e.h / 2, '#ff4d4d', 24, 310);
       }
     }
 
@@ -2610,8 +3285,10 @@
 
       // Phase Threshold Clamping & Dramatic Transitions!
       if (b.maxPhases === 3) {
-        const p2Thresh = Math.floor(b.maxHp * 0.667); // 132
-        const p3Thresh = Math.floor(b.maxHp * 0.333); // 66
+        const altarX = this.stage.princessAltar ? this.stage.princessAltar.x : (b.x + b.w / 2);
+        const altarY = this.stage.princessAltar ? this.stage.princessAltar.y : (b.y + 40);
+        const p2Thresh = Math.floor(b.maxHp * 0.667);
+        const p3Thresh = Math.floor(b.maxHp * 0.333);
         if (b.phase === 1 && prevHp > p2Thresh && b.hp <= p2Thresh) {
           b.hp = p2Thresh;
           b.phase = 2;
@@ -2620,25 +3297,24 @@
           this.audio.setBossPhase(2);
           this._shake(0.7, 14);
           this._spawnParticles(b.x + b.w / 2, b.y + b.h / 2, '#ff3344', 45, 380);
-          // Princess Seraphina 1st Silver Blessing (+2 HP drop!)
-          this._spawnPotionDrop(this.stage.princessAltar.x, this.stage.princessAltar.y + 40, 2);
-          this._showBanner('🔥 페이즈 2 — 붉은 일식의 분노!', '세라피나: "노팡, 내 은빛 축복을 받아줘! 번개가 쏟아질 땐 발판 위로 피해!"', 4.0);
+          this._spawnPotionDrop(altarX, altarY + 40, 2);
+          this._showBanner(`🔥 페이즈 2 — ${b.name} 각성!`, '세라피나: "노팡, 내 은빛 축복을 받아줘! 붉은 안광을 노려 퍼펙트 패리!"', 4.0);
         } else if (b.phase === 2 && prevHp > p3Thresh && b.hp <= p3Thresh) {
           b.hp = p3Thresh;
           b.phase = 3;
           b.phaseInvuln = 1.0;
-          b.stunTimer = 1.2; // Princess Dawn Wave shatters Malakor's barrier!
+          b.stunTimer = 1.2;
           this.princessDawnTimer = 2.6;
-          this.dawnBladeTimer = 8.0; // +1 dmg Dawn Aura on Nopang's blade!
+          this.dawnBladeTimer = 8.0;
           this.rpg.magicCount = Math.min(9, this.rpg.magicCount + 2);
-          this._spawnPotionDrop(this.stage.princessAltar.x, this.stage.princessAltar.y + 40, 2);
+          this._spawnPotionDrop(altarX, altarY + 40, 2);
           this.audio.playCombat('dawn_wave');
-          this.audio.setBossPhase(3); // 0.5s silence + C# Minor (+1 semitone) explosion!
+          this.audio.setBossPhase(3);
           this._shake(0.85, 16);
-          this._spawnParticles(this.stage.princessAltar.x, this.stage.princessAltar.y, '#7ef2ff', 55, 420);
-          this._showBanner('👑 페이즈 3 — 공주의 여명의 파동 & 영구 일식!', '세라피나: "더는 묶여만 있지 않겠어! 내 마지막 여명을 받아 모두 함께 끝내자!"', 4.5);
+          this._spawnParticles(altarX, altarY, '#7ef2ff', 55, 420);
+          this._showBanner('👑 페이즈 3 — 공주의 여명의 파동 & 최종 결전!', '세라피나: "내 마지막 여명을 받아 모두 함께 끝내자!"', 4.5);
           if (this.pets.length >= 3) {
-            this._showPetToast('벨리·보니·루루: "공주님의 빛이 돌아왔다! 지금이야, 최후의 일격을!"', 4.0);
+            this._showPetToast('수호자 미니펫 군단: "공주님의 빛이 돌아왔다! 지금이야, 최후의 일격을!"', 4.0);
           }
         }
       } else if (b.maxPhases === 2) {
@@ -2681,18 +3357,28 @@
 
         this.audio.stopBgm(true);
         this._shake(0.8, 16);
+        this.stageParryCount++;
         this.vfx.spawnPerfectParry(b.x + b.w / 2, b.y + b.h / 2);
+        if (this.stage.mechanic === 'frost_ice') this.vfx.spawnElementalBurst(b.x + b.w / 2, b.y + b.h / 2, 'thaw');
         this._spawnParticles(b.x + b.w / 2, b.y + b.h / 2, '#ffd95a', 70, 440);
 
         const wrap = document.getElementById('stage-wrap');
         if (wrap) wrap.classList.remove('boss-active');
 
-        if (b.type === 'malakor') {
-          // FINAL BOSS DEFEATED -> PRINCESS SERAPHINA FREED -> TRUE ENDING CUTSCENE!
+        if (this.stage.id === 4 || this.stage.id === 36) {
+          // Stage 1-4 (Malakor) or Final World 6-6 (Astral Eclipse) -> Record stars + True Ending Cutscene!
+          if (this.worldProgress) {
+            this.worldProgress.recordStageClear(this.stage, {
+              wonderSeed: !!this.rpg.wonderSeeds[this.stageIdx],
+              starShard: !!this.rpg.starShards[this.stageIdx],
+              parries: this.stageParryCount,
+              timeLeft: this.stageTimeLeft
+            });
+          }
           this.princessFreed = true;
           this.princessDawnTimer = 3.0;
           this.audio.play('victory', 0.9);
-          this._showBanner('🌟 붉은 일식 붕괴 — 세라피나 공주 해방!', '말라코르가 소멸하고 원더 대륙에 찬란한 여명이 쏟아집니다!', 2.4);
+          this._showBanner('🌟 붉은 일식 붕괴 — 세라피나 공주 해방!', '원더 대륙에 찬란한 여명이 쏟아집니다!', 2.4);
           setTimeout(() => this._launchTrueEndingCutscene(), 1900);
         } else {
           // STAGE 1~3 BOSS PURIFICATION -> MINI-PET RECRUITMENT!
@@ -2935,8 +3621,35 @@
       this.rpg.score += 1000 + timeBonus;
       this.rpg.gold += 45;
       const petInfo = this.stage.rewardPet ? STORY.PET_INFO[this.stage.rewardPet] : null;
-      document.getElementById('clear-title').textContent = `⚔ ${this.stage.name} 정화 완료!`;
+      let starHtml = '';
+      if (this.worldProgress) {
+        const prevW2 = this.worldProgress.isWorldUnlocked(2);
+        const prevW4 = this.worldProgress.isWorldUnlocked(4);
+        const prevW6 = this.worldProgress.isWorldUnlocked(6);
+        const res = this.worldProgress.recordStageClear(this.stage, {
+          wonderSeed: !!this.rpg.wonderSeeds[this.stageIdx],
+          starShard: !!this.rpg.starShards[this.stageIdx],
+          parries: this.stageParryCount,
+          timeLeft: this.stageTimeLeft
+        });
+        const sStr = res.stars.map(ok => ok ? '★' : '☆').join('');
+        const wStars = this.worldProgress.getWorldStarCount(this.stage.worldId || 1);
+        let unlockMsg = '';
+        if (!prevW2 && this.worldProgress.isWorldUnlocked(2)) {
+          unlockMsg = '<br/><b style="color:#7ef7b2;">🌟 별 80% 달성! World 2 (용의 창공) & World 3 (심연의 혈해) 해금!</b>';
+          if (this.overworld) this.overworld.triggerUnlockEffect(1, [2, 3]);
+        } else if (!prevW4 && this.worldProgress.isWorldUnlocked(4)) {
+          unlockMsg = '<br/><b style="color:#7ef7b2;">🌟 별 80% 달성! World 4 (태엽 대장간) & World 5 (서리 설원) 해금!</b>';
+          if (this.overworld) this.overworld.triggerUnlockEffect(this.stage.worldId || 2, [4, 5]);
+        } else if (!prevW6 && this.worldProgress.isWorldUnlocked(6)) {
+          unlockMsg = '<br/><b style="color:#e5b8ff;">🌟 누적 별 80% 달성! 최종 World 6 (공허의 성좌 성채) 해금!</b>';
+          if (this.overworld) this.overworld.triggerUnlockEffect(this.stage.worldId || 4, [6]);
+        }
+        starHtml = `<div style="color:#ffd84d; font-size:15px; font-weight:900; margin-bottom:6px;">획득 별: ${sStr} (월드 누적 ${wStars}/18 ★ · 퍼펙트 패리 ${this.stageParryCount}회)${unlockMsg}</div>`;
+      }
+      document.getElementById('clear-title').textContent = `⚔ ${this.stage.code} ${this.stage.name} 정화 완료!`;
       document.getElementById('clear-stats').innerHTML = `
+        ${starHtml}
         <div style="color:#ffd86b; margin-bottom:6px;">${this.stage.clearQuote}</div>
         ${petInfo ? `🐾 신규 동반자 미니펫 영입: <b style="color:${petInfo.color}">${petInfo.name} (${petInfo.title})</b> — ${petInfo.desc}<br/>` : ''}
         획득 골드 보너스: <b>+45 G</b> (보유 ${this.rpg.gold} G)<br/>
@@ -3049,20 +3762,32 @@
       setTxt('hud-seed', this.rpg.wonderSeeds[this.stageIdx] ? '🌟 SEED' : '☆ SEED');
       setTxt('hud-star', this.rpg.starShards[this.stageIdx] ? '✦ STAR' : '✧ STAR');
 
-      // Mini-Pet HUD Rack
+      // Mini-Pet HUD Rack (all 7 purified pets supported!)
       const petHud = document.getElementById('pet-hud');
       if (petHud && this.pets.length > 0 && this.state === 'playing') {
         petHud.classList.remove('hidden');
-        const icons = { belli: '🔔', bony: '🛡', lulu: '🦉' };
+        const icons = { belli: '🔔', bony: '🛡', lulu: '🦉', zephyr: '🌪', coral: '🪸', spark: '🔥', glaci: '❄️' };
         petHud.innerHTML = this.pets.map(pt => {
           const info = STORY.PET_INFO[pt.id];
+          if (!info) return '';
           const extraCls = (pt.id === 'bony' && pt.guardCooldown <= 0) ? ' guard-ready'
             : ((pt.id === 'lulu' && pt.warnTimer > 0) ? ' warn-flash' : '');
           const sub = pt.id === 'bony' && pt.guardCooldown > 0 ? ` ${Math.ceil(pt.guardCooldown)}s` : '';
-          return `<span class="pet-slot active${extraCls}">${icons[pt.id]}<span class="pet-lbl">${info.name}${sub}</span></span>`;
+          return `<span class="pet-slot active${extraCls}">${icons[pt.id] || '✦'}<span class="pet-lbl">${info.name}${sub}</span></span>`;
         }).join('');
       } else if (petHud) {
         petHud.classList.add('hidden');
+      }
+
+      // Live World Mechanic HUD Badge (Worlds 2~6 & W1-5/1-6)
+      const mechHud = document.getElementById('world-mechanic-hud');
+      if (mechHud) {
+        if (this.state === 'playing' && this.stage && this.stage.mechanicHint) {
+          mechHud.classList.remove('hidden');
+          mechHud.textContent = `⚡ ${this.stage.code} 기믹: ${this.stage.mechanicHint}`;
+        } else {
+          mechHud.classList.add('hidden');
+        }
       }
 
       // Magic Button Dual-State
@@ -3157,17 +3882,7 @@
       }
 
       if (this.state === 'title' || !this.stage) {
-        const tbg = this.images.title_bg;
-        if (tbg) {
-          ctx.drawImage(tbg, 0, 0, VW, VH);
-          const grad = ctx.createLinearGradient(0, 0, 0, VH);
-          grad.addColorStop(0, 'rgba(8,5,12,0.55)');
-          grad.addColorStop(0.5, 'rgba(8,5,12,0.18)');
-          grad.addColorStop(1, 'rgba(8,5,12,0.72)');
-          ctx.fillStyle = grad;
-          ctx.fillRect(0, 0, VW, VH);
-        }
-        this._renderEmbers(ctx);
+        this._renderTitleLive(ctx);
         ctx.restore();
         return;
       }
@@ -3554,11 +4269,38 @@
       } else if (b.type === 'lunaris') {
         this.art.renderBossLunaris(ctx, b, this.time, this.images);
       } else {
-        // Stage 4 Final Boss: Lord Malakor (+ P2 crimson fire aura + P3 black-red lightning arcs!)
-        const img = this.images.boss_malakor;
+        // Bosses using Nano Banana 3 custom sprites (Azrakal, Kraken, Hephaisto) or Malakor / Astral Eclipse
+        const sprKey = this.stage.bossSpriteKey;
+        const img = (sprKey && this.images[sprKey]) ? this.images[sprKey] : this.images.boss_malakor;
         ctx.save();
         const jitterX = b.hurtTimer > 0 ? Math.sin(this.time * 85) * 5 : 0;
         ctx.translate(b.x + b.w / 2 + jitterX, b.y + b.h);
+        if (sprKey === 'boss_astral') {
+          // Cosmic Astral Eclipse Halo & Starry Energy Wings for World 6 Final Boss!
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const ag = ctx.createRadialGradient(0, -135, 18, 0, -135, 220);
+          ag.addColorStop(0, 'rgba(210, 120, 255, 0.55)');
+          ag.addColorStop(0.5, 'rgba(255, 65, 95, 0.30)');
+          ag.addColorStop(1, 'rgba(120, 20, 180, 0)');
+          ctx.fillStyle = ag;
+          ctx.beginPath(); ctx.arc(0, -135, 220, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 210, 110, 0.85)';
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(0, -155, 76 + Math.sin(this.time * 4) * 5, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+        if (sprKey === 'boss_azrakal' || sprKey === 'boss_kraken' || sprKey === 'boss_hephaisto') {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const auraCol = sprKey === 'boss_azrakal' ? 'rgba(120, 190, 255, 0.42)'
+            : (sprKey === 'boss_kraken' ? 'rgba(56, 232, 245, 0.42)' : 'rgba(255, 130, 38, 0.48)');
+          const ag = ctx.createRadialGradient(0, -125, 16, 0, -125, 195);
+          ag.addColorStop(0, auraCol); ag.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = ag;
+          ctx.beginPath(); ctx.arc(0, -125, 195, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
         if (b.phase >= 2) {
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';

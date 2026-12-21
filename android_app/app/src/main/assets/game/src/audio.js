@@ -294,23 +294,40 @@ class NopangAudio {
       const sub = this.ctx.createOscillator();
       const sg = this.ctx.createGain();
       sub.type = 'sine';
-      sub.frequency.setValueAtTime(kind === 'crit' ? 190 : 155, now);
-      sub.frequency.exponentialRampToValueAtTime(42, now + 0.11);
-      sg.gain.setValueAtTime(kind === 'crit' ? 0.52 : 0.36, now);
-      sg.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      sub.frequency.setValueAtTime(kind === 'crit' ? 210 : 165, now);
+      sub.frequency.exponentialRampToValueAtTime(38, now + 0.12);
+      sg.gain.setValueAtTime(kind === 'crit' ? 0.58 : 0.40, now);
+      sg.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
       sub.connect(sg); sg.connect(this.master);
-      sub.start(now); sub.stop(now + 0.14);
+      sub.start(now); sub.stop(now + 0.15);
+      this._trackVoice(now + 0.15, sg);
+
+      // Crisp 45ms Diablo-style blade impact noise transient
+      const tr = this.ctx.createBufferSource();
+      tr.buffer = this.sharedNoiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(kind === 'crit' ? 2200 : 1800, now);
+      bp.frequency.exponentialRampToValueAtTime(580, now + 0.045);
+      bp.Q.value = 1.4;
+      const tg = this.ctx.createGain();
+      tg.gain.setValueAtTime(kind === 'crit' ? 0.42 : 0.28, now);
+      tg.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+      tr.connect(bp); bp.connect(tg); tg.connect(this.master);
+      tr.start(now, Math.random() * 1.2, 0.055);
+      this._trackVoice(now + 0.06, tg);
 
       if (kind === 'crit') {
         const ping = this.ctx.createOscillator();
         const pg = this.ctx.createGain();
         ping.type = 'triangle';
-        ping.frequency.setValueAtTime(880, now);
-        ping.frequency.exponentialRampToValueAtTime(1480, now + 0.14);
-        pg.gain.setValueAtTime(0.26, now);
-        pg.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        ping.frequency.setValueAtTime(920, now);
+        ping.frequency.exponentialRampToValueAtTime(1580, now + 0.15);
+        pg.gain.setValueAtTime(0.30, now);
+        pg.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
         ping.connect(pg); pg.connect(this.master);
-        ping.start(now); ping.stop(now + 0.17);
+        ping.start(now); ping.stop(now + 0.18);
+        this._trackVoice(now + 0.18, pg);
       }
       return;
     }
@@ -331,25 +348,70 @@ class NopangAudio {
     }
 
     if (kind === 'just_parry') {
-      [1318.5, 1975.5].forEach((f, idx) => {
+      // Momentary 0.14s BGM sidechain ducking for explosive parry catharsis
+      if (this.bgmMaster) {
+        const bg = this.bgmMaster.gain;
+        bg.cancelScheduledValues(now);
+        bg.setValueAtTime(0.12, now);
+        bg.linearRampToValueAtTime(0.44, now + 0.16);
+      }
+      [1318.5, 1975.5, 2637.0, 3951.0].forEach((f, idx) => {
         const o = this.ctx.createOscillator();
         const g = this.ctx.createGain();
-        o.type = 'sine';
+        o.type = idx < 2 ? 'sine' : 'triangle';
         o.frequency.setValueAtTime(f, now);
-        g.gain.setValueAtTime(idx === 0 ? 0.34 : 0.22, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+        g.gain.setValueAtTime(idx === 0 ? 0.34 : (idx === 1 ? 0.24 : 0.12), now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + (idx < 2 ? 0.44 : 0.26));
         o.connect(g); g.connect(this.master);
         o.start(now); o.stop(now + 0.46);
+        this._trackVoice(now + 0.46, g);
       });
       const sub = this.ctx.createOscillator();
       const sg = this.ctx.createGain();
       sub.type = 'sine';
-      sub.frequency.setValueAtTime(185, now);
-      sub.frequency.exponentialRampToValueAtTime(38, now + 0.22);
-      sg.gain.setValueAtTime(0.55, now);
+      sub.frequency.setValueAtTime(195, now);
+      sub.frequency.exponentialRampToValueAtTime(36, now + 0.22);
+      sg.gain.setValueAtTime(0.58, now);
       sg.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
       sub.connect(sg); sg.connect(this.master);
       sub.start(now); sub.stop(now + 0.25);
+      this._trackVoice(now + 0.25, sg);
+      return;
+    }
+
+    if (kind === 'sea_burst' || kind === 'forge_anvil' || kind === 'frost_shatter' || kind === 'void_warp') {
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.sharedNoiseBuf;
+      const flt = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      let dur = 0.28;
+      if (kind === 'sea_burst') {
+        flt.type = 'lowpass'; flt.frequency.setValueAtTime(950, now); flt.frequency.exponentialRampToValueAtTime(180, now + dur);
+        g.gain.setValueAtTime(0.45, now);
+      } else if (kind === 'forge_anvil') {
+        flt.type = 'bandpass'; flt.frequency.setValueAtTime(2400, now); flt.Q.value = 4.5;
+        g.gain.setValueAtTime(0.42, now);
+        const o = this.ctx.createOscillator(), og = this.ctx.createGain();
+        o.type = 'square'; o.frequency.setValueAtTime(840, now); o.frequency.exponentialRampToValueAtTime(520, now + 0.26);
+        og.gain.setValueAtTime(0.18, now); og.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        o.connect(og); og.connect(this.master); o.start(now); o.stop(now + 0.3);
+      } else if (kind === 'frost_shatter') {
+        flt.type = 'highpass'; flt.frequency.setValueAtTime(3200, now);
+        g.gain.setValueAtTime(0.36, now);
+        [1760, 2349, 3136].forEach((f, i) => {
+          const o = this.ctx.createOscillator(), og = this.ctx.createGain();
+          o.type = 'sine'; o.frequency.setValueAtTime(f, now + i * 0.025);
+          og.gain.setValueAtTime(0.16, now + i * 0.025); og.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          o.connect(og); og.connect(this.master); o.start(now + i * 0.025); o.stop(now + 0.26);
+        });
+      } else {
+        flt.type = 'bandpass'; flt.frequency.setValueAtTime(280, now); flt.frequency.exponentialRampToValueAtTime(2100, now + dur);
+        g.gain.setValueAtTime(0.38, now);
+      }
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      noise.connect(flt); flt.connect(g); g.connect(this.master);
+      noise.start(now, Math.random() * 1.1, dur + 0.02);
+      this._trackVoice(now + dur + 0.02, g);
       return;
     }
 
@@ -618,6 +680,11 @@ class NopangAudio {
       stage2:     { d1: 34.65, d2: 49.00, dg: 0.11, c1: 138.59, c2: 196.00, cbp: 460, cg: 0.030, wbp: 260, wg: 0.018, del: 0.28, rev: 0.26 },
       stage3:     { d1: 41.20, d2: 61.74, dg: 0.08, c1: 164.81, c2: 246.94, cbp: 780, cg: 0.036, wbp: 540, wg: 0.022, del: 0.30, rev: 0.28 },
       stage4:     { d1: 32.70, d2: 49.00, dg: 0.12, c1: 130.81, c2: 155.56, cbp: 620, cg: 0.048, wbp: 320, wg: 0.020, del: 0.26, rev: 0.26 },
+      world2_sky:   { d1: 43.65, d2: 65.41, dg: 0.09, c1: 174.61, c2: 261.63, cbp: 820, cg: 0.040, wbp: 680, wg: 0.028, del: 0.30, rev: 0.30 },
+      world3_sea:   { d1: 30.87, d2: 46.25, dg: 0.11, c1: 123.47, c2: 185.00, cbp: 420, cg: 0.042, wbp: 240, wg: 0.024, del: 0.36, rev: 0.34 },
+      world4_forge: { d1: 36.71, d2: 55.00, dg: 0.13, c1: 146.83, c2: 207.65, cbp: 580, cg: 0.036, wbp: 380, wg: 0.018, del: 0.22, rev: 0.24 },
+      world5_frost: { d1: 41.20, d2: 61.74, dg: 0.08, c1: 164.81, c2: 246.94, cbp: 960, cg: 0.044, wbp: 760, wg: 0.028, del: 0.34, rev: 0.32 },
+      world6_void:  { d1: 32.70, d2: 46.25, dg: 0.13, c1: 130.81, c2: 196.00, cbp: 720, cg: 0.052, wbp: 480, wg: 0.022, del: 0.34, rev: 0.34 },
       shop:       { d1: 55.00, d2: 82.41, dg: 0.04, c1: 220.00, c2: 277.18, cbp: 480, cg: 0.018, wbp: 920, wg: 0.022, del: 0.22, rev: 0.22 },
       wonder:     { d1: 65.41, d2: 92.50, dg: 0.06, c1: 261.63, c2: 311.13, cbp: 920, cg: 0.028, wbp: 700, wg: 0.010, del: 0.36, rev: 0.22 },
       boss_mid:   { d1: 38.89, d2: 58.27, dg: 0.10, c1: 155.56, c2: 185.00, cbp: 680, cg: 0.042, wbp: 420, wg: 0.014, del: 0.24, rev: 0.24 },
@@ -724,7 +791,8 @@ class NopangAudio {
   _getStepDuration(mode) {
     let bpm = {
       title: 68, story: 72, stage1: 108, stage2: 114, stage3: 124,
-      stage4: 132, shop: 82, wonder: 146, boss_mid: 142,
+      stage4: 132, world2_sky: 136, world3_sea: 102, world4_forge: 134, world5_frost: 112, world6_void: 144,
+      shop: 82, wonder: 146, boss_mid: 142,
       boss_final: 148, gameover: 56, ending: 84
     }[mode] || 108;
 
@@ -827,6 +895,72 @@ class NopangAudio {
       // Distant Princess Seraphina silver chime echoing from the altar
       if (i16 === 0) this._playPluck(time, 783.99, stepDur * 3.0, 0.055, 'sine', 2600, 0);
       if (i16 === 8) this._playPluck(time, 1046.50, stepDur * 3.0, 0.05, 'sine', 2600, 0);
+      return;
+    }
+
+    if (mode === 'world2_sky') {
+      // F Minor Heroic Storm Flight (136 BPM) — Soaring Organ + Wind Arpeggios + War Timpani
+      const bass = [87.31, 87.31, 103.83, 87.31, 116.54, 103.83, 98.00, 87.31,
+                    87.31, 87.31, 130.81, 116.54, 103.83, 98.00, 87.31, 77.78];
+      const lead = [349.23, 415.30, 523.25, 466.16, 415.30, 392.00, 349.23, 0,
+                    523.25, 587.33, 622.25, 523.25, 466.16, 415.30, 392.00, 349.23];
+      if (bass[i16]) this._playBass(time, bass[i16], stepDur * 1.1, 0.14, 'sawtooth', 460);
+      if (lead[i16]) this._playOrgan(time, lead[i16], stepDur * 1.35, 0.075, 1700, 8);
+      if (i16 % 4 === 0) this._playPerc(time, 'timpani', 0.15);
+      if (i16 % 4 === 2) this._playPluck(time, (lead[i16] || 349.23) * 2, stepDur * 0.8, 0.045, 'triangle', 2200, -4);
+      return;
+    }
+
+    if (mode === 'world3_sea') {
+      // B Phrygian Abyssal Depths (102 BPM) — Deep Pulsing Sub-Bass + Haunting Sonar Bells
+      const bass = [61.74, 0, 61.74, 65.41, 73.42, 0, 65.41, 61.74,
+                    55.00, 0, 61.74, 73.42, 82.41, 73.42, 65.41, 0];
+      const sonar = [246.94, 0, 261.63, 329.63, 0, 293.66, 261.63, 0,
+                     246.94, 329.63, 392.00, 369.99, 329.63, 0, 261.63, 0];
+      if (bass[i16]) this._playBass(time, bass[i16], stepDur * 1.8, 0.14, 'sine', 280);
+      if (sonar[i16]) this._playPluck(time, sonar[i16], stepDur * 2.2, 0.075, 'sine', 1500, -9);
+      if (i16 === 0 || i16 === 8) this._playBell(time, 123.47, 3.4, 0.10, -14);
+      if (i16 % 8 === 4) this._playPerc(time, 'heartbeat', 0.16);
+      return;
+    }
+
+    if (mode === 'world4_forge') {
+      // D Locrian Hellforge Industrial March (134 BPM) — Heavy Anvil Clangs + Chains + Sawtooth Riff
+      const bass = [73.42, 73.42, 77.78, 73.42, 98.00, 92.50, 77.78, 73.42,
+                    73.42, 73.42, 110.00, 103.83, 98.00, 92.50, 77.78, 73.42];
+      const riff = [293.66, 311.13, 349.23, 392.00, 349.23, 311.13, 293.66, 0,
+                    440.00, 415.30, 392.00, 349.23, 311.13, 293.66, 277.18, 0];
+      this._playBass(time, bass[i16], stepDur * 1.0, 0.16, 'sawtooth', 440);
+      if (riff[i16]) this._playOrgan(time, riff[i16], stepDur * 1.05, 0.072, 1300, 12);
+      if (i16 % 4 === 0) this._playPerc(time, 'timpani', 0.17);
+      if (i16 % 4 === 2) this._playPerc(time, 'anvil', 0.14);
+      if (i16 % 8 === 6) this._playPerc(time, 'chain', 0.11);
+      return;
+    }
+
+    if (mode === 'world5_frost') {
+      // E Harmonic Minor Frost Cathedral (112 BPM) — Crystalline Ice Chimes + Solemn Choir Organ
+      const bass = [82.41, 0, 82.41, 98.00, 92.50, 0, 82.41, 73.42,
+                    65.41, 0, 73.42, 82.41, 98.00, 92.50, 82.41, 0];
+      const ice = [659.25, 493.88, 523.25, 659.25, 783.99, 659.25, 622.25, 493.88,
+                   659.25, 783.99, 987.77, 783.99, 659.25, 622.25, 523.25, 493.88];
+      if (bass[i16]) this._playBass(time, bass[i16], stepDur * 1.6, 0.12, 'triangle', 340);
+      this._playPluck(time, ice[i16], stepDur * 1.5, 0.068, 'sine', 2900, 0);
+      if (i16 % 4 === 0) this._playOrgan(time, ice[i16] * 0.5, stepDur * 3.2, 0.06, 1200, 6);
+      if (i16 === 0) this._playBell(time, 329.63, 2.8, 0.075, -5);
+      return;
+    }
+
+    if (mode === 'world6_void') {
+      // C# Diminished / Cosmic Eclipse Finale (144 BPM) — Astral Synth Choir + Double Drums + Bell
+      const bass = [69.30, 69.30, 82.41, 69.30, 98.00, 92.50, 82.41, 69.30,
+                    69.30, 69.30, 103.83, 98.00, 92.50, 82.41, 77.78, 69.30];
+      const lead = [277.18, 329.63, 392.00, 415.30, 554.37, 493.88, 415.30, 392.00,
+                    554.37, 523.25, 493.88, 415.30, 392.00, 329.63, 311.13, 277.18];
+      this._playBass(time, bass[i16], stepDur * 0.95, 0.16, 'sawtooth', 500);
+      this._playOrgan(time, lead[i16], stepDur * 1.1, 0.082, 1850, 10);
+      this._playPerc(time, i16 % 2 === 0 ? 'timpani' : 'anvil', i16 % 4 === 0 ? 0.16 : 0.08);
+      if (i16 === 0 || i16 === 8) this._playBell(time, 277.18, 2.4, 0.09, -12);
       return;
     }
 
@@ -1075,10 +1209,16 @@ class NopangAudio {
 
   toggleMute() {
     this.muted = !this.muted;
-    if (this.ctx && this.trackGain) {
+    if (this.ctx) {
       const now = this.ctx.currentTime;
-      this.trackGain.gain.cancelScheduledValues(now);
-      this.trackGain.gain.setTargetAtTime(this.muted ? 0.0001 : 1.0, now, 0.08);
+      if (this.outputGain) {
+        this.outputGain.gain.cancelScheduledValues(now);
+        this.outputGain.gain.setTargetAtTime(this.muted ? 0.0 : 1.0, now, 0.03);
+      }
+      if (this.trackGain) {
+        this.trackGain.gain.cancelScheduledValues(now);
+        this.trackGain.gain.setTargetAtTime(this.muted ? 0.0001 : 1.0, now, 0.08);
+      }
     }
     return this.muted;
   }

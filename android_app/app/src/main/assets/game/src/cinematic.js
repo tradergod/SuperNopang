@@ -46,6 +46,56 @@
       tech: '흑기사 검술 · 최종형', techName: '여명 일식참', techHanja: '黎明日蝕斬',
       sky: ['#0a0204', '#4a0e10'], tint: [255, 80, 50], accent: '#ffb347', accent2: '#fff4c8',
       ribbon: [[255, 120, 30], [255, 245, 200]], weather: 'ember', princess: true
+    },
+    // World 2: 공중 용의 창공
+    {
+      code: 'WORLD 2', numeral: '龍', name: '공중 용의 창공', key: 'bg_world2_sky', fallback: 'bg_world2_sky',
+      boss: 'boss_azrakal', bossName: '천둥날개 고룡 아즈라칼', bossLine: '"크오오오!! 천 년의 폭풍을 잠재울 검이 네게 있느냐!"',
+      narration: '구름 위 천공 성채를 가르는 고대 폭풍용. 번개가 휘몰아치는 창공의 결전이 시작된다.',
+      heroLine: '"폭풍용의 등 위라도 두렵지 않아! 뇌전을 베고 하늘을 뚫겠어!"',
+      tech: '흑기사 검술 · 창공형', techName: '창천 뇌룡참', techHanja: '蒼天雷龍斬',
+      sky: ['#060a18', '#1c2a48'], tint: [140, 180, 255], accent: '#ffd27d', accent2: '#ffffff',
+      ribbon: [[120, 180, 255], [255, 232, 160]], weather: 'ash'
+    },
+    // World 3: 심연의 혈해
+    {
+      code: 'WORLD 3', numeral: '海', name: '심연의 혈해', key: 'bg_world3_abyss', fallback: 'bg_world3_abyss',
+      boss: 'boss_kraken', bossName: '심연의 혈해 크라켄 칼리드', bossLine: '"쿠르르륵... 붉은 바다의 모든 영혼을 삼키리라!!"',
+      narration: '개기일식의 피가 스며든 수몰 대성당. 심연에서 거대한 오징어 괴수가 깨어난다.',
+      heroLine: '"성수 호흡의 가호와 함께 — 심연의 먹물을 회오리 검기로 찢어내겠어!"',
+      tech: '흑기사 검술 · 심해형', techName: '심연 혈파참', techHanja: '深淵血波斬',
+      sky: ['#020a10', '#0a2b36'], tint: [80, 225, 245], accent: '#7ef2ff', accent2: '#e2fdff',
+      ribbon: [[40, 195, 225], [210, 252, 255]], weather: 'drip'
+    },
+    // World 4: 태엽 지옥의 대장간
+    {
+      code: 'WORLD 4', numeral: '鍛', name: '태엽 지옥의 대장간', key: 'bg_world4_forge', fallback: 'bg_world4_forge',
+      boss: 'boss_hephaisto', bossName: '지옥 대장장이 헤파이스토', bossLine: '"고도가 벼린 검인가? 내 지옥 모루 위에서 산산조각 내주마!!"',
+      narration: '용암과 거대한 태엽, 영혼 쇠사슬이 맞물린 지옥의 대장간. 강철의 시험이 시작된다.',
+      heroLine: '"그 어떤 지옥불도 내 대검을 녹일 순 없어! 사슬을 타고 돌파한다!"',
+      tech: '흑기사 검술 · 연옥형', techName: '연옥 철추참', techHanja: '煉獄鐵鎚斬',
+      sky: ['#0d0302', '#3d1006'], tint: [255, 130, 45], accent: '#ff9c47', accent2: '#fff0c2',
+      ribbon: [[255, 95, 25], [255, 236, 165]], weather: 'ember'
+    },
+    // World 5: 서리빛 망자의 설원
+    {
+      code: 'WORLD 5', numeral: '氷', name: '서리빛 망자의 설원', key: 'bg_world5_frost', fallback: 'bg_world5_frost',
+      boss: 'boss_azrakal', bossName: '사신군주 베르가르 & 빙골룡', bossLine: '"일어나라 스카르닐! 이 작은 기사의 피를 영원히 얼려주마!!"',
+      narration: '끝없는 눈보라와 빙하 대성당. 성화의 온기만이 영원한 동결을 깰 수 있다.',
+      heroLine: '"저스트 해빙 패리로 얼음을 부수고, 서리 왕관을 베어내겠어!"',
+      tech: '흑기사 검술 · 빙결형', techName: '빙결 파사참', techHanja: '氷結破邪斬',
+      sky: ['#040b14', '#16324d'], tint: [145, 225, 255], accent: '#99e9ff', accent2: '#f0fcff',
+      ribbon: [[90, 210, 255], [235, 252, 255]], weather: 'feather'
+    },
+    // World 6: 공허의 성좌 성채
+    {
+      code: 'WORLD 6', numeral: '星', name: '공허의 성좌 성채', key: 'bg_world6_void', fallback: 'bg_world6_void',
+      boss: 'boss_malakor', bossName: '아스트랄 에클립스', bossLine: '"네가 모은 별빛 따위로 영원한 개기일식을 가를 수 있겠느냐!!"',
+      narration: '부서진 우주 위 반전된 흑요석 성채. 7인의 수호자와 세라피나 공주의 빛이 하나로 모인다.',
+      heroLine: '"모두의 별빛을 이 검에 담아 — 개기일식을 가르고 여명을 되찾겠어!"',
+      tech: '흑기사 검술 · 초월형', techName: '여명 성진참', techHanja: '黎明星辰斬',
+      sky: ['#06020f', '#2e0b46'], tint: [220, 140, 255], accent: '#e5b8ff', accent2: '#fff6d6',
+      ribbon: [[180, 90, 255], [255, 236, 175]], weather: 'ember', princess: true
     }
   ];
 
@@ -488,9 +538,12 @@
         ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 70, 0); ctx.lineTo(x + 330, VH); ctx.lineTo(x + 170, VH); ctx.fill();
       }
       ctx.restore();
-      if ((this.stageIdx === 0 || this.stageIdx === 3) && local > 1.6 && local < 1.75) this.flash = Math.max(this.flash, 0.6);
+      if ((this.stageIdx === 0 || this.stageIdx === 3 || this.stageIdx === 4 || this.stageIdx === 6 || this.stageIdx === 8) && local > 1.6 && local < 1.75) this.flash = Math.max(this.flash, 0.58);
       this._cue('drone', 0, local, () => this._sfx('drone'));
-      this._cue('thunder', 1.6, local, () => { if (this.stageIdx === 0 || this.stageIdx === 3) this._sfx('impact'); });
+      this._cue('thunder', 1.6, local, () => {
+        if (this.stageIdx === 5 || this.stageIdx === 7) this._sfx('whoosh');
+        else this._sfx('impact');
+      });
       this._weather(ctx, -0.4, 1);
       this._letterbox(ctx, ease.out(clamp(local / 0.5, 0, 1)));
       this._subtitle(ctx, st.narration, (local - 0.5) / 2.2, { font: SERIF, size: 28, weight: 700, y: VH - 44, color: '#efe3d0' });

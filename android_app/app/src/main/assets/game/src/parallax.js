@@ -355,6 +355,36 @@
       mid: '#1d0a0e', near: '#110607', fg: '#050203', rim: [255, 104, 76], haze: [110, 24, 26],
       fog: [160, 44, 42], grass: '#1f0c0e', light: [255, 120, 70],
       particle: { col: [255, 150, 70], dir: -1, speed: 40, count: 110 }, lightning: [255, 120, 110], bats: false
+    },
+    storm_sky: {
+      sky: ['#070b18', '#18243d', '#3e2d48'], cloud: [125, 138, 175], farTint: [24, 32, 56], farTintA: 0.30,
+      mid: '#131b2e', near: '#0a0f1c', fg: '#04060d', rim: [255, 196, 120], haze: [78, 92, 128],
+      fog: [148, 166, 204], grass: '#1c2438', light: [255, 200, 110],
+      particle: { col: [220, 238, 255], dir: 1, speed: 55, count: 100 }, lightning: [255, 210, 130], bats: true
+    },
+    blood_sea: {
+      sky: ['#020a10', '#07222b', '#1a3840'], cloud: [40, 130, 148], farTint: [8, 34, 46], farTintA: 0.34,
+      mid: '#081b24', near: '#041017', fg: '#02080c', rim: [105, 235, 255], haze: [24, 82, 98],
+      fog: [62, 178, 198], grass: '#0e2c33', light: [110, 245, 255],
+      particle: { col: [150, 248, 255], dir: -1, speed: 28, count: 95 }, lightning: null, bats: false
+    },
+    hellforge: {
+      sky: ['#0d0302', '#2f0b05', '#6e200a'], cloud: [145, 58, 26], farTint: [48, 14, 6], farTintA: 0.32,
+      mid: '#1c0a06', near: '#100503', fg: '#060201', rim: [255, 148, 52], haze: [112, 36, 14],
+      fog: [185, 72, 24], grass: '#291008', light: [255, 162, 64],
+      particle: { col: [255, 168, 60], dir: -1, speed: 52, count: 120 }, lightning: [255, 160, 70], bats: false
+    },
+    frost_necropolis: {
+      sky: ['#040b14', '#102438', '#294866'], cloud: [140, 178, 210], farTint: [18, 38, 58], farTintA: 0.32,
+      mid: '#0e1d2e', near: '#08121f', fg: '#03080f', rim: [145, 228, 255], haze: [72, 112, 148],
+      fog: [165, 212, 242], grass: '#1a3247', light: [130, 235, 255],
+      particle: { col: [225, 245, 255], dir: 1, speed: 64, count: 120 }, lightning: [170, 235, 255], bats: false
+    },
+    astral_void: {
+      sky: ['#06020f', '#1d0936', '#4c1438'], cloud: [128, 56, 168], farTint: [34, 12, 54], farTintA: 0.30,
+      mid: '#140824', near: '#0a0414', fg: '#04010a', rim: [220, 148, 255], haze: [84, 34, 118],
+      fog: [148, 72, 185], grass: '#1d0d33', light: [230, 168, 255],
+      particle: { col: [232, 180, 255], dir: -1, speed: 24, count: 115 }, lightning: [235, 150, 255], bats: false
     }
   };
 
@@ -578,7 +608,7 @@
       const g = ctx.createLinearGradient(0, 0, 0, VH);
       g.addColorStop(0, th.sky[0]); g.addColorStop(0.55, th.sky[1]); g.addColorStop(0.9, th.sky[2]); g.addColorStop(1, th.sky[2]);
       ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
-      if (L.key === 'cathedral') {
+      if (L.key === 'cathedral' || L.key === 'storm_sky') {
         for (const s of L.stars) {
           const a = 0.25 + 0.75 * Math.max(0, Math.sin(t * 1.7 + s.ph));
           ctx.fillStyle = `rgba(230,225,255,${a * 0.8})`;
@@ -586,14 +616,42 @@
         }
         const mx = 960 - game.camX * 0.01, my = 118 + oy;
         ctx.globalAlpha = 0.6; ctx.drawImage(this._moonGlow(), mx - 170, my - 170, 340, 340); ctx.globalAlpha = 1;
-        ctx.fillStyle = '#e9dccd'; ctx.beginPath(); ctx.arc(mx, my, 34, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = L.key === 'storm_sky' ? '#dbeafe' : '#e9dccd'; ctx.beginPath(); ctx.arc(mx, my, 34, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#0c0912'; ctx.beginPath(); ctx.arc(mx + 14, my - 8, 31, 0, Math.PI * 2); ctx.fill();
-      } else if (L.key === 'catacombs') {
-        const pulse = 0.5 + 0.5 * Math.sin(t * 1.3);
-        const rg = ctx.createLinearGradient(0, VH * 0.55, 0, VH);
-        rg.addColorStop(0, 'rgba(160,20,24,0)'); rg.addColorStop(1, `rgba(170,24,28,${0.22 + pulse * 0.14})`);
+      } else if (L.key === 'catacombs' || L.key === 'hellforge') {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 1.5);
+        const rg = ctx.createLinearGradient(0, VH * 0.50, 0, VH);
+        rg.addColorStop(0, 'rgba(180,30,18,0)');
+        rg.addColorStop(1, L.key === 'hellforge' ? `rgba(255,105,24,${0.28 + pulse * 0.16})` : `rgba(170,24,28,${0.22 + pulse * 0.14})`);
         ctx.fillStyle = rg; ctx.fillRect(0, 0, VW, VH);
+      } else if (L.key === 'blood_sea') {
+        // Underwater surface light shafts & bioluminescent depth glow
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 4; i++) {
+          const rx = 160 + i * 310 + Math.sin(t * 0.6 + i * 1.4) * 40;
+          const sg = ctx.createLinearGradient(rx, 0, rx + 110, VH * 0.85);
+          sg.addColorStop(0, 'rgba(90, 238, 255, 0.16)'); sg.addColorStop(1, 'rgba(20, 120, 150, 0)');
+          ctx.fillStyle = sg;
+          ctx.beginPath(); ctx.moveTo(rx, 0); ctx.lineTo(rx + 75, 0); ctx.lineTo(rx + 200, VH); ctx.lineTo(rx + 60, VH); ctx.fill();
+        }
+        ctx.restore();
+      } else if (L.key === 'frost_necropolis') {
+        // Shimmering Nordic Aurora ribbons across the frozen night sky
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 3; i++) {
+          const ay = 90 + i * 52 + oy;
+          const ag = ctx.createLinearGradient(0, ay - 35, 0, ay + 45);
+          ag.addColorStop(0, 'rgba(56, 228, 255, 0)');
+          ag.addColorStop(0.5, i % 2 === 0 ? 'rgba(90, 245, 220, 0.16)' : 'rgba(140, 165, 255, 0.14)');
+          ag.addColorStop(1, 'rgba(56, 228, 255, 0)');
+          ctx.fillStyle = ag;
+          ctx.beginPath(); ctx.moveTo(0, ay);
+          for (let x = 0; x <= VW; x += 80) ctx.lineTo(x, ay + Math.sin(t * 0.8 + x * 0.005 + i) * 24);
+          ctx.lineTo(VW, ay + 65); ctx.lineTo(0, ay + 65); ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
       } else {
+        // Eclipse & Astral Void: rotating crimson/violet cosmic eclipse corona!
         const boss2 = !!(game.boss && game.boss.alive && game.boss.phase >= 2);
         const ex = 880 - game.camX * 0.012, ey = 170 + oy;
         ctx.save(); ctx.globalCompositeOperation = 'lighter';

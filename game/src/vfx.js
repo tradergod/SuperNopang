@@ -147,27 +147,56 @@
 
     spawnHitImpact(x, y, dirX, tier, isCrit = false, isBerserk = false) {
       const pal = this.getTierPalette(tier, isBerserk);
+      if (isCrit) this.zoomPulse = Math.max(this.zoomPulse, 0.14);
       this.impacts.push({
         kind: 'starburst',
         x, y, dirX: dirX || 1, pal, isCrit,
-        life: isCrit ? 0.24 : 0.16,
-        maxLife: isCrit ? 0.24 : 0.16
+        life: isCrit ? 0.28 : 0.18,
+        maxLife: isCrit ? 0.28 : 0.18
       });
-      const count = isCrit ? 18 : 10;
+      // Diablo-style visceral soul/blood-ember spray + radial flash ring on crit
+      const count = isCrit ? 24 : 14;
       const baseAng = dirX >= 0 ? 0 : Math.PI;
       for (let i = 0; i < count; i++) {
-        const ang = baseAng + (Math.random() - 0.5) * 1.9;
-        const spd = (isCrit ? 340 : 240) + Math.random() * 300;
+        const ang = baseAng + (Math.random() - 0.5) * 2.05;
+        const spd = (isCrit ? 370 : 260) + Math.random() * 320;
         this.sparks.push({
-          kind: i % 4 === 0 ? 'diamond' : 'line',
+          kind: i % 3 === 0 ? 'diamond' : 'line',
           x, y,
           vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd - 65,
-          len: isCrit ? 20 + Math.random() * 16 : 12 + Math.random() * 12,
-          r: 5,
-          color: isCrit ? (i % 2 === 0 ? '#fff6a8' : '#ff6b2b') : pal.sparks[i % pal.sparks.length],
-          life: 0.20 + Math.random() * 0.16,
-          maxLife: 0.36
+          vy: Math.sin(ang) * spd - 75,
+          len: isCrit ? 24 + Math.random() * 18 : 14 + Math.random() * 12,
+          r: isCrit ? 6 : 4.5,
+          color: isCrit ? (i % 3 === 0 ? '#fff9c4' : (i % 3 === 1 ? '#ff6b2b' : '#e11d48')) : pal.sparks[i % pal.sparks.length],
+          life: 0.22 + Math.random() * 0.18,
+          maxLife: 0.40
+        });
+      }
+    }
+
+    // Diablo-style elemental burst (Just-Thaw-Parry frost shatter, Whirlwind Ink-Dispersal, Storm Dash)
+    spawnElementalBurst(x, y, kind = 'thaw') {
+      const colorMap = {
+        thaw: ['#e0faff', '#38bdf8', '#fb923c'],
+        ink_clear: ['#ffffff', '#5eead4', '#38bdf8'],
+        storm_dash: ['#fff7cc', '#60a5fa', '#c084fc'],
+        void_flip: ['#f5d0fe', '#a855f7', '#fb7185']
+      };
+      const cols = colorMap[kind] || colorMap.thaw;
+      this.impacts.push({ kind: 'parry_burst', x, y, life: 0.34, maxLife: 0.34 });
+      for (let i = 0; i < 20; i++) {
+        const ang = (i / 20) * Math.PI * 2 + Math.random() * 0.2;
+        const spd = 220 + Math.random() * 310;
+        this.sparks.push({
+          kind: i % 2 === 0 ? 'star' : 'line',
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 40,
+          len: 18 + Math.random() * 12,
+          r: 6,
+          color: cols[i % cols.length],
+          life: 0.30 + Math.random() * 0.14,
+          maxLife: 0.44
         });
       }
     }
@@ -456,12 +485,19 @@
         ctx.fillRect(0, 0, VW, VH);
       }
 
-      // 2. Volumetric Diagonal God-Rays
-      const rayColor = wonderActive
-        ? 'rgba(168, 85, 247, 0.09)'
-        : (stageTheme === 'cathedral' ? 'rgba(148, 170, 196, 0.07)'
-          : (stageTheme === 'catacombs' ? 'rgba(190, 38, 38, 0.07)'
-            : (stageTheme === 'spire' ? 'rgba(192, 132, 252, 0.06)' : 'rgba(215, 42, 36, 0.09)')));
+      // 2. Volumetric Diagonal God-Rays (all 6 world themes differentiated!)
+      const themeRays = {
+        cathedral: 'rgba(148, 170, 196, 0.07)',
+        catacombs: 'rgba(190, 38, 38, 0.07)',
+        spire: 'rgba(192, 132, 252, 0.06)',
+        eclipse: 'rgba(215, 42, 36, 0.09)',
+        storm_sky: 'rgba(147, 197, 253, 0.08)',
+        blood_sea: 'rgba(56, 228, 245, 0.08)',
+        hellforge: 'rgba(251, 146, 60, 0.09)',
+        frost_necropolis: 'rgba(165, 243, 252, 0.08)',
+        astral_void: 'rgba(192, 132, 252, 0.09)'
+      };
+      const rayColor = wonderActive ? 'rgba(168, 85, 247, 0.09)' : (themeRays[stageTheme] || themeRays.eclipse);
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
       for (let i = 0; i < 4; i++) {
@@ -608,7 +644,7 @@
 
     // === [ENV-03] STAGE 2 UNDULATING MOLTEN LAVA IN PITS ONLY (ZERO FLAT RED RECTANGLE!) ===
     renderStage2PitLava(ctx, camX, stage, grid, time) {
-      if (stage.id !== 2) return;
+      if (stage.id !== 2 && stage.theme !== 'hellforge') return;
       const TS = 64;
       const startTx = Math.max(0, Math.floor(camX / TS) - 1);
       const endTx = Math.min(stage.width - 1, Math.ceil((camX + this.VW) / TS) + 1);

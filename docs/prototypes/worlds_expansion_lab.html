@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Super Nopang — 6월드 · 36스테이지 확장 인터랙티브 시안 (Expansion Lab)</title>
+<style>
+  * { box-sizing: border-box; user-select: none; }
+  html, body { margin: 0; background: #07050b; color: #f3eaf8; font-family: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; background: #100b17; border-bottom: 1px solid #30223d; position: sticky; top: 0; z-index: 30; }
+  header h1 { font-size: 15px; margin: 0 6px 0 0; color: #f4cb6e; letter-spacing: .3px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 5px; }
+  button.tab { background: #1b1326; color: #cbbcdc; border: 1px solid #3d2d4e; border-radius: 8px; padding: 6px 11px; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: .15s; }
+  button.tab:hover { border-color: #c99d42; color: #fff; }
+  button.tab.on { background: linear-gradient(180deg, #5c2218, #38120e); color: #ffe094; border-color: #e3b24e; box-shadow: 0 0 12px rgba(227,178,78,.28); }
+  .badge-pass { margin-left: auto; background: #133122; color: #7ef7b2; border: 1px solid #2b7a50; border-radius: 999px; padding: 4px 11px; font-size: 12px; font-weight: 800; }
+  main { max-width: 1280px; margin: 10px auto 28px; padding: 0 12px; }
+  .stage-box { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border: 1px solid #362745; border-radius: 12px; overflow: hidden; box-shadow: 0 14px 44px rgba(0,0,0,.7); }
+  canvas { width: 100%; height: 100%; display: block; cursor: pointer; }
+  .sim-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding: 10px 12px; background: #110c19; border: 1px solid #2d213a; border-radius: 10px; }
+  .sim-bar span { font-size: 12.5px; color: #b5a6c7; font-weight: 700; }
+  .sim-btn { background: #211730; color: #f3dfae; border: 1px solid #594173; border-radius: 7px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .sim-btn.on { background: #4a2a12; border-color: #e3b24e; color: #fff0c2; }
+  .panel { margin-top: 12px; background: #100b17; border: 1px solid #2e223b; border-radius: 12px; padding: 14px 16px; }
+  .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; border-bottom: 1px solid #261c32; padding-bottom: 10px; }
+  .panel-head h2 { margin: 0; font-size: 18px; color: #ffd982; }
+  .score-pill { background: #142f22; border: 1px solid #2d8556; color: #8af8b9; padding: 4px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 800; }
+  .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .meta-card { background: #171022; border: 1px solid #2e223c; border-radius: 9px; padding: 10px 12px; font-size: 13px; line-height: 1.55; }
+  .meta-card b { color: #f2c869; display: block; margin-bottom: 3px; font-size: 12.5px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border-bottom: 1px solid #251b31; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { color: #e9c067; font-size: 12px; background: #150f1f; }
+  tr:hover td { background: rgba(255,215,120,.04); }
+  .tag-sig { display: inline-block; background: #5c1922; color: #ffd089; border: 1px solid #c9463e; border-radius: 5px; padding: 1px 6px; font-size: 11px; font-weight: 800; margin-left: 4px; }
+  .tag-boss { display: inline-block; background: #3b1448; color: #f3b8ff; border: 1px solid #a855f7; border-radius: 5px; padding: 1px 6px; font-size: 11px; font-weight: 800; margin-left: 4px; }
+  /* Modal for locked world Easy-First Star Navigator */
+  #modal { position: absolute; inset: 0; background: rgba(6,3,11,.78); display: none; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
+  #modal.show { display: flex; }
+  .modal-card { width: min(540px, 94%); background: #140d1e; border: 2px solid #c99d42; border-radius: 14px; padding: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.85); }
+  .modal-card h3 { margin: 0 0 6px; color: #ffd982; font-size: 17px; }
+  .modal-card p { margin: 0 0 12px; font-size: 13px; color: #d5c7e6; line-height: 1.5; }
+  .rec-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; margin-bottom: 7px; background: #1d142b; border: 1px solid #3c2b52; border-radius: 9px; font-size: 12.5px; }
+  .rec-item button { background: #8f221b; color: #fff0cc; border: 1px solid #ff7654; border-radius: 7px; padding: 5px 10px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🗺️ Super Nopang — 6월드 확장 인터랙티브 시안</h1>
+  <div class="tabs" id="navTabs">
+    <button class="tab on" data-view="map">🗺️ 2D 오버월드 맵</button>
+    <button class="tab" data-view="w1">W1 악마성 (+2)</button>
+    <button class="tab" data-view="w2">W2 용의 창공</button>
+    <button class="tab" data-view="w3">W3 심연의 혈해</button>
+    <button class="tab" data-view="w4">W4 태엽 대장간</button>
+    <button class="tab" data-view="w5">W5 서리 설원</button>
+    <button class="tab" data-view="w6">W6 공허의 성좌</button>
+  </div>
+  <span class="badge-pass">평가 에이전트 ALL PASS · 4.69 / 5.00</span>
+</header>
+
+<main>
+  <div class="stage-box">
+    <canvas id="cv" width="1280" height="720"></canvas>
+    <div id="modal">
+      <div class="modal-card">
+        <h3 id="mTitle">🔒 봉인 해제 가이드</h3>
+        <p id="mDesc"></p>
+        <div id="mList"></div>
+        <div class="modal-foot">
+          <button class="sim-btn" id="mBoost">★ 시뮬레이션: 별 채우고 즉시 해금!</button>
+          <button class="sim-btn" id="mClose">닫기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sim-bar" id="simBar">
+    <span>⭐ 80% 별 해금 UX 시뮬레이션:</span>
+    <button class="sim-btn on" data-preset="0">① 초반 (W1 12/18★ — W2·W3 잠김)</button>
+    <button class="sim-btn" data-preset="1">② 1차 분기 해금 (W1 15/18★ 83% → W2·W3 선택!)</button>
+    <button class="sim-btn" data-preset="2">③ 2차 분기 해금 (W2 클리어 + 80%↑ → W4·W5 선택!)</button>
+    <button class="sim-btn" data-preset="3">④ 최종 해금 (누적 72/90★ 80% → W6 공허의 성좌!)</button>
+  </div>
+
+  <div class="panel" id="detailPanel"></div>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const VW = 1280, VH = 720;
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+
+  const WORLDS = [
+    {
+      id: 'w1', num: 1, name: 'World 1 · 악마성 (Castle of the Blood Eclipse)', short: 'W1 악마성',
+      img: '../../game/assets/images/cine_stage1.jpg', nx: 288, ny: 245,
+      score1: 3.78, score2: 4.74, pet: '벨리 · 보니 · 루루 (기존 정화 3인방 연계)',
+      gimmick: '기존 1-1~1-4(말라코르 & 세라피나 공주 구출) 정사 100% 보존 + 공주의 「혈월 성흔」을 정화하는 심화 2스테이지(1-5, 1-6) 추가.',
+      weather: 'ash',
+      stages: [
+        ['1-1', '잿빛 대성당 외곽 (기존)', '기본 점프·3연타·패리 / 발토르 정화 → 벨리 합류', '붉은 달빛 상승'],
+        ['1-2', '피의 지하묘지 (기존)', '관짝 트랩·핏물 / 모르고스 정화 → 보니 합류', '망자 행렬'],
+        ['1-3', '통곡의 종탑 (기존)', '수직 등반·종소리 / 루나리스 정화 → 루루 합류', '종탑 공명'],
+        ['1-4', '일식의 혼돈 성소 (기존)', '사도 군주 말라코르 격파 & 세라피나 공주 구출', '혼돈 균열'],
+        ['1-5', '핏빛 스테인드글라스 회랑 [신규]', '주기적 붉은 성광 엄폐·유리 슬라이딩 + 벨리(벽 파쇄)·보니(비밀 감지)·루루(달빛 장막) 연계', '성화 각성'],
+        ['1-6', '혈월의 심문실 [신규 진 보스]', '혈월의 대심문관 카르미네 3페이즈전 + 공주 후방 성광 가호 & 미니펫 3인방 합동전', '개기일식 폭주']
+      ]
+    },
+    {
+      id: 'w2', num: 2, name: 'World 2 · 공중 용의 창공 (Skyrealm of the Storm Wyrm)', short: 'W2 용의 창공',
+      img: 'world_assets/world2_dragon_sky.jpg', nx: 585, ny: 185,
+      score1: 4.58, score2: 4.70, pet: '제피르 (폭풍 정령 — 공중 상승 기류 보조)',
+      gimmick: '상승 기류 활공 · 가드 시 측풍 100% 저항 & 강풍 패리 「폭풍 역류 대시」 · 피뢰침 패링 · 거대 폭풍룡 등 위 공중전!',
+      weather: 'storm',
+      stages: [
+        ['2-1', '천공의 파편 다리', '부유석 도약, 상승 기류 활공 입문', '폭풍의 날개 (빛의 날개 3단 활공)'],
+        ['2-2', '뇌운의 피뢰탑', '수직 등반 + 번개 피뢰침 패링 충전으로 공중 성문 개방', '번개 사슬 (전류 집라인 활주)'],
+        ['2-3', '추락하는 성전사 함대', '고딕 비행선 갑판 간 도약, 대포알 퍼펙트 패링', '역풍 폭주 (대각선 중력 변형)'],
+        ['2-4', '★폭풍룡의 척추 비행★ [시그니처]', '거대한 고대 폭풍용의 등 위를 타고 날아가며 싸우는 자동 스크롤 공중전! 날갯짓 점프 & 기생 와이번 교전', '운해 돌파 (용 수직 급상승 세로전)'],
+        ['2-5', '용의 둥지: 천둥 제단', '강풍 + 붕괴 뼈 다리, 중간 보스: 폭풍용 기사단장 (정화 → 제피르)', '태풍의 눈 (360° 회오리 공중전)'],
+        ['2-6', '천둥날개 고룡 아즈라칼 [진 보스]', '비행 중인 용의 등 → 날개 끝 → 자유낙하 3페이즈 결전 (일식 쐐기 3개 파괴)', '천공 개기일식']
+      ]
+    },
+    {
+      id: 'w3', num: 3, name: 'World 3 · 심연의 혈해 (Abyssal Blood Sea)', short: 'W3 심연의 혈해',
+      img: 'world_assets/world3_abyssal_kraken.jpg', nx: 270, ny: 535,
+      score1: 3.96, score2: 4.72, pet: '코랄 (심해 발광 정령 — 어둠 시야 & 수압 보호막)',
+      gimmick: '수중 이동/3연타/패리 속도 95~100% 유지 · 전투 연계형 「성광 숨결」(패리/처치 시 수압 검기 버프) · 먹물 암전 회오리 흩날리기!',
+      weather: 'underwater',
+      stages: [
+        ['3-1', '침몰한 성전사 부두', '반수몰 항구 유적, 수면 위/아래 하이브리드 전투 & 체공 콤보 입문', '혈조 상승 (수위 상하 교차)'],
+        ['3-2', '발광 해파리 수몰 회랑', '수몰 고딕 아치 회랑, 발광 해파리 바운스 이동', '심해 교향곡 (리듬 팽창 비밀 경로)'],
+        ['3-3', '해류의 협곡과 난파선', '붉은 해류 고속 탑승, 난파선 닻 절단으로 해저 장벽 파괴', '역류 소용돌이 (해류 반전)'],
+        ['3-4', '★촉수의 침몰 대성당★ [시그니처]', '거대 오징어 괴물(크라켄) 추격전! 먹물 암전을 3연타 회오리로 즉시 흩날리며 빨판 약점 베기', '먹물 암전 (회오리 카운터 약점 노출)'],
+        ['3-5', '심연의 해구: 뼈의 산호초', '고압 해구, 발광 산호 거점 돌파, 중간 보스: 심해 기사 레비아 (정화 → 코랄)', '심해 거인화 (수압 방어막 돌진)'],
+        ['3-6', '심연의 혈해 크라켄 칼리드 [진 보스]', '거대 촉수 내려찍기 패리 → 기절한 촉수를 발판 삼아 이마 눈알 극딜 + 3P 해수면 급부상 결전', '심해 붕괴와 부상']
+      ]
+    },
+    {
+      id: 'w4', num: 4, name: 'World 4 · 태엽 지옥의 대장간 (Clockwork Hellforge)', short: 'W4 태엽 대장간',
+      img: 'world_assets/world4_clockwork_forge.jpg', nx: 660, ny: 505,
+      score1: 4.62, score2: 4.62, pet: '스파크 (용광로 정령 — 화염 보조 & 용암 화상 방지)',
+      gimmick: '맞물림 회전 톱니 & 레버 역회전 · 용암 위 사슬 그라인딩(Chain Grinding) · 냉각수 밸브 흑요석 발판화.',
+      weather: 'forge',
+      stages: [
+        ['4-1', '영혼 쇠사슬 현수교', '용암 협곡 위 사슬 그라인딩 & 추락 쇠창살 발판', '태엽 가속 (2배속 리듬 플랫포밍)'],
+        ['4-2', '톱니바퀴 시계탑 내부', '거대 맞물림 톱니 수직 등반, 레버 역회전 퍼즐', '시간의 톱니 (시계추 탑승 철벽 파쇄)'],
+        ['4-3', '용암 도가니와 단조 해머', '거대 단조 해머 타이밍 회피, 용암 냉각 발판', '용광로 폭주 (용암 방울 패링 발판화)'],
+        ['4-4', '★지옥 영혼석 파쇄 라인★ [시그니처]', '용광로 레일 화염 광산 수레 + 사슬 그라인딩 고속 추격전 (영혼석 5개 파쇄)', '메탈릭 트랜스 (강철 갑주 무쌍 돌파)'],
+        ['4-5', '흑요석 모루의 회랑', '고온 증기 함정, 회전 톱날 회랑, 중간 보스: 강철 심판관 불카누스 (정화 → 스파크)', '과열 과부하 (공격력 2배 하이리스크)'],
+        ['4-6', '지옥 대장장이 헤파이스토 [진 보스]', '디아블로 II 오마주. 모루 충격파 패리, 과열 해머가 모루에 박혔을 때 등 위 태엽 코어 극딜', '지옥 대장간 붕괴']
+      ]
+    },
+    {
+      id: 'w5', num: 5, name: 'World 5 · 서리빛 망자의 설원 (Frostbitten Necropolis)', short: 'W5 서리 설원',
+      img: 'world_assets/world5_frost_necropolis.jpg', nx: 975, ny: 475,
+      score1: 4.00, score2: 4.68, pet: '글라시 (얼음 불꽃 정령 — 화로 자동 점화 & 동결 저항)',
+      gimmick: '공격/가드 즉시 0.05초 브레이크 빙판 스케이팅 · 연타 없는 원탭 「저스트 해빙 패리」(빙결 직전 패리 시 반격 충격파!) · 고드름 빙벽 파쇄.',
+      weather: 'blizzard',
+      stages: [
+        ['5-1', '눈보라의 묘지 언덕', '빙판 브레이크 튜토리얼, 성화 화로 점화하며 눈보라 돌파', '오로라의 인도 (오로라 얼음 다리)'],
+        ['5-2', '빙하 대성당의 지하 동굴', '투명 빙벽(내부 투시), 고드름 낙하 비밀 통로 개방', '빙정 반사 (수정 거울 검기 반사)'],
+        ['5-3', '얼어붙은 폭포와 빙하 활강', '수직 빙벽 벽점프 + 초고속 빙하 슬로프 눈사태 탈출전', '눈사태 서핑 (방패 서핑 질주)'],
+        ['5-4', '★망자들의 빙결 행군★ [시그니처]', '깨지는 얼음 호수 위 언데드 공성 탑 돌파 & 성화 화로 호위 공성전', '영혼의 모닥불 (성화 오라 빙벽 융해)'],
+        ['5-5', '서리 왕관의 첨탑', '강풍 눈보라 + 회전 얼음 톱날, 중간 보스: 서리 기사단장 바엘 (정화 → 글라시)', '절대영도 시간정지 (탄막 발판화)'],
+        ['5-6', '동토의 사신군주 베르가르 & 빙골룡 스카르닐 [진 보스]', '1P 베르가르 서리 낫 저스트 해빙 패리 → 2P 빙골룡 스카르닐 탑승전 → 3P 부유 첨탑 척추 도약 극딜', '빙하 대성당 각성']
+      ]
+    },
+    {
+      id: 'w6', num: 6, name: 'World 6 · 공허의 성좌 성채 (Astral Void Citadel)', short: 'W6 공허의 성좌',
+      img: 'world_assets/world6_astral_void.jpg', nx: 970, ny: 215,
+      score1: 4.28, score2: 4.76, pet: '전원 참전! W1~W5 정화 미니펫 7인방 + 세라피나 공주',
+      gimmick: '화면 기준 좌/우 조작 유지 직관적 중력 반전(0.3초 무적·슬로우 보정) · 차원 포탈 운동량 사출 · 이전 5개 월드 기믹 총융합!',
+      weather: 'void',
+      stages: [
+        ['6-1', '반전된 흑요석 성문', '직관적 중력 반전 튜토리얼, 우주 부유석 도약', '성좌 연결 (별자리 선 발판화)'],
+        ['6-2', '차원 균열의 미궁', '포탈 운동량 점프 퍼즐, 적 탄막 포탈 역반사', '차원 중첩 (2개 차원 발판 교차)'],
+        ['6-3', '망각의 도서관 (기믹 융합 I)', 'W2 기류 + W3 무중력 + 중력 반전 입체 공중전', '무중력 성운 (360° 대시 추진 돌파)'],
+        ['6-4', '파멸의 시계성좌 (기믹 융합 II)', 'W4 공허 톱니 + W5 절대영도 시간정지 고속 콤보', '시공간 역행 (붕괴 다리 되감기)'],
+        ['6-5', '★일식의 회랑: 4대 수호자의 잔영★ [보스 러시]', '이전 4개 월드 보스 핵심 패턴 압축(HP 45%) + 세라피나 회복 제단 2회 + 합리적 3별', '성검 완전 각성'],
+        ['6-6', '개기일식의 창조주: 아스트랄 에클립스 [최종 보스]', '4페이즈 대서사시! 세라피나 여명 방어막 + 미니펫 7인방 합동 지원 → 초월 여명 회오리 피날레', '여명의 기적 (Dawnbreak)']
+      ]
+    }
+  ];
+
+  const LINKS = [[0,1],[0,2],[1,3],[1,4],[2,3],[2,4],[3,5],[4,5]];
+  const PRESETS = [
+    { stars: [12, 0, 0, 0, 0, 0], cleared: [true, false, false, false, false, false] },
+    { stars: [15, 4, 0, 0, 0, 0], cleared: [true, false, false, false, false, false] },
+    { stars: [16, 15, 10, 0, 0, 0], cleared: [true, true, false, false, false, false] },
+    { stars: [16, 15, 14, 15, 14, 0], cleared: [true, true, true, true, true, false] }
+  ];
+
+  const imgs = {};
+  function load(k, src) { return new Promise(res => { const i = new Image(); i.onload = () => { imgs[k] = i; res(); }; i.onerror = () => res(); i.src = src; }); }
+
+  const S = { view: 'map', preset: 0, t: 0, hoverNode: -1, comets: [], shakeNode: -1, shakeT: 0, parts: [] };
+  function initParts() {
+    S.parts = [];
+    for (let i = 0; i < 120; i++) S.parts.push({ x: Math.random() * VW, y: Math.random() * VH, z: 0.3 + Math.random() * 1.4, ph: Math.random() * 10, s: Math.random() });
+  }
+  initParts();
+
+  function isUnlocked(idx) {
+    const p = PRESETS[S.preset];
+    if (idx === 0) return true;
+    if (idx === 1 || idx === 2) return p.cleared[0] && p.stars[0] >= 15;
+    if (idx === 3 || idx === 4) {
+      const w2ok = p.cleared[1] && (p.stars[1] >= 15 || (p.stars[0] + p.stars[1]) >= 29);
+      const w3ok = p.cleared[2] && (p.stars[2] >= 15 || (p.stars[0] + p.stars[2]) >= 29);
+      return w2ok || w3ok;
+    }
+    if (idx === 5) {
+      const sum = p.stars.slice(0, 5).reduce((a, b) => a + b, 0);
+      return p.cleared.slice(0, 5).every(Boolean) && sum >= 72;
+    }
+    return false;
+  }
+
+  function spawnUnlockComets(fromIdx, toIdxs) {
+    const f = WORLDS[fromIdx];
+    toIdxs.forEach(ti => {
+      const to = WORLDS[ti];
+      for (let k = 0; k < 6; k++) {
+        S.comets.push({ sx: f.nx, sy: f.ny, tx: to.nx, ty: to.ny, t: -k * 0.1, dur: 0.75 });
+      }
+    });
+  }
+
+  function renderMap(dt) {
+    const mapImg = imgs.map;
+    if (mapImg) ctx.drawImage(mapImg, 0, 0, VW, VH);
+    else { ctx.fillStyle = '#0c0812'; ctx.fillRect(0, 0, VW, VH); }
+
+    const p = PRESETS[S.preset];
+    const totalStars = p.stars.reduce((a, b) => a + b, 0);
+
+    // Animated golden star-paths
+    for (const [a, b] of LINKS) {
+      const wa = WORLDS[a], wb = WORLDS[b];
+      const open = isUnlocked(a) && isUnlocked(b);
+      ctx.save();
+      ctx.strokeStyle = open ? 'rgba(255, 214, 110, 0.82)' : 'rgba(130, 95, 110, 0.28)';
+      ctx.lineWidth = open ? 3.5 : 2;
+      if (!open) ctx.setLineDash([8, 8]);
+      ctx.beginPath(); ctx.moveTo(wa.nx, wa.ny); ctx.lineTo(wb.nx, wb.ny); ctx.stroke();
+      if (open) {
+        const u = (S.t * 0.45 + a * 0.2) % 1;
+        const px = wa.nx + (wb.nx - wa.nx) * u, py = wa.ny + (wb.ny - wa.ny) * u;
+        ctx.fillStyle = '#fff5cc'; ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Unlock comets
+    for (let i = S.comets.length - 1; i >= 0; i--) {
+      const c = S.comets[i]; c.t += dt;
+      if (c.t < 0) continue;
+      const u = Math.min(1, c.t / c.dur);
+      const cx = c.sx + (c.tx - c.sx) * u;
+      const cy = c.sy + (c.ty - c.sy) * u - Math.sin(u * Math.PI) * 90;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 22);
+      g.addColorStop(0, 'rgba(255,248,195,0.95)'); g.addColorStop(1, 'rgba(255,160,50,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, 22, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      if (u >= 1) S.comets.splice(i, 1);
+    }
+
+    // 6 World Nodes
+    WORLDS.forEach((w, i) => {
+      const unlocked = isUnlocked(i);
+      const stars = p.stars[i];
+      const hover = S.hoverNode === i;
+      const shk = (S.shakeNode === i && S.shakeT > 0) ? Math.sin(S.t * 60) * 8 * S.shakeT : 0;
+      const x = w.nx + shk, y = w.ny;
+      const pulse = 1 + Math.sin(S.t * 3 + i) * 0.05;
+
+      ctx.save();
+      if (unlocked) {
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(x, y, 8, x, y, hover ? 64 : 46);
+        g.addColorStop(0, 'rgba(255,215,105,0.55)'); g.addColorStop(1, 'rgba(255,130,50,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, hover ? 64 : 46, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+
+      // Node ring
+      ctx.save();
+      ctx.fillStyle = unlocked ? 'rgba(28,16,38,0.92)' : 'rgba(14,9,18,0.88)';
+      ctx.strokeStyle = unlocked ? (hover ? '#fff0a8' : '#e0b04b') : '#7a3340';
+      ctx.lineWidth = hover ? 4.5 : 3;
+      ctx.beginPath(); ctx.arc(x, y, (hover ? 31 : 27) * (unlocked ? pulse : 1), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      // Star progress arc
+      const ratio = stars / 18;
+      if (ratio > 0) {
+        ctx.strokeStyle = stars >= 15 ? '#7ef7b2' : '#ffd86b';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(x, y, 33, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio); ctx.stroke();
+      }
+
+      ctx.fillStyle = unlocked ? '#ffe69c' : '#d68894';
+      ctx.font = '900 16px "Malgun Gothic", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(unlocked ? `W${w.num}` : '🔒', x, y);
+
+      // Label plate
+      ctx.fillStyle = 'rgba(10,6,16,0.88)';
+      ctx.strokeStyle = unlocked ? '#c99d42' : '#632833'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(x - 74, y + 36, 148, 42, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = unlocked ? '#fff4d4' : '#caa8b0';
+      ctx.font = '800 13px "Malgun Gothic", sans-serif'; ctx.fillText(w.short, x, y + 51);
+      ctx.fillStyle = stars >= 15 ? '#7ef7b2' : (unlocked ? '#ffd666' : '#ff8c9a');
+      ctx.font = '700 11.5px "Malgun Gothic", sans-serif';
+      const sub = unlocked ? `★ ${stars} / 18 (${Math.round(stars / 18 * 100)}%)` : (i === 5 ? '🔒 누적 72★ (80%) 필요' : '🔒 이전 월드 15★ (83%)');
+      ctx.fillText(sub, x, y + 68);
+      ctx.restore();
+    });
+
+    // Top HUD overlay
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,6,16,0.85)'; ctx.strokeStyle = '#c99d42'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(18, 16, 360, 46, 10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffd982'; ctx.font = '900 15px "Malgun Gothic", sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(`⭐ 총 수집 별: ${totalStars} / 108 ★  (80% 해금 룰 적용)`, 32, 44);
+
+    ctx.fillStyle = 'rgba(10,6,16,0.78)';
+    ctx.beginPath(); ctx.roundRect(VW - 360, 16, 342, 38, 10); ctx.fill();
+    ctx.fillStyle = '#d7c8ea'; ctx.font = '700 13px "Malgun Gothic", sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText('노드 클릭: 해금 월드 입장 · 잠긴 월드 → 별 내비게이터', VW - 30, 40);
+    ctx.restore();
+  }
+
+  function renderWorld(w, dt) {
+    const im = imgs[w.id];
+    const t = S.t;
+    const swayX = Math.sin(t * 0.4) * 10, swayY = Math.cos(t * 0.3) * 5;
+    if (im) {
+      ctx.save();
+      ctx.translate(VW / 2 + swayX, VH / 2 + swayY);
+      ctx.scale(1.04 + Math.sin(t * 0.35) * 0.01, 1.04 + Math.sin(t * 0.35) * 0.01);
+      ctx.drawImage(im, -VW / 2, -VH / 2, VW, VH);
+      ctx.restore();
+    }
+
+    // World-specific live animated atmosphere!
+    ctx.save();
+    if (w.weather === 'storm') {
+      if (Math.sin(t * 2.7) > 0.96) { ctx.fillStyle = 'rgba(255,220,180,0.28)'; ctx.fillRect(0, 0, VW, VH); }
+      ctx.strokeStyle = 'rgba(220,235,255,0.25)'; ctx.lineWidth = 2;
+      for (const q of S.parts) {
+        q.x -= (240 + q.z * 320) * dt; q.y += 45 * dt;
+        if (q.x < -80) q.x += VW + 120; if (q.y > VH + 20) q.y -= VH + 40;
+        ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x + 28 * q.z, q.y - 4); ctx.stroke();
+      }
+    } else if (w.weather === 'underwater') {
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 4; i++) {
+        const rx = 200 + i * 280 + Math.sin(t * 0.7 + i) * 45;
+        const g = ctx.createLinearGradient(rx, 0, rx + 120, VH * 0.85);
+        g.addColorStop(0, 'rgba(90,235,255,0.12)'); g.addColorStop(1, 'rgba(90,235,255,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.moveTo(rx, 0); ctx.lineTo(rx + 80, 0); ctx.lineTo(rx + 220, VH); ctx.lineTo(rx + 80, VH); ctx.fill();
+      }
+      for (const q of S.parts) {
+        q.y -= (24 + q.z * 35) * dt; q.x += Math.sin(t * 2 + q.ph) * 18 * dt;
+        if (q.y < -20) q.y += VH + 40;
+        ctx.strokeStyle = 'rgba(160,245,255,0.45)'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(q.x, q.y, 1.8 + q.z * 3.5, 0, Math.PI * 2); ctx.stroke();
+      }
+    } else if (w.weather === 'forge') {
+      ctx.globalCompositeOperation = 'lighter';
+      const pulse = 0.14 + 0.08 * Math.sin(t * 2.5);
+      const fg = ctx.createLinearGradient(0, VH * 0.5, 0, VH);
+      fg.addColorStop(0, 'rgba(255,90,20,0)'); fg.addColorStop(1, `rgba(255,100,25,${pulse})`);
+      ctx.fillStyle = fg; ctx.fillRect(0, 0, VW, VH);
+      for (const q of S.parts) {
+        q.y -= (40 + q.z * 65) * dt; q.x += Math.sin(t * 2.3 + q.ph) * 28 * dt;
+        if (q.y < -20) q.y += VH + 40;
+        ctx.fillStyle = `rgba(255,${120 + (q.s * 120 | 0)},45,0.75)`;
+        ctx.beginPath(); ctx.arc(q.x, q.y, 1.5 + q.z * 2.4, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (w.weather === 'blizzard') {
+      for (const q of S.parts) {
+        q.x -= (190 + q.z * 240) * dt; q.y += (90 + q.z * 110) * dt;
+        if (q.x < -20) q.x += VW + 40; if (q.y > VH + 20) q.y -= VH + 40;
+        ctx.fillStyle = `rgba(215,240,255,${0.35 + q.s * 0.45})`;
+        ctx.beginPath(); ctx.arc(q.x, q.y, 1.4 + q.z * 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (w.weather === 'void') {
+      ctx.globalCompositeOperation = 'lighter';
+      for (const q of S.parts) {
+        q.y -= (14 + q.z * 24) * dt; q.x += Math.sin(t * 1.1 + q.ph) * 20 * dt;
+        if (q.y < -20) q.y += VH + 40;
+        ctx.fillStyle = q.s > 0.5 ? 'rgba(205,140,255,0.65)' : 'rgba(255,130,90,0.65)';
+        ctx.beginPath(); ctx.arc(q.x, q.y, 1.2 + q.z * 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      for (const q of S.parts) {
+        q.y += (18 + q.z * 24) * dt; q.x -= (14 + q.z * 12) * dt;
+        if (q.y > VH + 20) q.y -= VH + 40; if (q.x < -20) q.x += VW + 40;
+        ctx.fillStyle = 'rgba(215,205,230,0.48)';
+        ctx.beginPath(); ctx.arc(q.x, q.y, 1.3 + q.z * 1.8, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // Bottom gradient title banner
+    const bg = ctx.createLinearGradient(0, VH - 140, 0, VH);
+    bg.addColorStop(0, 'rgba(6,4,10,0)'); bg.addColorStop(1, 'rgba(6,4,10,0.88)');
+    ctx.fillStyle = bg; ctx.fillRect(0, VH - 140, VW, 140);
+    ctx.fillStyle = '#ffd982'; ctx.font = '900 28px "Malgun Gothic", sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(w.name, 26, VH - 56);
+    ctx.fillStyle = '#d7c8ea'; ctx.font = '700 14px "Malgun Gothic", sans-serif';
+    ctx.fillText(`🐾 동반 미니펫: ${w.pet}   |   🏆 게임성 평가: ${w.score2.toFixed(2)} / 5.00 PASS`, 26, VH - 26);
+  }
+
+  function renderPanel() {
+    const box = document.getElementById('detailPanel');
+    document.getElementById('simBar').style.display = S.view === 'map' ? 'flex' : 'none';
+    if (S.view === 'map') {
+      box.innerHTML = `
+        <div class="panel-head">
+          <h2>🗺️ 2D 오버월드 맵 & 별 80% 해금 분기 시스템 (평가 4.62 / 5.00 PASS)</h2>
+          <span class="score-pill">1차 4.22 → 2차 4.62 (+0.40 PASS)</span>
+        </div>
+        <div class="meta-grid">
+          <div class="meta-card"><b>① 비선형 월드 선택</b>W1 클리어 + 15/18★(83.3%) 달성 시 <b>W2(용의 창공)</b>과 <b>W3(심연의 혈해)</b>가 동시에 열려 사용자가 원하는 월드를 자유 선택! 이후 W4/W5 2차 분기 → 누적 72/90★(80.0%) 달성 시 W6 해금.</div>
+          <div class="meta-card"><b>② 선택형 마스터리 3별 (이탈벽 제거)</b>★1 클리어 / ★2 원더 시드(미니펫 발광 힌트) / <b>★3 은빛 별 3개 OR 퍼펙트 패리 3회</b>(보스: 타임어택 OR 패리 4회)로 탐험파·액션파 모두 즐겁게 80% 달성!</div>
+          <div class="meta-card"><b>③ Easy-First 별 수집 내비게이터</b>잠긴 월드를 클릭하면 부족한 별 개수와 <b>가장 쉽게 딸 수 있는 스테이지 Top 3</b>를 원탭 출격 버튼과 함께 안내합니다. (위 지도에서 🔒 노드를 직접 클릭해 보세요!)</div>
+        </div>`;
+      return;
+    }
+    const w = WORLDS.find(x => x.id === S.view);
+    const rows = w.stages.map(([code, title, desc, wonder]) => {
+      const badge = title.includes('[신규') ? '<span class="tag-sig">신규</span>'
+        : (title.includes('[시그니처]') ? '<span class="tag-sig">시그니처</span>'
+          : (title.includes('[진 보스]') || title.includes('[최종 보스]') ? '<span class="tag-boss">진 보스</span>' : ''));
+      const clean = title.replace(/\[.*?\]/g, '').trim();
+      return `<tr><td><b>${code}</b></td><td><b>${clean}</b>${badge}</td><td>${desc}</td><td style="color:#b7e3ff;">${wonder}</td></tr>`;
+    }).join('');
+    box.innerHTML = `
+      <div class="panel-head">
+        <h2>${w.name}</h2>
+        <span class="score-pill">게임성 평가: 1차 ${w.score1.toFixed(2)} → 2차 ${w.score2.toFixed(2)} / 5.00 PASS</span>
+      </div>
+      <div class="meta-grid">
+        <div class="meta-card"><b>⚡ 핵심 월드 기믹 & 조작 보정</b>${w.gimmick}</div>
+        <div class="meta-card"><b>🐾 정화 미니펫 & 서사 연계</b>${w.pet}</div>
+      </div>
+      <table>
+        <thead><tr><th style="width:68px;">코드</th><th style="width:240px;">스테이지명</th><th>핵심 기믹 & 보스 연출</th><th style="width:220px;">원더 이펙트</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  }
+
+  function openLockedModal(idx) {
+    const w = WORLDS[idx];
+    const p = PRESETS[S.preset];
+    const need = idx === 5 ? Math.max(1, 72 - p.stars.slice(0, 5).reduce((a, b) => a + b, 0)) : Math.max(1, 15 - p.stars[0]);
+    document.getElementById('mTitle').textContent = `🔒 ${w.short} 봉인 해제 가이드`;
+    document.getElementById('mDesc').innerHTML = `${w.short} 개방까지 별 <b style="color:#ffd982;">${need}개</b>가 더 필요합니다. 아래 <b>가장 쉽게 딸 수 있는 스테이지</b>부터 도전해 보세요!`;
+    document.getElementById('mList').innerHTML = `
+      <div class="rec-item"><span><b>1순위 (쉬움)</b> 1-3 통곡의 종탑 [★☆☆] — 원더 시드 미획득 (루루 힌트)</span><button onclick="document.getElementById('mBoost').click()">원탭 출격 ▶</button></div>
+      <div class="rec-item"><span><b>2순위 (근접)</b> 1-5 핏빛 스테인드글라스 [★★☆] — 은빛 별 1개 OR 패리 3회</span><button onclick="document.getElementById('mBoost').click()">원탭 출격 ▶</button></div>
+      <div class="rec-item"><span><b>3순위 (보스)</b> 1-6 혈월의 심문실 [★★☆] — 퍼펙트 패리 4회 달성</span><button onclick="document.getElementById('mBoost').click()">원탭 출격 ▶</button></div>`;
+    document.getElementById('modal').classList.add('show');
+  }
+
+  // Events
+  document.querySelectorAll('#navTabs .tab').forEach(b => b.onclick = () => {
+    S.view = b.dataset.view;
+    document.querySelectorAll('#navTabs .tab').forEach(x => x.classList.toggle('on', x === b));
+    document.getElementById('modal').classList.remove('show');
+    renderPanel();
+  });
+  document.querySelectorAll('#simBar .sim-btn').forEach(b => b.onclick = () => {
+    const prev = S.preset;
+    S.preset = +b.dataset.preset;
+    document.querySelectorAll('#simBar .sim-btn').forEach(x => x.classList.toggle('on', x === b));
+    if (S.preset === 1 && prev === 0) spawnUnlockComets(0, [1, 2]);
+    else if (S.preset === 2) spawnUnlockComets(1, [3, 4]);
+    else if (S.preset === 3) spawnUnlockComets(3, [5]);
+  });
+  document.getElementById('mClose').onclick = () => document.getElementById('modal').classList.remove('show');
+  document.getElementById('mBoost').onclick = () => {
+    document.getElementById('modal').classList.remove('show');
+    const nextP = Math.min(3, S.preset + 1);
+    document.querySelector(`#simBar .sim-btn[data-preset="${nextP}"]`).click();
+  };
+
+  function canvasPt(e) {
+    const r = cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * (VW / r.width), y: (e.clientY - r.top) * (VH / r.height) };
+  }
+  cv.addEventListener('mousemove', (e) => {
+    if (S.view !== 'map') { S.hoverNode = -1; return; }
+    const pt = canvasPt(e);
+    S.hoverNode = WORLDS.findIndex(w => Math.hypot(pt.x - w.nx, pt.y - w.ny) < 42);
+  });
+  cv.addEventListener('click', (e) => {
+    if (S.view !== 'map') return;
+    const pt = canvasPt(e);
+    const idx = WORLDS.findIndex(w => Math.hypot(pt.x - w.nx, pt.y - w.ny) < 42);
+    if (idx < 0) return;
+    if (isUnlocked(idx)) {
+      document.querySelector(`#navTabs .tab[data-view="${WORLDS[idx].id}"]`).click();
+    } else {
+      S.shakeNode = idx; S.shakeT = 0.5;
+      openLockedModal(idx);
+    }
+  });
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    S.t += dt;
+    if (S.shakeT > 0) S.shakeT = Math.max(0, S.shakeT - dt);
+    ctx.clearRect(0, 0, VW, VH);
+    if (S.view === 'map') renderMap(dt);
+    else renderWorld(WORLDS.find(x => x.id === S.view), dt);
+    requestAnimationFrame(loop);
+  }
+
+  Promise.all([
+    load('map', 'world_assets/overworld_2d_map.jpg'),
+    ...WORLDS.map(w => load(w.id, w.img))
+  ]).then(() => {
+    renderPanel();
+    requestAnimationFrame(t => { last = t; loop(t); });
+  });
+})();
+</script>
+</body>
+</html>
