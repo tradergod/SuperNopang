@@ -288,6 +288,67 @@
       }
     }
 
+    handleVersionBadgeTap() {
+      const now = performance.now();
+      if (!this._verTapLast || now - this._verTapLast > 1500) {
+        this._verTapCount = 0;
+      }
+      this._verTapLast = now;
+      this._verTapCount = (this._verTapCount || 0) + 1;
+
+      if (this._verSingleTimer) {
+        clearTimeout(this._verSingleTimer);
+        this._verSingleTimer = null;
+      }
+
+      const showVerToast = (msg, borderColor = '#6ce5ff') => {
+        const toast = document.getElementById('update-toast');
+        if (!toast) return;
+        toast.textContent = msg;
+        toast.style.borderColor = borderColor;
+        toast.style.color = '#fff4d4';
+        toast.classList.remove('hidden');
+        if (this._verToastTimer) clearTimeout(this._verToastTimer);
+        this._verToastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
+      };
+
+      if (this._verTapCount === 1) {
+        this._verSingleTimer = setTimeout(() => {
+          this._verSingleTimer = null;
+          if (this._verTapCount === 1 && window.nopangUpdaterUI) {
+            window.nopangUpdaterUI.check(false);
+          }
+        }, 320);
+        return;
+      }
+
+      if (this._verTapCount >= 7) {
+        this._verTapCount = 0;
+        if (this.worldProgress && typeof this.worldProgress.unlockAll === 'function') {
+          this.worldProgress.unlockAll();
+        }
+        try { localStorage.setItem('super_nopang_seen_prologue', '1'); } catch (_) {}
+        if (this.audio) {
+          this.audio.unlock();
+          this.audio.play('legendaryDrop', 0.85);
+        }
+        this._updateTitleContinueHint();
+        if (this.overworld && typeof this.overworld._renderDrawer === 'function') {
+          this.overworld._renderDrawer();
+        }
+        showVerToast('✨ 전 6세계 · 36스테이지 전체 해금 완료! 모험 시작에서 모든 맵을 선택할 수 있습니다.', '#ffd84d');
+        return;
+      }
+
+      if (this._verTapCount >= 4) {
+        if (this.audio) {
+          this.audio.unlock();
+          this.audio.play('mapStep', 0.5);
+        }
+        showVerToast(`🔓 전체 맵 해금까지 ${7 - this._verTapCount}번 남았습니다...`, '#ffd84d');
+      }
+    }
+
     toggleTitleAudio() {
       const justUnlocked = this._justAutoUnlockedAt && (performance.now() - this._justAutoUnlockedAt < 250);
       this.audio.unlock();

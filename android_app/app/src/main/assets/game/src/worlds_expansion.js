@@ -553,6 +553,11 @@
       try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.data)); } catch (_) {}
     }
 
+    unlockAll() {
+      this.data.allUnlocked = true;
+      this.save();
+    }
+
     getStageStars(code) {
       const arr = this.data.stageStars[code];
       return Array.isArray(arr) ? arr : [false, false, false];
@@ -600,6 +605,7 @@
     // Super Mario World-style branching path unlock inside each world:
     //   X-1 (gate) -> X-2 (lower) / X-3 (upper) -> X-4 (crossroads) -> X-5 (optional spire) / X-6 (boss)
     isStageUnlocked(stageOrCode) {
+      if (this.data && this.data.allUnlocked) return true;
       const code = typeof stageOrCode === 'string' ? stageOrCode : (stageOrCode && stageOrCode.code);
       if (!code) return false;
       const parts = String(code).split('-').map(Number);
@@ -618,6 +624,7 @@
     }
 
     isWorldUnlocked(worldId) {
+      if (this.data && this.data.allUnlocked) return true;
       if (worldId === 1) return true;
       if (worldId === 2 || worldId === 3) {
         return this.isWorldBossCleared(1) && this.getWorldStarCount(1) >= 15; // 15/18 = 83.3% >= 80%
