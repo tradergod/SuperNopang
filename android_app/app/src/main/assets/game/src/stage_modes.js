@@ -300,6 +300,31 @@
         }
       }
 
+      // Special Command Combo in Wyvern Shooter: ▲ -> ▼ -> 공격 = 7-Way Dragon Eclipse Barrage!
+      if (g._justPressed('slash') && g._consumeCommandCombo && g._consumeCommandCombo(['up', 'down']) && (p.specialCooldown || 0) <= 0) {
+        p.specialCooldown = 2.0;
+        this.shooterFireCooldown = 0.25;
+        g.audio.playCombat('thunder');
+        g._shake(0.24, 10);
+        g.hitStop = 0.045;
+        g.vfx.zoomPulse = Math.max(g.vfx.zoomPulse || 0, 0.20);
+        g.vfx.spawnPopup(p.x + p.w / 2, p.y - 26, '🐉 특화기: 와이번 일식 브레스! ★', '#ffe066', 'crit');
+        for (let k = -3; k <= 3; k++) {
+          g.projectiles.push({
+            fromPlayer: true,
+            kind: 'sword_wave',
+            tier: 3,
+            x: p.x + p.w + 16,
+            y: p.y + 18 + k * 14,
+            w: 44, h: 20,
+            vx: 880, vy: k * 95,
+            dmg: (g.rpg.swordTier >= 3 ? 5 : 4) + (activeRune === 'hellfire' ? 1 : 0),
+            pierce: true,
+            life: 1.6, bounces: 0, trail: []
+          });
+        }
+      }
+
       // Slash (hold or tap) = Rapid Dragon-Flame / Silver Lance Shot!
       if ((g.keys.slash || g._justPressed('slash')) && this.shooterFireCooldown <= 0) {
         const tier = g.rpg.swordTier || 1;

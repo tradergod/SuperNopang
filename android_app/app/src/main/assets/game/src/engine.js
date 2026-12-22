@@ -172,9 +172,10 @@
       // Minimap static pre-bake
       this.minimapStaticCanvas = null;
 
-      // Separated Input Keys (MAJ-04: down vs guard separated cleanly!)
+      // Separated Input Keys + Directional Command Input Buffer (▲→▼→공격 등 특화기 콤보!)
       this.keys = { left: false, right: false, up: false, down: false, jump: false, slash: false, guard: false, magic: false };
       this.prevKeys = { ...this.keys };
+      this._cmdHistory = [];
       this._lastDownTapTime = -10;
       this._prevBgmBeforeShop = null;
 
@@ -1092,20 +1093,68 @@
       };
       bindBtn('btn-left', 'left');
       bindBtn('btn-right', 'right');
-      // Contextual Door / Drop-Through touch button!
-      bindBtn('btn-up', 'up', () => {
-        const upBtn = document.getElementById('btn-up');
-        const mode = upBtn ? upBtn.dataset.mode : 'idle';
-        if (mode === 'door' && this.nearbyDoor) {
-          this.openShop(this.nearbyDoor);
-        } else if (mode === 'drop') {
-          this._tryDropThrough();
-        }
-      });
+      // Always-Active 4-Way D-Pad Up (opens door if nearby; drives Up flight & ▲+공격 / ▲→▼→공격!)
+      bindBtn('btn-up', 'up', null);
+      const upBtnEl = document.getElementById('btn-up');
+      if (upBtnEl) {
+        upBtnEl.addEventListener('pointerdown', () => {
+          if (this.nearbyDoor && this.state === 'playing') {
+            this.openShop(this.nearbyDoor);
+          }
+        });
+      }
+      // Always-Active 4-Way D-Pad Down (Crouch, Low-Crawl, Wyvern Down, Double-Tap Drop-Through, ▼+공격!)
+      bindBtn('btn-down', 'down', null);
+      const downBtnEl = document.getElementById('btn-down');
+      if (downBtnEl) {
+        downBtnEl.addEventListener('pointerdown', () => {
+          if (this.state !== 'playing') return;
+          const now = performance.now() * 0.001;
+          if (now - this._lastDownTapTime <= 0.28) {
+            this._tryDropThrough();
+          }
+          this._lastDownTapTime = now;
+        });
+      }
       bindBtn('btn-jump', 'jump');
       bindBtn('btn-slash', 'slash');
       bindBtn('btn-guard', 'guard');
       bindBtn('btn-magic', 'magic');
+    }
+
+    _recordCommandDir(dir) {
+      const now = this.time;
+      this._cmdHistory.push({ dir, t: now });
+      if (this._cmdHistory.length > 8) this._cmdHistory.shift();
+    }
+
+    _consumeCommandCombo(seq, windowSec = 0.72) {
+      if (!this._cmdHistory || this._cmdHistory.length < seq.length) return false;
+      const now = this.time;
+      const recent = this._cmdHistory.filter(item => now - item.t <= windowSec);
+      if (recent.length < seq.length) return false;
+      // Match sequence at the tail of recent directional inputs
+      let idx = recent.length - 1;
+      for (let s = seq.length - 1; s >= 0; s--) {
+        while (idx >= 0 && recent[idx].dir !== seq[s]) idx--;
+        if (idx < 0) return false;
+        idx--;
+      }
+      this._cmdHistory = [];
+      return true;
+    }
+
+    _canStandUp(p) {
+      if (!p || !p.isCrouching) return true;
+      const diff = p.standH - p.crouchH;
+      const testTop = p.y - diff;
+      const ty = Math.floor((testTop + 2) / TILE_SIZE);
+      const left = Math.floor((p.x + 6) / TILE_SIZE);
+      const right = Math.floor((p.x + p.w - 6) / TILE_SIZE);
+      for (let tx = left; tx <= right; tx++) {
+        if (this._isSolid(this._tileAt(tx, ty))) return false;
+      }
+      return true;
     }
 
     _tryDropThrough() {
@@ -1361,6 +1410,7 @@
       this.bellPadTimers.clear();
       this.hitCombo = 0;
       this.hitComboTimer = 0;
+      this._cmdHistory = [];
       this.stageParryCount = 0;
       this._stageStartScore = this.rpg.score;
       this._stageStartGold = this.rpg.gold;
@@ -1409,6 +1459,9 @@
         y: spawnPt.y,
         w: 44,
         h: 72,
+        standH: 72,
+        crouchH: 44,
+        isCrouching: false,
         vx: 0,
         vy: 0,
         facing: 1,
@@ -1423,12 +1476,15 @@
         silverShield: activeRune === 'aegis',
         invuln: 0,
         magicCooldown: 0,
+        specialCooldown: 0,
         comboStep: 0,
         comboWindow: 0,
         slashTimer: 0,
         slashCooldown: 0,
         slashBuffer: 0,
         whirlwindTicks: 0,
+        activeSkill: null,
+        diveSlamActive: false,
         slashHitSet: new Set(),
         isGuarding: false,
         justGuardTimer: 0,
@@ -2304,6 +2360,11 @@
         if (em.y < -10) em.y = VH + 10;
       }
 
+      // Record directional command inputs (works identically for keyboard & mobile 4-way D-pad!)
+      for (const dir of ['up', 'down', 'left', 'right']) {
+        if (this._justPressed(dir)) this._recordCommandDir(dir);
+      }
+
       if (this.stageModes) this.stageModes.update(dt, rawDt);
       this._updatePlayer(dt);
       this._updateMiniPets(dt);
@@ -2428,6 +2489,7 @@
       if (p.slashCooldown > 0) p.slashCooldown -= dt;
       if (p.slashTimer > 0) p.slashTimer -= dt;
       if (p.magicCooldown > 0) p.magicCooldown -= dt;
+      if (p.specialCooldown > 0) p.specialCooldown -= dt;
       if (p.dropThroughTimer > 0) p.dropThroughTimer -= dt;
 
       // Wyvern Shooter Mode bypasses ground physics (8-way flight + rapid fire handled in stageModes!)
@@ -2464,9 +2526,9 @@
         if (this._tryDropThrough()) consumedJumpForDrop = true;
       }
 
-      // Guard / Just-Guard (Shift always guards; Down guards ONLY on solid ground when not dropping!)
-      const guardInput = this.keys.guard || (this.keys.down && !standingOnOneWay && p.dropThroughTimer <= 0);
-      const justGuardPress = this._justPressed('guard') || (this._justPressed('down') && !standingOnOneWay && p.dropThroughTimer <= 0);
+      // Guard / Just-Guard (dedicated to Shift / #btn-guard so ▼ Down is cleanly Crouch / Low-Crawl / Skill!)
+      const guardInput = this.keys.guard;
+      const justGuardPress = this._justPressed('guard');
       const activeRune = this.overworld ? this.overworld.equippedBadgeId : 'wind';
       if (justGuardPress && p.slashTimer <= 0) {
         p.isGuarding = true;
@@ -2483,13 +2545,31 @@
         p.guardExpand = 0;
       }
 
+      // Crouch & Low-Passage Crawl (▼ Down on ground shrinks hitbox 72 -> 44px; auto-stays crouched under low bricks!)
+      const wantCrouch = p.onGround && gDir > 0 && !p.isGuarding && (this.keys.down || (p.activeSkill === 'low_slide' && p.slashTimer > 0));
+      if (wantCrouch) {
+        if (!p.isCrouching) {
+          p.isCrouching = true;
+          p.y += (p.standH - p.crouchH);
+          p.h = p.crouchH;
+          p.scaleX = 1.18; p.scaleY = 0.72;
+        }
+      } else if (p.isCrouching) {
+        if (!p.onGround || this._canStandUp(p)) {
+          if (p.onGround) p.y -= (p.standH - p.crouchH);
+          p.h = p.standH;
+          p.isCrouching = false;
+        }
+      }
+
       p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 14);
       p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 14);
 
-      // Horizontal Movement
+      // Horizontal Movement (supports low crouch-crawl under 1-tile brick gaps!)
       const guardMult = p.isGuarding ? 0.35 : 1.0;
+      const crouchMult = (p.isCrouching && p.onGround && !(p.activeSkill === 'low_slide' && p.slashTimer > 0)) ? 0.62 : 1.0;
       const windSpdMult = activeRune === 'wind' ? 1.18 : 1.0;
-      const maxSpd = boots.speed * frenzyMult * windSpdMult * (isGiant ? 1.2 : 1.0) * guardMult;
+      const maxSpd = boots.speed * frenzyMult * windSpdMult * (isGiant ? 1.2 : 1.0) * guardMult * crouchMult;
       const accel = p.onGround ? 2500 : 1700;
       if (this.keys.left && !this.keys.right) {
         p.vx = Math.max(-maxSpd, p.vx - accel * dt);
@@ -2572,57 +2652,184 @@
         }
       }
 
-      // 3-HIT SWORD COMBO + WHIRLWIND FINISHER (with 0.12s Attack Input Buffer!)
+      // 3-HIT SWORD COMBO + DIRECTIONAL SKILLS (▲+공격 / ▼+공격) + COMMAND SPECIALS (▲→▼→공격 / ▼→▲→공격)!
       if (this._justPressed('slash')) p.slashBuffer = 0.12;
       if (p.slashBuffer > 0) p.slashBuffer -= dt;
       if (p.slashBuffer > 0 && p.slashCooldown <= 0) {
         p.slashBuffer = 0;
         p.isGuarding = false;
-        p.comboStep = (p.comboWindow > 0 && p.comboStep < 3) ? (p.comboStep + 1) : 1;
-        p.comboWindow = p.comboStep === 3 ? 0 : 0.48;
-        p.slashTimer = p.comboStep === 3 ? 0.36 : 0.20;
-        p.slashCooldown = p.comboStep === 3 ? 0.42 : (this.frenzyTimer > 0 ? 0.18 : 0.24);
         p.slashHitSet = new Set();
-        p.whirlwindTicks = p.comboStep === 3 ? 3 : 1;
+        p.activeSkill = null;
 
-        if (p.comboStep === 1) {
-          p.vx += p.facing * 120;
-          p.scaleX = 1.18; p.scaleY = 0.88;
-        } else if (p.comboStep === 2) {
-          if (p.onGround) p.vy = -165;
-          p.scaleX = 0.86; p.scaleY = 1.22;
-        } else {
-          p.vx = p.facing * 380;
-          p.scaleX = 1.24; p.scaleY = 0.86;
-          this.vfx.spawnAfterimage(p.x, p.y, p.facing, 'nopang_slash', this.rpg.swordTier, isGiant);
-          this._shake(0.18, 7, p.facing);
-        }
+        const isUpDownSpecial = p.specialCooldown <= 0 && this._consumeCommandCombo(['up', 'down']);
+        const isDownUpSpecial = !isUpDownSpecial && p.specialCooldown <= 0 && this._consumeCommandCombo(['down', 'up']);
 
-        this.audio.playCombat('slash_combo', p.comboStep);
-        if (this.stageModes) this.stageModes.onPlayerAttack();
-        this.vfx.spawnSlash(p.x + p.w / 2, p.y + p.h * 0.46, p.facing, p.comboStep, this.rpg.swordTier, isGiant);
-        if (p.comboStep === 3 && (this.stage.mechanic === 'kraken_ink' || this.stage.mechanic === 'underwater')) {
-          this.vfx.spawnElementalBurst(p.x + p.w / 2, p.y + p.h * 0.45, 'ink_clear');
-          this.audio.playCombat('sea_burst');
-          for (const e of this.enemies) {
-            if (e.alive && Math.hypot(e.x - p.x, e.y - p.y) < 260) e.stunTimer = Math.max(e.stunTimer || 0, 1.0);
+        if (isUpDownSpecial) {
+          // 🔥 COMMAND SPECIAL: ▲ → ▼ → 공격 — 일식 파멸검 (Eclipse Cataclysm)
+          p.activeSkill = 'cataclysm';
+          p.specialCooldown = 2.0;
+          p.comboStep = 3;
+          p.comboWindow = 0;
+          p.slashTimer = 0.40;
+          p.slashCooldown = 0.42;
+          p.whirlwindTicks = 3;
+          p.vx = p.facing * 320;
+          p.scaleX = 1.30; p.scaleY = 0.82;
+          this.hitStop = 0.065;
+          this.vfx.zoomPulse = Math.max(this.vfx.zoomPulse, 0.22);
+          this._shake(0.28, 11, p.facing);
+          this.audio.playCombat('thunder');
+          this.audio.playCombat('slash_combo', 3);
+          this.vfx.spawnSlash(p.x + p.w / 2, p.y + p.h * 0.44, p.facing, 3, 3, true);
+          this.vfx.spawnPopup(p.x + p.w / 2, p.y - 26, '🔥 특화기: 일식 파멸검! ★', '#ffe066', 'crit');
+          for (let k = 0; k < 3; k++) {
+            this.vfx.spawnAfterimage(p.x - p.facing * k * 20, p.y, p.facing, 'nopang_slash', 3, true);
+            this.projectiles.push({
+              fromPlayer: true, kind: 'sword_wave', tier: 3,
+              x: p.facing > 0 ? p.x + p.w + k * 14 : p.x - 52 - k * 14,
+              y: p.y - 8 + (k - 1) * 18,
+              w: 54, h: 66,
+              vx: p.facing * (760 + k * 60), vy: (k - 1) * 65,
+              dmg: sword.atk + 3, pierce: true, hitBoss: false, life: 0.72
+            });
           }
-        }
-
-        if (sword.wave || isGiant || (p.comboStep === 3 && this.rpg.swordTier >= 2)) {
+          // Twin Diablo Lightning Pillars ahead of Nopang!
+          for (const dist of [130, 260]) {
+            const lx = p.x + p.w / 2 + p.facing * dist;
+            this.vfx.spawnThunderBolt(lx, this.camY, this._findFloorYBelow(lx, p.y + p.h));
+          }
+          if (this.stageModes) this.stageModes.onPlayerAttack();
+        } else if (isDownUpSpecial) {
+          // ⚡ COMMAND SPECIAL: ▼ → ▲ → 공격 — 승천 폭풍참 (Ascension Storm Nova)
+          p.activeSkill = 'ascension';
+          p.specialCooldown = 1.8;
+          p.comboStep = 3;
+          p.comboWindow = 0;
+          p.slashTimer = 0.38;
+          p.slashCooldown = 0.40;
+          p.whirlwindTicks = 3;
+          if (p.isCrouching && this._canStandUp(p)) {
+            p.y -= (p.standH - p.crouchH); p.h = p.standH; p.isCrouching = false;
+          }
+          p.vy = -gDir * 660;
+          p.onGround = false;
+          p.scaleX = 0.80; p.scaleY = 1.32;
+          this.hitStop = 0.055;
+          this.vfx.zoomPulse = Math.max(this.vfx.zoomPulse, 0.18);
+          this._shake(0.22, 9);
+          this.audio.playCombat('slash_combo', 3);
+          this.audio.play('jump', 0.7);
+          this.vfx.spawnWingBurst(p.x + p.w / 2, p.y + p.h * 0.5, 3);
+          this.vfx.spawnSlash(p.x + p.w / 2, p.y + p.h * 0.3, p.facing, 3, 3, true);
+          this.vfx.spawnSlash(p.x + p.w / 2, p.y + p.h * 0.3, -p.facing, 2, 3, false);
+          this.vfx.spawnAfterimage(p.x, p.y, p.facing, 'nopang_slash', 3, true);
+          this.vfx.spawnPopup(p.x + p.w / 2, p.y - 26, '⚡ 특화기: 승천 폭풍참! ★', '#7ef2ff', 'crit');
+          if (this.stageModes) this.stageModes.onPlayerAttack();
+        } else if (this.keys.up) {
+          // ⚔ UP + SLASH: 승룡 성광참 (Anti-Air & Overhead Brick Breaker!)
+          p.activeSkill = 'uppercut';
+          p.comboStep = 2;
+          p.comboWindow = 0.48;
+          p.slashTimer = 0.28;
+          p.slashCooldown = 0.30;
+          p.whirlwindTicks = 1;
+          if (p.onGround) p.vy = -gDir * 240;
+          p.scaleX = 0.84; p.scaleY = 1.26;
+          this._shake(0.12, 5);
+          this.audio.playCombat('slash_combo', 2);
+          this.vfx.spawnSlash(p.x + p.w / 2, p.y - 12, p.facing, 2, this.rpg.swordTier, isGiant);
+          this.vfx.spawnAfterimage(p.x, p.y, p.facing, 'nopang_slash', this.rpg.swordTier, isGiant);
+          this.vfx.spawnPopup(p.x + p.w / 2, p.y - 22, '⚔ 승룡 성광참!', '#ffd86b');
           this.projectiles.push({
-            fromPlayer: true,
-            kind: 'sword_wave',
-            tier: this.rpg.swordTier,
-            x: p.facing > 0 ? p.x + p.w : p.x - 46,
-            y: p.y + 6,
-            w: 46, h: 60,
-            vx: p.facing * 650, vy: 0,
-            dmg: sword.atk,
-            pierce: true,
-            hitBoss: false,
-            life: 0.52
+            fromPlayer: true, kind: 'sword_wave', tier: this.rpg.swordTier,
+            x: p.x - 4, y: p.y - 42, w: 54, h: 42,
+            vx: p.facing * 200, vy: -620,
+            dmg: sword.atk + 1, pierce: true, hitBoss: false, life: 0.45
           });
+          if (this.stageModes) this.stageModes.onPlayerAttack();
+        } else if (this.keys.down && p.onGround) {
+          // 💨 DOWN + SLASH (GROUND): 지열 슬라이드 참 (Low Crouch Dash Slash & Low Brick Shatter!)
+          p.activeSkill = 'low_slide';
+          if (!p.isCrouching && gDir > 0) {
+            p.isCrouching = true; p.y += (p.standH - p.crouchH); p.h = p.crouchH;
+          }
+          p.comboStep = 2;
+          p.comboWindow = 0.48;
+          p.slashTimer = 0.28;
+          p.slashCooldown = 0.30;
+          p.whirlwindTicks = 1;
+          p.vx = p.facing * 470;
+          p.scaleX = 1.28; p.scaleY = 0.68;
+          this._shake(0.13, 5.5, p.facing);
+          this.audio.playCombat('slash_combo', 2);
+          this.vfx.spawnFootDust(p.x + p.w / 2, p.y + p.h, p.facing, 8, true);
+          this.vfx.spawnSlash(p.x + p.w / 2 + p.facing * 14, p.y + p.h * 0.55, p.facing, 1, this.rpg.swordTier, isGiant);
+          this.vfx.spawnAfterimage(p.x, p.y, p.facing, 'nopang_slash', this.rpg.swordTier, false);
+          this.vfx.spawnPopup(p.x + p.w / 2, p.y - 16, '💨 지열 슬라이드 참!', '#7ef2ff');
+          if (this.stageModes) this.stageModes.onPlayerAttack();
+        } else if (this.keys.down && !p.onGround) {
+          // ☄ DOWN + SLASH (AIR): 유성 낙하 강타 (Meteor Helm-Breaker Dive Slam!)
+          p.activeSkill = 'dive_slam';
+          p.diveSlamActive = true;
+          p.comboStep = 3;
+          p.comboWindow = 0;
+          p.slashTimer = 0.48;
+          p.slashCooldown = 0.36;
+          p.whirlwindTicks = 1;
+          p.vy = gDir * 840;
+          p.vx = p.facing * 120;
+          p.scaleX = 0.78; p.scaleY = 1.30;
+          this.audio.playCombat('slash_combo', 3);
+          this.vfx.spawnSlash(p.x + p.w / 2, p.y + p.h * 0.6, p.facing, 3, this.rpg.swordTier, isGiant);
+          this.vfx.spawnAfterimage(p.x, p.y, p.facing, 'nopang_slash', this.rpg.swordTier, isGiant);
+          this.vfx.spawnPopup(p.x + p.w / 2, p.y - 18, '☄ 유성 낙하 강타!', '#ff9c54');
+        } else {
+          // Classic 3-Hit Combo + Whirlwind Finisher
+          p.comboStep = (p.comboWindow > 0 && p.comboStep < 3) ? (p.comboStep + 1) : 1;
+          p.comboWindow = p.comboStep === 3 ? 0 : 0.48;
+          p.slashTimer = p.comboStep === 3 ? 0.36 : 0.20;
+          p.slashCooldown = p.comboStep === 3 ? 0.42 : (this.frenzyTimer > 0 ? 0.18 : 0.24);
+          p.whirlwindTicks = p.comboStep === 3 ? 3 : 1;
+
+          if (p.comboStep === 1) {
+            p.vx += p.facing * 120;
+            p.scaleX = 1.18; p.scaleY = 0.88;
+          } else if (p.comboStep === 2) {
+            if (p.onGround && !p.isCrouching) p.vy = -gDir * 165;
+            p.scaleX = 0.86; p.scaleY = 1.22;
+          } else {
+            p.vx = p.facing * 380;
+            p.scaleX = 1.24; p.scaleY = 0.86;
+            this.vfx.spawnAfterimage(p.x, p.y, p.facing, 'nopang_slash', this.rpg.swordTier, isGiant);
+            this._shake(0.18, 7, p.facing);
+          }
+
+          this.audio.playCombat('slash_combo', p.comboStep);
+          if (this.stageModes) this.stageModes.onPlayerAttack();
+          this.vfx.spawnSlash(p.x + p.w / 2, p.y + p.h * 0.46, p.facing, p.comboStep, this.rpg.swordTier, isGiant);
+          if (p.comboStep === 3 && (this.stage.mechanic === 'kraken_ink' || this.stage.mechanic === 'underwater')) {
+            this.vfx.spawnElementalBurst(p.x + p.w / 2, p.y + p.h * 0.45, 'ink_clear');
+            this.audio.playCombat('sea_burst');
+            for (const e of this.enemies) {
+              if (e.alive && Math.hypot(e.x - p.x, e.y - p.y) < 260) e.stunTimer = Math.max(e.stunTimer || 0, 1.0);
+            }
+          }
+
+          if (sword.wave || isGiant || (p.comboStep === 3 && this.rpg.swordTier >= 2)) {
+            this.projectiles.push({
+              fromPlayer: true,
+              kind: 'sword_wave',
+              tier: this.rpg.swordTier,
+              x: p.facing > 0 ? p.x + p.w : p.x - 46,
+              y: p.y + 6,
+              w: 46, h: 60,
+              vx: p.facing * 650, vy: 0,
+              dmg: sword.atk,
+              pierce: true,
+              hitBoss: false,
+              life: 0.52
+            });
+          }
         }
       }
 
@@ -2686,6 +2893,36 @@
       if (!wasGround && p.onGround) {
         p.scaleX = 1.22; p.scaleY = 0.80;
         this.vfx.spawnFootDust(p.x + p.w / 2, gDir > 0 ? p.y + p.h : p.y, p.facing, 5, this.rpg.bootsTier >= 3);
+        // Meteor Helm-Breaker Seismic Landing Shockwave!
+        if (p.diveSlamActive) {
+          p.diveSlamActive = false;
+          const slamX = p.x + p.w / 2, slamY = gDir > 0 ? p.y + p.h : p.y;
+          this.hitStop = 0.055;
+          this._shake(0.22, 10);
+          this.vfx.zoomPulse = Math.max(this.vfx.zoomPulse, 0.16);
+          this.audio.playCombat('crit');
+          this.vfx.spawnStompShockwave(slamX, slamY);
+          this._spawnParticles(slamX, slamY, '#ff9c54', 24, 300);
+          const slamDmg = Math.round((sword.atk + 2) * 1.6);
+          for (const e of this.enemies) {
+            if (e.alive && Math.hypot((e.x + e.w / 2) - slamX, (e.y + e.h / 2) - slamY) < 175) {
+              this._damageEnemy(e, slamDmg, Math.sign((e.x + e.w / 2) - slamX || p.facing) * 320, true);
+            }
+          }
+          if (this.boss && this.boss.alive && Math.hypot((this.boss.x + this.boss.w / 2) - slamX, (this.boss.y + this.boss.h / 2) - slamY) < 210) {
+            this._damageBoss(slamDmg, true);
+          }
+          // Shatter breakable bricks directly under/beside landing impact!
+          const btx = Math.floor(slamX / TILE_SIZE);
+          const bty = Math.floor((slamY + 8) / TILE_SIZE);
+          for (let dx = -1; dx <= 1; dx++) {
+            if (this._tileAt(btx + dx, bty) === 3) {
+              this.grid[bty][btx + dx] = 0;
+              this.audio.play('block', 0.72);
+              this._spawnParticles((btx + dx) * TILE_SIZE + 32, bty * TILE_SIZE + 32, '#f59e0b', 14, 260);
+            }
+          }
+        }
       }
 
       if (p.onGround && Math.abs(p.vx) > 160) {
@@ -2739,17 +2976,42 @@
           p.whirlwindTicks--;
         }
         const reach = sword.range * (isGiant ? 1.55 : 1.0);
-        const sbox = p.comboStep === 3
-          ? { x: p.x - reach * 0.72, y: p.y - 24, w: p.w + reach * 1.44, h: p.h + 36 }
-          : {
-              x: p.facing > 0 ? p.x + p.w * 0.35 : p.x + p.w * 0.65 - reach,
-              y: p.y - (isGiant ? 28 : 10),
-              w: reach,
-              h: p.h + (isGiant ? 34 : 20)
-            };
-        const isCrit = p.comboStep === 3 || p.parryBuffTimer > 0 || Math.random() < 0.16;
+        let sbox;
+        if (p.activeSkill === 'cataclysm' || p.activeSkill === 'ascension' || p.comboStep === 3) {
+          const bonusR = (p.activeSkill === 'cataclysm' || p.activeSkill === 'ascension') ? 1.25 : 1.0;
+          sbox = {
+            x: p.x - reach * 0.78 * bonusR,
+            y: p.y - (p.activeSkill === 'ascension' ? 72 : 30),
+            w: p.w + reach * 1.56 * bonusR,
+            h: p.h + (p.activeSkill === 'ascension' ? 96 : 42)
+          };
+        } else if (p.activeSkill === 'uppercut') {
+          sbox = {
+            x: p.x - 24,
+            y: p.y - 118,
+            w: p.w + reach * 0.85,
+            h: p.h + 124
+          };
+        } else if (p.activeSkill === 'low_slide') {
+          sbox = {
+            x: p.facing > 0 ? p.x + p.w * 0.25 : p.x + p.w * 0.75 - reach * 1.15,
+            y: p.y - 6,
+            w: reach * 1.15,
+            h: p.h + 14
+          };
+        } else {
+          sbox = {
+            x: p.facing > 0 ? p.x + p.w * 0.35 : p.x + p.w * 0.65 - reach,
+            y: p.y - (isGiant ? 28 : 10),
+            w: reach,
+            h: p.h + (isGiant ? 34 : 20)
+          };
+        }
+        const isSpecialSkill = p.activeSkill === 'cataclysm' || p.activeSkill === 'ascension' || p.activeSkill === 'low_slide';
+        const isCrit = isSpecialSkill || p.comboStep === 3 || p.parryBuffTimer > 0 || Math.random() < 0.16;
         const dawnBonus = this.dawnBladeTimer > 0 ? 1 : 0;
-        const baseDmg = sword.atk + dawnBonus + (isGiant ? 3 : 0) + (p.comboStep === 3 ? 1 : 0);
+        const skillBonus = (p.activeSkill === 'cataclysm' || p.activeSkill === 'ascension') ? 3 : (p.activeSkill ? 1 : 0);
+        const baseDmg = sword.atk + dawnBonus + skillBonus + (isGiant ? 3 : 0) + (p.comboStep === 3 ? 1 : 0);
         const finalDmg = isCrit ? Math.round(baseDmg * 1.6) : baseDmg;
 
         for (const e of this.enemies) {
@@ -2762,13 +3024,21 @@
           p.slashHitSet.add('boss');
           this._damageBoss(finalDmg + (this.frenzyTimer > 0 ? 1 : 0), isCrit);
         }
-        if (isGiant) {
-          const tx = Math.floor((p.facing > 0 ? sbox.x + sbox.w : sbox.x) / TILE_SIZE);
-          for (let ty = Math.floor(sbox.y / TILE_SIZE); ty <= Math.floor((sbox.y + sbox.h) / TILE_SIZE); ty++) {
-            if (this._tileAt(tx, ty) === 3) {
+        // Sword attacks & Crouch-Slide / Uppercut / Specials cleanly shatter breakable bricks (t===3)!
+        const tx0 = Math.max(0, Math.floor(sbox.x / TILE_SIZE));
+        const tx1 = Math.min(this.stage.width - 1, Math.floor((sbox.x + sbox.w) / TILE_SIZE));
+        const ty0 = Math.max(0, Math.floor(sbox.y / TILE_SIZE));
+        const ty1 = Math.min(this.stage.height - 1, Math.floor((sbox.y + sbox.h) / TILE_SIZE));
+        for (let ty = ty0; ty <= ty1; ty++) {
+          for (let tx = tx0; tx <= tx1; tx++) {
+            const tile = this._tileAt(tx, ty);
+            if (tile === 3) {
               this.grid[ty][tx] = 0;
-              this.audio.play('block', 0.7);
+              this.rpg.score += 50;
+              this.audio.play('block', 0.72);
               this._spawnParticles(tx * TILE_SIZE + 32, ty * TILE_SIZE + 32, '#f59e0b', 14, 280);
+            } else if ((tile === 4 || tile === 5) && (p.activeSkill === 'uppercut' || p.activeSkill === 'ascension')) {
+              this._hitBlockFromBelow(tx, ty, isGiant);
             }
           }
         }
@@ -4521,17 +4791,25 @@
       const gBtn = document.getElementById('btn-guard');
       if (gBtn) gBtn.classList.toggle('just-window', p.isGuarding && p.justGuardTimer > 0);
 
-      // Contextual Door / Drop-Through Button (debounced 0.08s!)
+      // Always-Active 4-Way D-Pad Contextual Labels (Up = 상/입장, Down = 앉기/하강/하)
       const upBtn = document.getElementById('btn-up');
       const upLbl = document.getElementById('btn-up-label');
+      const svgUp = document.getElementById('svg-btn-up');
       const svgDoor = document.getElementById('svg-btn-door');
-      const svgDrop = document.getElementById('svg-btn-drop');
       if (upBtn) {
-        const mode = this.nearbyDoor ? 'door' : (p.onOneWayTime >= 0.08 ? 'drop' : 'idle');
-        upBtn.dataset.mode = mode;
-        if (upLbl) upLbl.textContent = mode === 'drop' ? '하강' : '입장';
-        if (svgDoor) svgDoor.classList.toggle('hidden', mode === 'drop');
-        if (svgDrop) svgDrop.classList.toggle('hidden', mode !== 'drop');
+        const upMode = this.nearbyDoor ? 'door' : 'up';
+        upBtn.dataset.mode = upMode;
+        if (upLbl) upLbl.textContent = upMode === 'door' ? '입장' : '상';
+        if (svgUp) svgUp.classList.toggle('hidden', upMode === 'door');
+        if (svgDoor) svgDoor.classList.toggle('hidden', upMode !== 'door');
+      }
+      const downBtn = document.getElementById('btn-down');
+      const downLbl = document.getElementById('btn-down-label');
+      if (downBtn) {
+        const isWyvernMode = this.stageModes && this.stageModes.mode === 'wyvern_shooter';
+        const downMode = isWyvernMode ? 'down' : (p.onOneWayTime >= 0.08 ? 'drop' : 'crouch');
+        downBtn.dataset.mode = downMode;
+        if (downLbl) downLbl.textContent = isWyvernMode ? '하' : (downMode === 'drop' ? '하강' : '앉기');
       }
 
       // Live HIT COMBO Meter
@@ -5189,9 +5467,11 @@
 
       const img = this.images[key];
       const giantScale = isGiant ? 1.55 : 1.0;
-      const runBob = (p.onGround && Math.abs(p.vx) > 25) ? Math.abs(Math.sin(p.animTime * 1.4)) * 5 : 0;
-      const spinFlip = (p.comboStep === 3 && p.slashTimer > 0) ? (Math.floor(this.time * 28) % 2 === 0 ? 1 : -1) : 1;
-      ctx.scale(p.facing * spinFlip * p.scaleX * giantScale, p.scaleY * giantScale);
+      const crouchScaleX = p.isCrouching ? 1.16 : 1.0;
+      const crouchScaleY = p.isCrouching ? 0.64 : 1.0;
+      const runBob = (p.onGround && !p.isCrouching && Math.abs(p.vx) > 25) ? Math.abs(Math.sin(p.animTime * 1.4)) * 5 : 0;
+      const spinFlip = ((p.comboStep === 3 || p.activeSkill === 'ascension') && p.slashTimer > 0) ? (Math.floor(this.time * 28) % 2 === 0 ? 1 : -1) : 1;
+      ctx.scale(p.facing * spinFlip * p.scaleX * crouchScaleX * giantScale, p.scaleY * crouchScaleY * giantScale);
 
       if (img) ctx.drawImage(img, -58, -104 - runBob, 116, 108);
       ctx.restore();
