@@ -56,7 +56,7 @@ public class AppUpdaterBridge {
             }
         } catch (Exception ignored) {
         }
-        return "1.0.0";
+        return "1.0.1";
     }
 
     @JavascriptInterface
@@ -161,6 +161,7 @@ public class AppUpdaterBridge {
                 HttpURLConnection conn = openConnectionWithRedirects(downloadUrl, 20000, false);
                 int code = conn.getResponseCode();
                 if (code < 200 || code >= 300) {
+                    isDownloading = false;
                     emitInstallStatus(false, "다운로드 실패 (HTTP " + code + ")", false);
                     return;
                 }
@@ -178,34 +179,81 @@ public class AppUpdaterBridge {
                         out.write(buf, 0, read);
                         downloaded += read;
                         long now = System.currentTimeMillis();
-                        if (now - lastEmitMs >= 100) {
+                        if (now - lastEmitMs >= 50) {
                             lastEmitMs = now;
-                            emitProgress(downloaded, total);
+                            emitProgress(downloaded, total, false);
                         }
                     }
                     out.flush();
                 }
                 conn.disconnect();
 
-                emitProgress(downloaded, total > 0 ? total : downloaded);
                 pendingApkFileName = safeName;
-
-                String res = ApkInstaller.installApk(activity, safeName);
-                if ("OK".equals(res)) {
-                    waitingForInstallPermission = false;
-                    emitInstallStatus(true, "Android 설치 화면이 열렸습니다. '업데이트'를 눌러 완료하세요!", false);
-                } else if ("NEED_PERMISSION".equals(res)) {
-                    waitingForInstallPermission = true;
-                    emitInstallStatus(false, "이 앱의 '출처를 알 수 없는 앱 설치' 권한을 허용한 뒤 돌아오면 설치가 진행됩니다.", true);
-                } else {
-                    emitInstallStatus(false, "설치 실행 오류: " + res, false);
-                }
+                final long finalBytes = downloaded;
+                // Wait for WebView to execute 100% progress update AND finish CSS bar animation before opening installer popup!
+                emitDownloadCompleteAndInstall(finalBytes, safeName);
             } catch (Exception e) {
-                emitInstallStatus(false, "다운로드/설치 오류: " + e.getMessage(), false);
-            } finally {
                 isDownloading = false;
+                emitInstallStatus(false, "다운로드/설치 오류: " + e.getMessage(), false);
             }
         });
+    }
+
+    private void emitDownloadCompleteAndInstall(final long totalBytes, final String safeName) {
+        if (destroyed || activity.isFinishing() || activity.isDestroyed()) {
+            isDownloading = false;
+            return;
+        }
+        try {
+            JSONObject ev = new JSONObject();
+            ev.put("type", "download_progress");
+            ev.put("downloadedBytes", totalBytes);
+            ev.put("totalBytes", totalBytes);
+            ev.put("progress", 1.0);
+            ev.put("completed", true);
+            final String js = "if(window.onNopangUpdateEvent){window.onNopangUpdateEvent(" + ev.toString() + ");}";
+            activity.runOnUiThread(() -> {
+                if (destroyed || activity.isFinishing() || activity.isDestroyed()) {
+                    isDownloading = false;
+                    return;
+                }
+                try {
+                    webView.evaluateJavascript(js, ignored -> {
+                        if (destroyed || activity.isFinishing() || activity.isDestroyed()) {
+                            isDownloading = false;
+                            return;
+                        }
+                        // Allow CSS width transition (120ms) + paint frames to reach 100% visually before launching system popup
+                        webView.postDelayed(() -> launchPendingInstall(safeName), 280);
+                    });
+                } catch (Exception e) {
+                    webView.postDelayed(() -> launchPendingInstall(safeName), 280);
+                }
+            });
+        } catch (Exception e) {
+            isDownloading = false;
+            emitInstallStatus(false, "다운로드 완료 처리 오류: " + e.getMessage(), false);
+        }
+    }
+
+    private void launchPendingInstall(final String safeName) {
+        try {
+            if (destroyed || activity.isFinishing() || activity.isDestroyed()) return;
+            String res = ApkInstaller.installApk(activity, safeName);
+            if ("OK".equals(res)) {
+                waitingForInstallPermission = false;
+                emitInstallStatus(true, "Android 설치 화면이 열렸습니다. '업데이트'를 눌러 완료하세요!", false);
+            } else if ("NEED_PERMISSION".equals(res)) {
+                waitingForInstallPermission = true;
+                emitInstallStatus(false, "이 앱의 '출처를 알 수 없는 앱 설치' 권한을 허용한 뒤 돌아오면 설치가 진행됩니다.", true);
+            } else {
+                emitInstallStatus(false, "설치 실행 오류: " + res, false);
+            }
+        } catch (Exception e) {
+            emitInstallStatus(false, "설치 실행 오류: " + e.getMessage(), false);
+        } finally {
+            isDownloading = false;
+        }
     }
 
     @JavascriptInterface
@@ -262,6 +310,8 @@ public class AppUpdaterBridge {
             conn.setRequestProperty("User-Agent", "SuperNopang-Android-Updater");
             if (isApi) {
                 conn.setRequestProperty("Accept", "application/vnd.github+json");
+            } else {
+                conn.setRequestProperty("Accept-Encoding", "identity");
             }
             int code = conn.getResponseCode();
             if (code == HttpURLConnection.HTTP_MOVED_PERM
@@ -314,14 +364,15 @@ public class AppUpdaterBridge {
         return res;
     }
 
-    private void emitProgress(long downloaded, long total) {
+    private void emitProgress(long downloaded, long total, boolean completed) {
         try {
             JSONObject ev = new JSONObject();
             ev.put("type", "download_progress");
             ev.put("downloadedBytes", downloaded);
             ev.put("totalBytes", total);
-            double ratio = total > 0 ? Math.min(1.0, (double) downloaded / (double) total) : 0.0;
+            double ratio = completed ? 1.0 : (total > 0 ? Math.min(0.99, (double) downloaded / (double) total) : 0.0);
             ev.put("progress", ratio);
+            ev.put("completed", completed);
             emitToJs(ev);
         } catch (Exception ignored) {
         }

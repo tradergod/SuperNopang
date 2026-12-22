@@ -3,7 +3,7 @@
   const REPO_OWNER = 'tradergod';
   const REPO_NAME = 'SuperNopang';
   const LATEST_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
-  const FALLBACK_VERSION = '1.0.0';
+  const FALLBACK_VERSION = '1.0.1';
 
   function parseSemVer(v) {
     if (!v) return [0, 0, 0];
@@ -145,20 +145,29 @@
           this._setToast(`✅ 최신 버전입니다 (v${this.currentVersion})`);
         }
       } else if (ev.type === 'download_progress') {
-        const pct = Math.round((ev.progress || 0) * 100);
+        const isDone = !!ev.completed;
+        const pct = isDone ? 100 : Math.min(99, Math.round((ev.progress || 0) * 100));
         const bar = document.getElementById('update-progress-fill');
         const txt = document.getElementById('update-progress-text');
+        const dlBtn = document.getElementById('btn-update-download');
         if (bar) bar.style.width = `${pct}%`;
         if (txt) {
           const dl = fmtMb(ev.downloadedBytes);
           const tot = fmtMb(ev.totalBytes);
-          txt.textContent = `다운로드 중... ${pct}% (${dl} / ${tot})`;
+          txt.textContent = isDone
+            ? `✅ 다운로드 완료! 100% (${dl}) — 설치 팝업 실행 중...`
+            : `다운로드 중... ${pct}% (${dl} / ${tot})`;
+        }
+        if (isDone && dlBtn) {
+          dlBtn.textContent = '설치 화면 여는 중...';
         }
       } else if (ev.type === 'install_status') {
         this.isDownloading = false;
         const msgEl = document.getElementById('update-status-msg');
         const dlBtn = document.getElementById('btn-update-download');
         const retryBtn = document.getElementById('btn-update-retry');
+        const bar = document.getElementById('update-progress-fill');
+        if (ev.ok && bar) bar.style.width = '100%';
         if (msgEl) {
           msgEl.textContent = ev.message || '';
           msgEl.style.color = ev.ok ? '#8cf4ff' : '#ffd95a';
