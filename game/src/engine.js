@@ -44,6 +44,12 @@
     enemy_skeleton: 'assets/images/enemy_skeleton.png',
     enemy_gargoyle: 'assets/images/enemy_gargoyle.png',
     enemy_brute: 'assets/images/enemy_brute.png',
+    enemy_shield_templar: 'assets/images/enemy_shield_templar.png',
+    enemy_storm_wyvern: 'assets/images/enemy_storm_wyvern.png',
+    enemy_abyss_jelly: 'assets/images/enemy_abyss_jelly.png',
+    enemy_forge_golem: 'assets/images/enemy_forge_golem.png',
+    enemy_void_blinker: 'assets/images/enemy_void_blinker.png',
+    mount_wyvern: 'assets/images/mount_wyvern.png',
     boss_malakor: 'assets/images/boss_malakor.png',
     boss_valtor: 'assets/images/boss_valtor.png',
     boss_morgoth: 'assets/images/boss_morgoth.png',
@@ -86,6 +92,7 @@
       this.cinematic = window.NopangCinematic ? new window.NopangCinematic(VW, VH) : null;
       this.worldProgress = window.NOPANG_WORLDS ? new window.NOPANG_WORLDS.WorldProgressManager() : null;
       this.overworld = window.NopangOverworld ? new window.NopangOverworld(this) : null;
+      this.stageModes = window.NOPANG_STAGE_MODES ? new window.NOPANG_STAGE_MODES.NopangStageModeController(this) : null;
       this.stageParryCount = 0;
       this.images = {};
       this.ready = false;
@@ -1436,10 +1443,13 @@
         shieldFlash: 0
       };
 
+      if (this.stageModes) this.stageModes.initStage(src);
+
       // Initialize Camera
-      if (src.scrollMode === 'vertical') {
-        this.camX = clamp(this.player.x - VW * 0.5, 0, src.width * TILE_SIZE - VW);
-        this.camY = clamp(this.player.y - VH * 0.52, 0, src.height * TILE_SIZE - VH);
+      const isVertScroll = src.scrollMode === 'vertical' || src.scrollMode === 'descent';
+      if (isVertScroll) {
+        this.camX = clamp(this.player.x - VW * 0.5, 0, Math.max(0, src.width * TILE_SIZE - VW));
+        this.camY = clamp(this.player.y - VH * 0.52, 0, Math.max(0, src.height * TILE_SIZE - VH));
       } else {
         this.camX = 0;
         this.camY = 48;
@@ -1457,13 +1467,15 @@
       // Update wrap classes for mobile responsive CSS
       const wrap = document.getElementById('stage-wrap');
       if (wrap) {
-        wrap.classList.toggle('vertical-stage', src.scrollMode === 'vertical');
+        wrap.classList.toggle('vertical-stage', isVertScroll);
         wrap.classList.remove('boss-active');
       }
 
       this.state = 'playing';
       this._hideAllOverlays();
-      this._showBanner(`${src.code} — ${src.name}`, src.introQuote, 4.2);
+      const modeMeta = window.NOPANG_STAGE_MODES && src.stageMode ? window.NOPANG_STAGE_MODES.STAGE_MODE_META[src.stageMode] : null;
+      const modePrefix = (modeMeta && src.stageMode !== 'classic_action') ? `[${modeMeta.icon} ${modeMeta.label}] ` : '';
+      this._showBanner(`${src.code} — ${src.name}`, `${modePrefix}${src.mechanicHint || src.introQuote}`, 4.2);
       if (this.pets.length > 0) {
         const lastPet = this.pets[this.pets.length - 1];
         const info = STORY.PET_INFO[lastPet.id];
@@ -1520,10 +1532,25 @@
 
     _createEnemy(type, x, y, id) {
       const specs = {
-        imp:      { w: 48, h: 54, hp: 2, speed: 125, gold: 12, score: 150, canStomp: true,  shoots: false },
-        skeleton: { w: 52, h: 66, hp: 3, speed: 95,  gold: 18, score: 250, canStomp: true,  shoots: false },
-        gargoyle: { w: 58, h: 56, hp: 3, speed: 135, gold: 22, score: 300, canStomp: true,  flying: true, shoots: false },
-        brute:    { w: 64, h: 76, hp: 6, speed: 75,  gold: 35, score: 500, canStomp: false, shoots: true }
+        imp:            { w: 48, h: 54, hp: 2, speed: 125, gold: 12, score: 150, canStomp: true,  shoots: false },
+        skeleton:       { w: 52, h: 66, hp: 3, speed: 95,  gold: 18, score: 250, canStomp: true,  shoots: false },
+        gargoyle:       { w: 58, h: 56, hp: 3, speed: 135, gold: 22, score: 300, canStomp: true,  flying: true, shoots: false },
+        brute:          { w: 64, h: 76, hp: 6, speed: 75,  gold: 35, score: 500, canStomp: false, shoots: true },
+        shield_templar: { w: 56, h: 72, hp: 5, speed: 78,  gold: 28, score: 380, canStomp: true,  frontShield: true },
+        blood_bat:      { w: 50, h: 40, hp: 2, speed: 155, gold: 15, score: 200, canStomp: true,  flying: true, diveBat: true },
+        storm_wyvern:   { w: 66, h: 58, hp: 4, speed: 130, gold: 30, score: 420, canStomp: true,  flying: true, shoots: true, spreadShot: true },
+        thunder_turret: { w: 46, h: 58, hp: 3, speed: 0,   gold: 24, score: 320, canStomp: false, flying: true, turret: true },
+        sky_lancer:     { w: 56, h: 56, hp: 4, speed: 120, gold: 28, score: 380, canStomp: true,  flying: true, lancer: true },
+        abyss_jelly:    { w: 54, h: 56, hp: 3, speed: 68,  gold: 22, score: 300, canStomp: true,  flying: true, jelly: true },
+        blood_angler:   { w: 62, h: 48, hp: 4, speed: 92,  gold: 26, score: 360, canStomp: true,  flying: true, angler: true },
+        coral_spitter:  { w: 48, h: 54, hp: 3, speed: 0,   gold: 20, score: 280, canStomp: true,  shoots: true, lobInk: true },
+        clockwork_saw:  { w: 54, h: 54, hp: 4, speed: 205, gold: 26, score: 360, canStomp: false, saw: true },
+        slag_bomber:    { w: 50, h: 56, hp: 3, speed: 95,  gold: 24, score: 330, canStomp: true,  shoots: true, bomber: true },
+        forge_golem:    { w: 70, h: 80, hp: 7, speed: 64,  gold: 40, score: 560, canStomp: false, golem: true },
+        frost_wraith:   { w: 52, h: 58, hp: 3, speed: 112, gold: 25, score: 350, canStomp: true,  flying: true, wraith: true },
+        ice_bomber:     { w: 56, h: 48, hp: 3, speed: 125, gold: 24, score: 340, canStomp: true,  flying: true, iceDropper: true },
+        void_blinker:   { w: 54, h: 66, hp: 4, speed: 90,  gold: 32, score: 440, canStomp: true,  blinker: true },
+        astral_orbiter: { w: 56, h: 56, hp: 4, speed: 88,  gold: 30, score: 420, canStomp: false, flying: true, orbiter: true }
       };
       const sp = specs[type] || specs.imp;
       const hpMult = (this.stage && this.stage.enemyHpScale) ? this.stage.enemyHpScale : 1;
@@ -1531,6 +1558,7 @@
       return {
         id, type,
         x, y: sp.flying ? y : y - sp.h + TILE_SIZE,
+        baseX: x,
         baseY: y,
         w: sp.w, h: sp.h,
         vx: -sp.speed, vy: 0,
@@ -1541,6 +1569,29 @@
         canStomp: sp.canStomp,
         flying: !!sp.flying,
         shoots: !!sp.shoots,
+        frontShield: !!sp.frontShield,
+        diveBat: !!sp.diveBat,
+        spreadShot: !!sp.spreadShot,
+        turret: !!sp.turret,
+        lancer: !!sp.lancer,
+        jelly: !!sp.jelly,
+        angler: !!sp.angler,
+        lobInk: !!sp.lobInk,
+        saw: !!sp.saw,
+        bomber: !!sp.bomber,
+        golem: !!sp.golem,
+        wraith: !!sp.wraith,
+        iceDropper: !!sp.iceDropper,
+        blinker: !!sp.blinker,
+        orbiter: !!sp.orbiter,
+        seed: Math.random() * 12,
+        chargeTimer: 0,
+        lungeTimer: 0,
+        shockActive: false,
+        blinkTelegraph: 0,
+        blinkCooldown: 2.2 + Math.random() * 1.4,
+        attackWindup: 0,
+        reversed: false,
         shootTimer: 1.5 + Math.random() * 1.1,
         telegraphTimer: 0,
         telegraphDuration: 0.48,
@@ -1559,22 +1610,23 @@
       const sp = st.bossSpawn;
 
       // Stage 3 vertical dome: seal central entry floor (tx=11..14, ty=9) cleanly AFTER player has landed!
-      if (st.scrollMode === 'vertical') {
+      if (st.scrollMode === 'vertical' && st.id === 3) {
         for (let tx = 11; tx <= 14; tx++) this.grid[9][tx] = 8;
       }
 
+      const isAirShooterBoss = st.stageMode === 'wyvern_shooter';
       const dims = {
-        valtor:  { w: 124, h: 150, flying: false },
-        morgoth: { w: 134, h: 162, flying: false },
+        valtor:  { w: 124, h: 150, flying: isAirShooterBoss },
+        morgoth: { w: 134, h: 162, flying: isAirShooterBoss },
         lunaris: { w: 140, h: 148, flying: true  },
-        malakor: { w: 156, h: 200, flying: false }
-      }[st.bossType] || { w: 156, h: 200, flying: false };
+        malakor: { w: 156, h: 200, flying: isAirShooterBoss }
+      }[st.bossType] || { w: 156, h: 200, flying: isAirShooterBoss };
 
       this.boss = {
         type: st.bossType,
         name: st.bossName,
         x: sp.x,
-        y: dims.flying ? sp.y : sp.y - dims.h,
+        y: isAirShooterBoss ? Math.min(sp.y, 260) : (dims.flying ? sp.y : sp.y - dims.h),
         w: dims.w,
         h: dims.h,
         flying: dims.flying,
@@ -2020,7 +2072,7 @@
       const mmCanvas = document.getElementById('minimap-canvas');
       if (!mmHud || !mmCanvas || !this.stage) return;
 
-      const isV = this.stage.scrollMode === 'vertical';
+      const isV = this.stage.scrollMode === 'vertical' || this.stage.scrollMode === 'descent';
       mmHud.dataset.dir = isV ? 'v' : 'h';
       const cw = isV ? 46 : 408;
       const ch = isV ? 404 : 38;
@@ -2092,12 +2144,17 @@
       ctx.fillStyle = '#ffffff';
       ctx.beginPath(); ctx.arc(px, py, 1.5, 0, Math.PI * 2); ctx.fill();
 
-      // Progress Percentage (Horizontal: X progress; Vertical: bottom -> top climb progress!)
+      // Progress Percentage (Horizontal: X progress; Vertical: bottom -> top; Descent: top -> bottom!)
       let prog = 0;
       if (this.stage.scrollMode === 'vertical') {
-        prog = clamp((42 * TILE_SIZE - this.player.y) / ((42 - 9) * TILE_SIZE), 0, 1);
+        const bot = (this.stage.height - 2) * TILE_SIZE;
+        const top = this.stage.goalY || (9 * TILE_SIZE);
+        prog = clamp((bot - this.player.y) / Math.max(1, bot - top), 0, 1);
+      } else if (this.stage.scrollMode === 'descent') {
+        const dest = this.stage.bossTriggerY || this.stage.goalY || ((this.stage.height - 5) * TILE_SIZE);
+        prog = clamp(this.player.y / Math.max(1, dest), 0, 1);
       } else {
-        prog = clamp(this.player.x / Math.max(1, this.stage.bossTriggerX || this.stage.goalX), 0, 1);
+        prog = clamp(this.player.x / Math.max(1, this.stage.bossTriggerX || this.stage.goalX || (this.stage.width * TILE_SIZE)), 0, 1);
       }
       const pctEl = document.getElementById('minimap-pct');
       if (pctEl) pctEl.textContent = `${Math.round(prog * 100)}%`;
@@ -2247,32 +2304,56 @@
         if (em.y < -10) em.y = VH + 10;
       }
 
+      if (this.stageModes) this.stageModes.update(dt, rawDt);
       this._updatePlayer(dt);
       this._updateMiniPets(dt);
       this._updateWonderMode(dt);
       this._updatePendulums(dt);
       this._updateEnemies(dt);
 
-      // Boss Trigger (Horizontal X trigger OR Vertical safe landing trigger CRIT-03!)
+      // Boss Trigger (Horizontal X, Wyvern Shooter Arena, Vertical Summit, OR Abyss Descent Bottom!)
       if (this.stage.hasBoss && !this.bossActive && !this.bossDefeated) {
         if (this.stage.scrollMode === 'vertical') {
-          if (this.player.onGround && (this.player.y + this.player.h) <= 9 * TILE_SIZE + 2) {
+          const trigY = this.stage.bossTriggerY || (9 * TILE_SIZE);
+          if (this.player.onGround && (this.player.y + this.player.h) <= trigY + 2) {
+            this._spawnBoss();
+          }
+        } else if (this.stage.scrollMode === 'descent') {
+          const trigY = this.stage.bossTriggerY || ((this.stage.height - 9) * TILE_SIZE);
+          if (this.player.y + this.player.h >= trigY) {
+            this._spawnBoss();
+          }
+        } else if (this.stage.stageMode === 'wyvern_shooter') {
+          if (this.camX + VW >= (this.stage.bossArenaMinX || this.stage.bossTriggerX) + 80 || this.player.x >= this.stage.bossTriggerX) {
             this._spawnBoss();
           }
         } else if (this.player.x >= this.stage.bossTriggerX) {
           this._spawnBoss();
         }
       }
-      // Non-Boss Stage Goal Beacon Trigger (Fixes added stages 2-1..6-4 not finishing at map end!)
-      if (!this.stage.hasBoss && !this._stageCleared && this.stage.goalX) {
-        if (this.player.x + this.player.w >= this.stage.goalX - 24) {
+      // Non-Boss Stage Goal Beacon Trigger (Horizontal X, Vertical Spire Summit Y, or Abyss Descent Bottom Y!)
+      if (!this.stage.hasBoss && !this._stageCleared) {
+        let reachedGoal = false;
+        let gx = this.stage.goalX || (this.player.x + this.player.w / 2);
+        let gy = this.player.y;
+        if (this.stage.scrollMode === 'vertical' && this.stage.goalY) {
+          reachedGoal = (this.player.y + this.player.h) <= this.stage.goalY + 32;
+          gy = this.stage.goalY;
+        } else if (this.stage.scrollMode === 'descent' && this.stage.goalY) {
+          reachedGoal = (this.player.y + this.player.h) >= this.stage.goalY - 32;
+          gy = this.stage.goalY;
+        } else if (this.stage.goalX) {
+          reachedGoal = (this.player.x + this.player.w) >= this.stage.goalX - 24 ||
+            (this.stage.stageMode === 'wyvern_shooter' && this.camX + VW >= this.stage.goalX + 120);
+        }
+        if (reachedGoal) {
           this._stageCleared = true;
           this._goalClearTimer = 0.95;
           if (this.player) this.player.invuln = Math.max(this.player.invuln || 0, 1.8);
           this.audio.play('legendaryDrop', 0.85);
-          this._spawnParticles(this.stage.goalX, this.player.y, '#ffd84d', 36, 360);
-          this._spawnParticles(this.stage.goalX, this.player.y, '#7ef2ff', 28, 300);
-          this.vfx.spawnPopup(this.stage.goalX, this.player.y - 36, '⚔ 정화 관문 도달!', '#ffe885', 'crit');
+          this._spawnParticles(gx, gy, '#ffd84d', 36, 360);
+          this._spawnParticles(gx, gy, '#7ef2ff', 28, 300);
+          this.vfx.spawnPopup(gx, gy - 36, '⚔ 정화 관문 도달!', '#ffe885', 'crit');
           this._showBanner(`✨ ${this.stage.code} 스테이지 정화 완료!`, '정화의 빛이 대륙을 밝힙니다!', 1.4);
         }
       }
@@ -2289,26 +2370,42 @@
       this._updateParticles(dt);
       this.vfx.update(dt, rawDt);
 
-      // 2-Axis Smooth Camera (Horizontal fixed camY=48 vs Vertical look-ahead & deadzone!)
-      if (this.stage.scrollMode === 'vertical') {
+      // 2-Axis Smooth Camera (Vertical Climb, Abyss Descent, Wyvern Shooter / Chase Auto-Scroll, or Classic Horizontal!)
+      if (this.stage.scrollMode === 'vertical' || this.stage.scrollMode === 'descent') {
         const stageW = this.stage.width * TILE_SIZE;
         const stageH = this.stage.height * TILE_SIZE;
         if (this.bossActive) {
-          this.camX += (192 - this.camX) * Math.min(1, rawDt * 6.5);
-          this.camY += (0 - this.camY) * Math.min(1, rawDt * 6.5);
+          const bossTargetY = this.stage.scrollMode === 'descent' ? Math.max(0, stageH - VH) : 0;
+          this.camX += (Math.max(0, (stageW - VW) * 0.5) - this.camX) * Math.min(1, rawDt * 6.5);
+          this.camY += (bossTargetY - this.camY) * Math.min(1, rawDt * 6.5);
         } else {
-          const targetCamX = clamp(this.player.x + this.player.w / 2 - VW * 0.5 + this.player.facing * 50, 0, stageW - VW);
-          const lookAheadY = (this.player.vy < -100) ? -72 : (this.player.vy > 180 ? 84 : -24);
-          const rawTargetY = clamp(this.player.y + this.player.h / 2 - VH * 0.52 + lookAheadY, 0, stageH - VH);
-          if (Math.abs(rawTargetY - this.camY) > 32 || Math.abs(this.player.vy) > 220) {
-            this.camY += (rawTargetY - this.camY) * Math.min(1, rawDt * 6.5);
+          const targetCamX = clamp(this.player.x + this.player.w / 2 - VW * 0.5 + this.player.facing * 50, 0, Math.max(0, stageW - VW));
+          const lookAheadY = this.stage.scrollMode === 'descent'
+            ? 140
+            : ((this.player.vy < -100) ? -72 : (this.player.vy > 180 ? 84 : -24));
+          const rawTargetY = clamp(this.player.y + this.player.h / 2 - VH * 0.52 + lookAheadY, 0, Math.max(0, stageH - VH));
+          if (this.stage.scrollMode === 'descent' || Math.abs(rawTargetY - this.camY) > 32 || Math.abs(this.player.vy) > 220) {
+            this.camY += (rawTargetY - this.camY) * Math.min(1, rawDt * 7.2);
           }
           this.camX += (targetCamX - this.camX) * Math.min(1, rawDt * 7.0);
         }
+      } else if (this.stageModes && this.stageModes.mode === 'wyvern_shooter') {
+        // Wyvern Shooter auto-scrolls camX inside stageModes; freeze cleanly on Boss Arena!
+        if (this.bossActive) {
+          const targetCam = clamp(this.stage.bossArenaMinX, 0, Math.max(0, this.stage.width * TILE_SIZE - VW));
+          this.camX += (targetCam - this.camX) * Math.min(1, rawDt * 6);
+        }
+        this.camY = 0;
+      } else if (this.stageModes && this.stageModes.mode === 'autoscroll_chase' && !this.bossActive) {
+        const targetCam = clamp(this.player.x - VW * 0.36, 0, Math.max(0, this.stage.width * TILE_SIZE - VW));
+        if (targetCam > this.camX) {
+          this.camX += (targetCam - this.camX) * Math.min(1, rawDt * 8);
+        }
+        this.camY = 48;
       } else {
         const targetCam = this.bossActive
           ? this.stage.bossArenaMinX
-          : clamp(this.player.x - VW * 0.36, 0, this.stage.width * TILE_SIZE - VW);
+          : clamp(this.player.x - VW * 0.36, 0, Math.max(0, this.stage.width * TILE_SIZE - VW));
         this.camX += (targetCam - this.camX) * Math.min(1, rawDt * 8);
         this.camY = 48;
       }
@@ -2332,6 +2429,14 @@
       if (p.slashTimer > 0) p.slashTimer -= dt;
       if (p.magicCooldown > 0) p.magicCooldown -= dt;
       if (p.dropThroughTimer > 0) p.dropThroughTimer -= dt;
+
+      // Wyvern Shooter Mode bypasses ground physics (8-way flight + rapid fire handled in stageModes!)
+      if (this.stageModes && this.stageModes.mode === 'wyvern_shooter') {
+        this.vfx.updateCape(p.x + p.w / 2, p.y + p.h, 1, 340, dt);
+        return;
+      }
+
+      const gDir = this.stageModes ? this.stageModes.gravityDir : 1;
       if (p.comboWindow > 0) {
         p.comboWindow -= dt;
         if (p.comboWindow <= 0) p.comboStep = 0;
@@ -2411,21 +2516,23 @@
       if (p.jumpBuffer > 0) {
         if (p.coyote > 0) {
           const windJumpMult = activeRune === 'wind' ? 1.08 : 1.0;
-          p.vy = -boots.jump * windJumpMult * (isLowGrav ? 1.08 : 1.0);
+          p.vy = -gDir * boots.jump * windJumpMult * (isLowGrav ? 1.08 : 1.0);
           p.onGround = false;
           p.coyote = 0; p.jumpBuffer = 0;
           p.scaleX = 0.82; p.scaleY = 1.22;
+          if (this.stageModes) this.stageModes.onPlayerJump();
           this.audio.play('jump', 0.55);
-          this.vfx.spawnFootDust(p.x + p.w / 2, p.y + p.h, p.facing, 6, this.rpg.bootsTier >= 3);
+          this.vfx.spawnFootDust(p.x + p.w / 2, gDir > 0 ? p.y + p.h : p.y, p.facing, 6, this.rpg.bootsTier >= 3);
         } else if (p.airJumpsLeft > 0) {
-          p.vy = -boots.jump * 0.94;
+          p.vy = -gDir * boots.jump * 0.94;
           p.airJumpsLeft--; p.jumpBuffer = 0;
           p.scaleX = 0.80; p.scaleY = 1.24;
+          if (this.stageModes) this.stageModes.onPlayerJump();
           this.audio.play('jump', 0.65);
           this.vfx.spawnWingBurst(p.x + p.w / 2, p.y + p.h * 0.6, this.rpg.bootsTier);
         }
       }
-      if (!this.keys.jump && p.vy < -240) p.vy *= 0.88;
+      if (!this.keys.jump && (gDir > 0 ? p.vy < -240 : p.vy > 240)) p.vy *= 0.88;
 
       // Updraft Rune Column (Tile 9) & Stage 3 Wonder Vortex Updraft!
       const pCx = Math.floor((p.x + p.w / 2) / TILE_SIZE);
@@ -2454,9 +2561,15 @@
         if ((isUnderwater || isVoid) && p.onGround) {
           p.airJumpsLeft = Math.max(p.airJumpsLeft, 2);
         }
-        const grav = isGliding ? 420 : (isUnderwater ? 1080 : (isVoid ? 1180 : (isLowGrav ? 980 : 1780)));
-        const maxFall = isGliding ? 220 : (isUnderwater ? 460 : (isVoid ? 620 : 920));
-        p.vy = Math.min(maxFall, p.vy + grav * dt);
+        const isDescent = this.stageModes && this.stageModes.mode === 'abyss_descent';
+        const isAttackHover = isDescent && this.stageModes.attackSlowTimer > 0;
+        const grav = isAttackHover ? 240 : (isGliding ? 420 : (isDescent ? 760 : (isUnderwater ? 1080 : (isVoid ? 1180 : (isLowGrav ? 980 : 1780)))));
+        const maxFall = isAttackHover ? 72 : (isGliding ? 220 : (isDescent ? 390 : (isUnderwater ? 460 : (isVoid ? 620 : 920))));
+        if (gDir > 0) {
+          p.vy = Math.min(maxFall, p.vy + grav * dt);
+        } else {
+          p.vy = Math.max(-maxFall, p.vy - grav * dt);
+        }
       }
 
       // 3-HIT SWORD COMBO + WHIRLWIND FINISHER (with 0.12s Attack Input Buffer!)
@@ -2486,6 +2599,7 @@
         }
 
         this.audio.playCombat('slash_combo', p.comboStep);
+        if (this.stageModes) this.stageModes.onPlayerAttack();
         this.vfx.spawnSlash(p.x + p.w / 2, p.y + p.h * 0.46, p.facing, p.comboStep, this.rpg.swordTier, isGiant);
         if (p.comboStep === 3 && (this.stage.mechanic === 'kraken_ink' || this.stage.mechanic === 'underwater')) {
           this.vfx.spawnElementalBurst(p.x + p.w / 2, p.y + p.h * 0.45, 'ink_clear');
@@ -2563,13 +2677,15 @@
       this._resolvePlayerX(isGiant);
 
       const prevBottom = p.y + p.h;
+      const prevTop = p.y;
       const wasGround = p.onGround;
       p.y += p.vy * dt;
       p.onGround = false;
-      this._resolvePlayerY(prevBottom, isGiant);
+      this._resolvePlayerY(prevBottom, isGiant, gDir);
+      if (this.stageModes) this.stageModes.resolveMovingPlatforms(p, prevBottom, prevTop);
       if (!wasGround && p.onGround) {
         p.scaleX = 1.22; p.scaleY = 0.80;
-        this.vfx.spawnFootDust(p.x + p.w / 2, p.y + p.h, p.facing, 5, this.rpg.bootsTier >= 3);
+        this.vfx.spawnFootDust(p.x + p.w / 2, gDir > 0 ? p.y + p.h : p.y, p.facing, 5, this.rpg.bootsTier >= 3);
       }
 
       if (p.onGround && Math.abs(p.vx) > 160) {
@@ -2589,12 +2705,29 @@
       }
       this.vfx.updateCape(p.x + p.w / 2, p.y + p.h, p.facing, p.vx, dt);
 
-      // Bottom Pit Recovery (Horizontal stages only; Stage 3 has solid floor)
-      if (p.y > this.stage.height * TILE_SIZE + 90) {
-        this._hurtPlayer(2, true);
+      // Bottom/Ceiling Pit Recovery (Smart safe-platform rescue for Sky Platformer & Gravity Flip!)
+      if (p.y > this.stage.height * TILE_SIZE + 90 || (gDir < 0 && p.y < -120)) {
+        const pitDmg = (this.stageModes && (this.stageModes.mode === 'sky_platformer' || this.stageModes.mode === 'gravity_flip_puzzle')) ? 1 : 2;
+        this._hurtPlayer(pitDmg, true);
         if (this.state === 'playing') {
-          p.y = 4 * TILE_SIZE;
-          p.x = Math.max(2 * TILE_SIZE, p.x - 3 * TILE_SIZE);
+          if (this.stageModes) this.stageModes.gravityDir = 1;
+          let rescueX = Math.max(2 * TILE_SIZE, p.x - 3 * TILE_SIZE);
+          let rescueY = 4 * TILE_SIZE;
+          if (this.stageModes && this.stageModes.platforms.length) {
+            // Find nearest solid moving platform behind or near player
+            let bestPl = null, bestDist = Infinity;
+            for (const pl of this.stageModes.platforms) {
+              if (!pl.solid) continue;
+              const d = Math.abs((pl.x + pl.w / 2) - p.x);
+              if (d < bestDist) { bestDist = d; bestPl = pl; }
+            }
+            if (bestPl && bestDist < 520) {
+              rescueX = bestPl.x + bestPl.w * 0.5 - p.w * 0.5;
+              rescueY = bestPl.y - p.h - 24;
+            }
+          }
+          p.x = rescueX;
+          p.y = rescueY;
           p.vx = 0; p.vy = 0;
         }
       }
@@ -2754,10 +2887,36 @@
       }
     }
 
-    _resolvePlayerY(prevBottom, isGiant) {
+    _resolvePlayerY(prevBottom, isGiant, gDir = 1) {
       const p = this.player;
       const left = Math.floor((p.x + 6) / TILE_SIZE);
       const right = Math.floor((p.x + p.w - 6) / TILE_SIZE);
+      if (gDir < 0) {
+        // Inverted Ceiling Gravity (World 6 gravity_flip_puzzle!)
+        if (p.vy <= 0) {
+          const ty = Math.floor(p.y / TILE_SIZE);
+          for (let tx = left; tx <= right; tx++) {
+            const t = this._tileAt(tx, ty);
+            if (this._isSolid(t)) {
+              p.y = (ty + 1) * TILE_SIZE + 0.01;
+              p.vy = 0;
+              p.onGround = true;
+              return;
+            }
+          }
+        } else {
+          const ty = Math.floor((p.y + p.h) / TILE_SIZE);
+          for (let tx = left; tx <= right; tx++) {
+            const t = this._tileAt(tx, ty);
+            if (this._isSolid(t)) {
+              p.y = ty * TILE_SIZE - p.h - 0.01;
+              p.vy = -40;
+              return;
+            }
+          }
+        }
+        return;
+      }
       if (p.vy >= 0) {
         const ty = Math.floor((p.y + p.h) / TILE_SIZE);
         for (let tx = left; tx <= right; tx++) {
@@ -3100,7 +3259,15 @@
       this._registerComboHit();
       if (attackerEnemy) {
         attackerEnemy.stunTimer = Math.max(attackerEnemy.stunTimer || 0, bonusStun);
-        if (!attackerEnemy.flying) attackerEnemy.x += (attackerEnemy.x > p.x ? 1 : -1) * 44;
+        if (attackerEnemy.saw) {
+          // Just-Parrying a Clockwork Saw launches it backward through other enemies!
+          attackerEnemy.stunTimer = 0;
+          attackerEnemy.reversed = true;
+          attackerEnemy.vx = p.facing * 490;
+          this.vfx.spawnPopup(attackerEnemy.x, attackerEnemy.y - 22, '⚙ 톱날 역습!', '#fde047', 'crit');
+        } else if (!attackerEnemy.flying) {
+          attackerEnemy.x += (attackerEnemy.x > p.x ? 1 : -1) * 44;
+        }
       }
     }
 
@@ -3116,15 +3283,191 @@
         if (e.stunTimer > 0) { e.stunTimer -= dt; continue; }
 
         if (e.flying) {
-          e.x += e.vx * dt;
-          e.y = e.baseY + Math.sin(e.animTime * 0.65) * 44;
-          if (e.x < this.camX - 100 || Math.abs(e.x - p.x) > 480) {
-            e.vx = Math.sign(p.x - e.x) * e.speed;
+          if (e.turret) {
+            // Thunder Turret: stationary floating pylon firing vertical lightning bolts
+            e.chargeTimer = (e.chargeTimer + dt) % 2.4;
+            e.shootTimer -= dt;
+            if (e.shootTimer <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < 580) {
+              e.shootTimer = 2.4;
+              this.projectiles.push({
+                fromPlayer: false, kind: 'hell_orb',
+                x: e.x + e.w / 2 - 10, y: e.y + e.h, w: 20, h: 36,
+                vx: 0, vy: 360, dmg: 1, life: 2.2
+              });
+              this.audio.play('fireball', 0.35);
+            }
+          } else if (e.jelly) {
+            // Abyss Jelly: bobs gently and alternates safe/electric-shock state every 2.0s!
+            e.y = e.baseY + Math.sin(this.time * 2.6 + e.seed) * 46;
+            e.shockActive = ((this.time + e.seed) % 3.2) > 2.0;
+          } else if (e.wraith) {
+            // Frost Wraith: drifts smoothly straight through solid walls toward player!
+            const ang = Math.atan2((p.y + p.h / 2) - (e.y + e.h / 2), (p.x + p.w / 2) - (e.x + e.w / 2));
+            e.x += Math.cos(ang) * e.speed * dt;
+            e.y += Math.sin(ang) * e.speed * 0.75 * dt;
+            e.facing = Math.cos(ang) >= 0 ? 1 : -1;
+          } else if (e.angler) {
+            // Blood Angler: slow patrol until player enters 320px, then fast ambush lunge!
+            const dist = Math.hypot(p.x - e.x, p.y - e.y);
+            if (e.lungeTimer > 0) {
+              e.lungeTimer -= dt;
+              e.x += e.vx * dt;
+              e.y += e.vy * dt;
+            } else if (dist < 320) {
+              const ang = Math.atan2(p.y - e.y, p.x - e.x);
+              e.vx = Math.cos(ang) * 320;
+              e.vy = Math.sin(ang) * 240;
+              e.facing = e.vx >= 0 ? 1 : -1;
+              e.lungeTimer = 0.72;
+            } else {
+              e.x += Math.cos(this.time * 1.4 + e.seed) * 60 * dt;
+              e.y = e.baseY + Math.sin(this.time * 2.2 + e.seed) * 32;
+            }
+          } else if (e.diveBat) {
+            // Blood Bat: dives in V-arc toward player when within 380px
+            const dist = Math.hypot(p.x - e.x, p.y - e.y);
+            if (dist < 380 && e.lungeTimer <= 0) {
+              e.lungeTimer = 1.1;
+              e.vx = Math.sign(p.x - e.x || -1) * 240;
+            }
+            if (e.lungeTimer > 0) {
+              e.lungeTimer -= dt;
+              e.x += e.vx * dt;
+              e.y = e.baseY + Math.sin((1.1 - e.lungeTimer) / 1.1 * Math.PI) * 140;
+            } else {
+              e.x += Math.sin(this.time * 2 + e.seed) * 70 * dt;
+              e.y = e.baseY + Math.cos(this.time * 3 + e.seed) * 18;
+            }
+            e.facing = e.vx >= 0 ? 1 : -1;
+          } else if (e.lancer) {
+            // Sky Lancer: 0.45s telegraph then fast diagonal lance dive!
+            if (e.telegraphTimer > 0) {
+              e.telegraphTimer -= dt;
+              if (e.telegraphTimer <= 0) {
+                const ang = Math.atan2(p.y - e.y, p.x - e.x);
+                e.vx = Math.cos(ang) * 410;
+                e.vy = Math.sin(ang) * 320;
+                e.lungeTimer = 0.65;
+              }
+            } else if (e.lungeTimer > 0) {
+              e.lungeTimer -= dt;
+              e.x += e.vx * dt;
+              e.y += e.vy * dt;
+            } else {
+              e.x += Math.sin(this.time * 1.8 + e.seed) * 90 * dt;
+              e.y += (e.baseY - e.y) * Math.min(1, dt * 2.2);
+              e.facing = p.x >= e.x ? 1 : -1;
+              e.shootTimer -= dt;
+              if (e.shootTimer <= 0 && Math.hypot(p.x - e.x, p.y - e.y) < 480) {
+                e.shootTimer = 2.6;
+                e.telegraphTimer = 0.45;
+              }
+            }
+          } else if (e.iceDropper) {
+            // Ice Bomber: hovers overhead and drops vertical icicle spears when above player!
+            e.x += e.vx * dt;
+            e.y = e.baseY + Math.sin(this.time * 3 + e.seed) * 20;
+            if (Math.abs(e.x - p.x) > 420) e.vx = Math.sign(p.x - e.x) * e.speed;
+            e.facing = e.vx >= 0 ? 1 : -1;
+            e.shootTimer -= dt;
+            if (e.shootTimer <= 0 && Math.abs(e.x - p.x) < 160) {
+              e.shootTimer = 1.9;
+              this.projectiles.push({
+                fromPlayer: false, kind: 'hell_orb',
+                x: e.x + e.w / 2 - 8, y: e.y + e.h, w: 16, h: 32,
+                vx: 0, vy: 420, dmg: 1, life: 2.2
+              });
+            }
+          } else if (e.orbiter) {
+            // Astral Orbiter: floats while 2 orbiting spheres periodically fire a void bolt
+            e.x += Math.cos(this.time * 1.4 + e.seed) * 75 * dt;
+            e.y = e.baseY + Math.sin(this.time * 2.1 + e.seed) * 52;
+            e.shootTimer -= dt;
+            if (e.shootTimer <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < 520) {
+              e.shootTimer = 2.5;
+              const ang = Math.atan2(p.y - e.y, p.x - e.x);
+              this.projectiles.push({
+                fromPlayer: false, kind: 'hell_orb',
+                x: e.x + e.w / 2, y: e.y + e.h / 2, w: 20, h: 20,
+                vx: Math.cos(ang) * 290, vy: Math.sin(ang) * 290, dmg: 1, life: 2.8
+              });
+            }
+          } else {
+            e.x += e.vx * dt;
+            e.y = e.baseY + Math.sin(e.animTime * 0.65) * 44;
+            if (e.x < this.camX - 100 || Math.abs(e.x - p.x) > 480) {
+              e.vx = Math.sign(p.x - e.x) * e.speed;
+            }
+            e.facing = e.vx >= 0 ? 1 : -1;
+            // Storm Wyvern 3-way lightning fan!
+            if (e.spreadShot) {
+              e.shootTimer -= dt;
+              if (e.shootTimer <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < 620) {
+                e.shootTimer = 2.3;
+                const baseAng = Math.atan2((p.y + p.h / 2) - (e.y + e.h / 2), (p.x + p.w / 2) - (e.x + e.w / 2));
+                for (const off of [-0.26, 0, 0.26]) {
+                  this.projectiles.push({
+                    fromPlayer: false, kind: 'hell_orb',
+                    x: e.x + e.w / 2, y: e.y + e.h / 2, w: 20, h: 20,
+                    vx: Math.cos(baseAng + off) * 320, vy: Math.sin(baseAng + off) * 320, dmg: 1, life: 2.5
+                  });
+                }
+              }
+            }
           }
-          e.facing = e.vx >= 0 ? 1 : -1;
         } else {
+          // Ground enemies + Clockwork Saw reversal, Forge Golem shockwave, Void Blinker backstab teleport!
+          if (e.saw && e.reversed) {
+            e.x += e.vx * dt;
+            for (const other of this.enemies) {
+              if (other !== e && other.alive && aabb(e, other)) {
+                this._damageEnemy(other, 6, Math.sign(e.vx) * 300, true);
+              }
+            }
+            if (Math.abs(e.x - p.x) > 900) e.alive = false;
+            continue;
+          }
+          if (e.blinker) {
+            if (e.blinkTelegraph > 0) {
+              e.blinkTelegraph -= dt;
+              if (e.blinkTelegraph <= 0) {
+                e.x = clamp(p.x - p.facing * 92, 64, this.stage.width * TILE_SIZE - 128);
+                e.y = p.y;
+                e.facing = p.facing;
+                this._spawnParticles(e.x + e.w / 2, e.y + e.h / 2, '#e879f9', 14, 180);
+              }
+            } else {
+              e.blinkCooldown -= dt;
+              if (e.blinkCooldown <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < 420) {
+                e.blinkCooldown = 3.6;
+                e.blinkTelegraph = 0.55;
+              }
+            }
+          }
+          if (e.golem) {
+            if (e.attackWindup > 0) {
+              e.attackWindup -= dt;
+              if (e.attackWindup <= 0) {
+                this._shake(0.14, 5);
+                for (const sdir of [-1, 1]) {
+                  this.projectiles.push({
+                    fromPlayer: false, kind: 'hell_orb',
+                    x: e.x + e.w / 2, y: e.y + e.h - 24, w: 28, h: 24,
+                    vx: sdir * 290, vy: 0, dmg: 1, life: 1.9
+                  });
+                }
+              }
+            } else {
+              e.shootTimer -= dt;
+              if (e.shootTimer <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < 380) {
+                e.shootTimer = 3.2;
+                e.attackWindup = 0.55;
+              }
+            }
+          }
+
           e.vy = Math.min(820, e.vy + 1650 * dt);
-          if (e.telegraphTimer <= 0) {
+          if (e.telegraphTimer <= 0 && e.speed > 0 && e.attackWindup <= 0) {
             e.x += e.vx * dt;
             const leadX = e.vx > 0 ? e.x + e.w + 4 : e.x - 4;
             const txAhead = Math.floor(leadX / TILE_SIZE);
@@ -3153,17 +3496,29 @@
               e.facing = Math.sign(p.x - e.x) || -1;
               if (e.telegraphTimer <= 0) {
                 const dir = e.facing;
-                this.projectiles.push({
-                  fromPlayer: false, kind: 'hell_orb',
-                  x: e.x + e.w / 2, y: e.y + 26, w: 24, h: 24,
-                  vx: dir * 340, vy: 0, dmg: 1, life: 2.8
-                });
+                if (e.bomber || e.lobInk) {
+                  // Parabolic bomb / dual ink bolts!
+                  const shots = e.lobInk ? [-260, -180] : [-380];
+                  for (const svy of shots) {
+                    this.projectiles.push({
+                      fromPlayer: false, kind: 'hell_orb',
+                      x: e.x + e.w / 2, y: e.y + 18, w: 22, h: 22,
+                      vx: dir * (e.bomber ? 240 : 280), vy: svy, gravity: 760, dmg: 1, life: 2.6
+                    });
+                  }
+                } else {
+                  this.projectiles.push({
+                    fromPlayer: false, kind: 'hell_orb',
+                    x: e.x + e.w / 2, y: e.y + 26, w: 24, h: 24,
+                    vx: dir * 340, vy: 0, dmg: 1, life: 2.8
+                  });
+                }
                 this.audio.play('fireball', 0.45);
               }
             } else {
               e.shootTimer -= dt;
               if (e.shootTimer <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < 520) {
-                e.shootTimer = 2.6;
+                e.shootTimer = e.bomber ? 2.2 : 2.6;
                 e.telegraphTimer = e.telegraphDuration;
                 e.facing = Math.sign(p.x - e.x) || -1;
               }
@@ -3174,13 +3529,16 @@
         if (aabb(p, e)) {
           if (isGiant) {
             this._damageEnemy(e, 99, p.facing * 420, true);
+          } else if (e.jelly && e.shockActive) {
+            this._hurtPlayer(1);
           } else if (e.canStomp && p.vy > 40 && (p.y + p.h - p.vy * dt) <= e.y + 28) {
-            p.vy = -545;
+            p.vy = e.jelly ? -780 : -545;
             p.scaleX = 1.32; p.scaleY = 0.70;
             this.hitStop = 0.042;
             this._shake(0.11, 6);
             this.audio.play('stomp', 0.7);
             this.vfx.spawnStompShockwave(e.x + e.w / 2, e.y + 8);
+            if (e.jelly) this.vfx.spawnPopup(e.x + e.w / 2, e.y - 16, '⚡ 슈퍼 스프링!', '#7ef2ff', 'crit');
             this._damageEnemy(e, 2, 0, false);
           } else if (p.isGuarding) {
             const fromFront = (e.x > p.x && p.facing > 0) || (e.x < p.x && p.facing < 0);
@@ -3207,6 +3565,13 @@
 
     _damageEnemy(e, dmg, knockX = 0, isCrit = false, fromPet = false) {
       if (!e.alive) return;
+      // Shield Templar blocks frontal normal attacks (stomp, backstab, crit, or parry-stun breaks through!)
+      if (e.frontShield && !isCrit && !fromPet && e.stunTimer <= 0 && knockX !== 0 && Math.sign(knockX) === -e.facing) {
+        this.audio.playCombat('guard_clang');
+        this.vfx.spawnGuardBlock(e.x + e.w / 2 + e.facing * 24, e.y + e.h * 0.45, e.facing);
+        this.vfx.spawnPopup(e.x + e.w / 2, e.y - 12, '🛡 방패 막힘! 뒤/밟기!', '#ffd86b');
+        return;
+      }
       e.hp -= dmg;
       e.hurtTimer = 0.16;
       e.x += knockX * 0.08;
@@ -3751,7 +4116,9 @@
           if (!pr.trail) pr.trail = [];
           pr.trail.unshift({ x: pr.x + pr.w / 2, y: pr.y + pr.h / 2 });
           if (pr.trail.length > 8) pr.trail.pop();
-          pr.vy += 1100 * dt;
+          if (!(this.stageModes && this.stageModes.mode === 'wyvern_shooter')) {
+            pr.vy += 1100 * dt;
+          }
           const ty = Math.floor((pr.y + pr.h) / TILE_SIZE);
           const tx = Math.floor((pr.x + pr.w / 2) / TILE_SIZE);
           if (this._isSolid(this._tileAt(tx, ty))) {
@@ -4311,6 +4678,7 @@
       }
 
       this._renderTiles(ctx);
+      if (this.stageModes) this.stageModes.renderWorldOverlay(ctx, this.time);
       if (parallaxOn) { try { this.parallax.renderWorld(ctx, this); } catch (_) {} }
       this._renderPropsAndCheckpoint(ctx);
       this._renderCollectibles(ctx);
@@ -4458,10 +4826,10 @@
         ctx.restore();
       }
 
-      // Sanctuary Goal Beacon Portal for Non-Boss Stages (clear visual finish gate!)
-      if (!this.stage.hasBoss && this.stage.goalX) {
-        const gx = this.stage.goalX;
-        const gy = 10 * TILE_SIZE;
+      // Sanctuary Goal Beacon Portal for Non-Boss Stages (Horizontal X, Vertical Summit Y, or Descent Bottom Y!)
+      if (!this.stage.hasBoss && (this.stage.goalX || this.stage.goalY)) {
+        const gx = this.stage.goalX || (this.stage.width * TILE_SIZE * 0.5);
+        const gy = this.stage.goalY || (10 * TILE_SIZE);
         ctx.save();
         // Towering golden-cyan dawn light pillar
         ctx.globalCompositeOperation = 'lighter';
@@ -4583,33 +4951,39 @@
         if (!e.alive) continue;
         if (e.x + e.w < this.camX - 100 || e.x > this.camX + VW + 100) continue;
         if (e.y + e.h < this.camY - 120 || e.y > this.camY + VH + 120) continue;
-        const img = this.images['enemy_' + e.type];
-        if (!img) continue;
 
         const floorY = this._findFloorYBelow(e.x + e.w / 2, e.y + e.h);
-        this.vfx.renderContactShadow(ctx, e.x + e.w / 2, e.y + e.h, floorY, e.w * 1.15);
+        if (!e.flying) this.vfx.renderContactShadow(ctx, e.x + e.w / 2, e.y + e.h, floorY, e.w * 1.15);
 
-        ctx.save();
-        const jitterX = (e.hurtTimer > 0 || e.stunTimer > 0) ? (Math.sin(this.time * 75) * (e.hurtTimer > 0 ? 4 : 2.5)) : 0;
-        ctx.translate(e.x + e.w / 2 + jitterX, e.y + e.h);
-        if (e.stunTimer > 0) ctx.rotate((e.facing > 0 ? -1 : 1) * 0.24);
-        const bob = e.flying ? 0 : Math.abs(Math.sin(e.animTime)) * 4;
-        ctx.scale(e.facing > 0 ? -1 : 1, 1);
+        const isClassic4 = e.type === 'imp' || e.type === 'skeleton' || e.type === 'gargoyle' || e.type === 'brute';
+        if (!isClassic4 && this.art.renderCustomEnemy(ctx, e, this.time, this.images)) {
+          // Custom world enemy rendered via Nano Banana sprite or dark-gothic procedural renderer!
+        } else {
+          const img = this.images['enemy_' + e.type];
+          if (!img) continue;
 
-        const drawW = e.w * 1.65, drawH = e.h * 1.48;
-        if (e.type === 'gargoyle' || e.type === 'brute') {
           ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          const rimCol = e.type === 'gargoyle' ? 'rgba(216, 180, 254, 0.34)' : 'rgba(251, 146, 60, 0.24)';
-          const rg = ctx.createRadialGradient(0, -drawH * 0.52, 8, 0, -drawH * 0.52, drawW * 0.62);
-          rg.addColorStop(0, rimCol); rg.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = rg;
-          ctx.beginPath(); ctx.arc(0, -drawH * 0.52, drawW * 0.62, 0, Math.PI * 2); ctx.fill();
+          const jitterX = (e.hurtTimer > 0 || e.stunTimer > 0) ? (Math.sin(this.time * 75) * (e.hurtTimer > 0 ? 4 : 2.5)) : 0;
+          ctx.translate(e.x + e.w / 2 + jitterX, e.y + e.h);
+          if (e.stunTimer > 0) ctx.rotate((e.facing > 0 ? -1 : 1) * 0.24);
+          const bob = e.flying ? 0 : Math.abs(Math.sin(e.animTime)) * 4;
+          ctx.scale(e.facing > 0 ? -1 : 1, 1);
+
+          const drawW = e.w * 1.65, drawH = e.h * 1.48;
+          if (e.type === 'gargoyle' || e.type === 'brute') {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const rimCol = e.type === 'gargoyle' ? 'rgba(216, 180, 254, 0.34)' : 'rgba(251, 146, 60, 0.24)';
+            const rg = ctx.createRadialGradient(0, -drawH * 0.52, 8, 0, -drawH * 0.52, drawW * 0.62);
+            rg.addColorStop(0, rimCol); rg.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = rg;
+            ctx.beginPath(); ctx.arc(0, -drawH * 0.52, drawW * 0.62, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          }
+          if (e.hurtTimer > 0) ctx.filter = 'brightness(3.2)';
+          ctx.drawImage(img, -drawW / 2, -drawH - bob + 4, drawW, drawH);
           ctx.restore();
         }
-        if (e.hurtTimer > 0) ctx.filter = 'brightness(3.2)';
-        ctx.drawImage(img, -drawW / 2, -drawH - bob + 4, drawW, drawH);
-        ctx.restore();
 
         if (e.telegraphTimer > 0) {
           const prog = 1 - e.telegraphTimer / e.telegraphDuration;
@@ -4760,9 +5134,16 @@
     _renderPlayer(ctx) {
       const p = this.player;
       const isGiant = this.wonderActive && this.stage.wonderType === 'berserk_giant';
+      const isWyvern = this.stageModes && this.stageModes.mode === 'wyvern_shooter';
+      const isInverted = this.stageModes && this.stageModes.gravityDir < 0;
       const floorY = this._findFloorYBelow(p.x + p.w / 2, p.y + p.h);
 
-      this.vfx.renderContactShadow(ctx, p.x + p.w / 2, p.y + p.h, floorY, p.w * (isGiant ? 1.8 : 1.25));
+      if (!isWyvern && !isInverted) {
+        this.vfx.renderContactShadow(ctx, p.x + p.w / 2, p.y + p.h, floorY, p.w * (isGiant ? 1.8 : 1.25));
+      }
+      if (isWyvern) {
+        this.stageModes.renderWyvernMount(ctx, p, this.time, this.images);
+      }
       this.vfx.renderHeroBehind(ctx, p, this.images, this.rpg.swordTier, this.rpg.armorTier, isGiant, this.time);
 
       ctx.save();
@@ -4770,7 +5151,12 @@
 
       const cx = p.x + p.w / 2;
       const by = p.y + p.h;
-      ctx.translate(cx, by);
+      if (isInverted) {
+        ctx.translate(cx, p.y);
+        ctx.scale(1, -1);
+      } else {
+        ctx.translate(cx, by);
+      }
 
       if (isGiant || this.frenzyTimer > 0 || p.parryBuffTimer > 0 || this.dawnBladeTimer > 0) {
         const rad = isGiant ? 92 : 62;

@@ -65,155 +65,42 @@
     };
   }
 
-  // Build a guaranteed-traversable, handcrafted-paced stage grid for any of the 32 new stages
-  function buildExpansionStage(spec) {
-    const W = spec.width || (112 + (spec.worldId - 1) * 6);
-    const H = 12;
-    const grid = Array.from({ length: H }, () => Array(W).fill(0));
-    const r = makeRng(spec.worldId * 1009 + spec.stageNum * 97);
-
-    // Base ground (rows 10 & 11)
-    for (let x = 0; x < W; x++) {
-      grid[10][x] = 1;
-      grid[11][x] = 2;
-    }
-
-    // Controlled pits with safe one-way platforms (max gap 3 tiles — 100% jumpable even with T1 boots)
-    const pitCount = spec.isFinalBoss ? 3 : (spec.mechanic === 'dragon_flight' ? 5 : 4);
-    const pitStartBase = 16;
-    const pitSpan = Math.floor((W - 44) / Math.max(1, pitCount));
-    for (let i = 0; i < pitCount; i++) {
-      const px = pitStartBase + i * pitSpan + Math.floor(r() * 4);
-      const pw = spec.mechanic === 'underwater' ? 3 : (2 + Math.floor(r() * 2));
-      if (px + pw < W - 26) {
-        for (let x = px; x < px + pw; x++) {
-          grid[10][x] = 0;
-          grid[11][x] = 0;
-        }
-        // Safe stepping platform above or mid-pit
-        grid[8][px + Math.floor(pw / 2)] = 6;
-        if (pw >= 3) grid[8][px + Math.floor(pw / 2) + 1] = 6;
-      }
-    }
-
-    // Elevated platforms, brick/question blocks, and world-specific interactive tiles
-    const coins = [];
-    for (let seg = 10; seg < W - 28; seg += 11) {
-      const py = 7 - Math.floor(r() * 2); // row 6 or 7
-      const plen = 3 + Math.floor(r() * 3);
-      for (let x = seg; x < Math.min(seg + plen, W - 27); x++) {
-        grid[py][x] = 6;
-        if (x === seg + 1) coins.push([x, py - 1]);
-      }
-      // Question / reward block
-      if (seg + 2 < W - 28 && r() < 0.7) {
-        const by = Math.max(3, py - 2);
-        grid[by][seg + 1] = 3;
-        grid[by][seg + 2] = 4;
-        grid[by][seg + 3] = 3;
-      }
-      // Special updraft (tile 9) for Storm Sky / Void, or bell bounce pad (tile 10)
-      if (spec.worldId === 2 || spec.worldId === 6) {
-        if (seg + 5 < W - 28 && grid[10][seg + 5] === 1) {
-          grid[9][seg + 5] = 9;
-          grid[5][seg + 6] = 6;
-          grid[5][seg + 7] = 6;
-          coins.push([seg + 6, 4], [seg + 7, 4]);
-        }
-      } else if (spec.worldId === 4 || spec.worldId === 5) {
-        if (seg + 5 < W - 28 && grid[10][seg + 5] === 1 && r() < 0.5) {
-          grid[9][seg + 5] = 10; // bounce spring / forge piston / frost crystal pad
-          grid[4][seg + 6] = 6;
-          grid[4][seg + 7] = 6;
-          coins.push([seg + 6, 3], [seg + 7, 3]);
-        }
-      }
-      // Occasional floor spikes (never on spawn/shop/boss arena)
-      if (seg > 18 && seg + 7 < W - 30 && grid[10][seg + 7] === 1 && grid[10][seg + 6] === 1 && r() < 0.4) {
-        grid[9][seg + 7] = 7;
-      }
-    }
-
-    // Clear safe area around shop door & shrine
-    const shopX = Math.floor(W * 0.36);
-    const shrineX = Math.min(W - 29, shopX + 7);
-    for (let x = shopX - 2; x <= shrineX + 2; x++) {
-      grid[10][x] = 1; grid[11][x] = 2; grid[9][x] = 0;
-    }
-
-    // Boss Arena (last 24 tiles) — flat floor + 2 tactical dodge platforms + right wall
-    const arenaMin = W - 24;
-    for (let x = arenaMin - 2; x < W; x++) {
-      grid[10][x] = 1; grid[11][x] = 2; grid[9][x] = 0;
-    }
-    for (let x = arenaMin + 4; x <= arenaMin + 6; x++) grid[7][x] = 6;
-    for (let x = arenaMin + 14; x <= arenaMin + 16; x++) grid[7][x] = 6;
-    for (let y = 0; y < 10; y++) grid[y][W - 1] = 2;
-
-    // Enemies distributed safely along the path (density scales smoothly by world)
-    const enemyPool = spec.enemiesPool || ['skeleton', 'gargoyle', 'imp', 'brute'];
-    const enemies = [];
-    const stepX = Math.max(7, (spec.isFinalBoss ? 10 : 9) - Math.floor((spec.worldId - 1) / 2));
-    for (let x = 14; x < arenaMin - 4; x += stepX) {
-      if (Math.abs(x - shopX) < 3) continue;
-      if (grid[10][x] === 0) continue;
-      const type = enemyPool[Math.floor(r() * enemyPool.length)];
-      enemies.push({ type, x, y: type === 'gargoyle' ? 4 : 9 });
-    }
-
-    const wfX = Math.floor(W * 0.54);
-    const wsX = Math.floor(W * 0.72);
-    const shardX = Math.floor(W * 0.63);
-    grid[6][shardX] = 6; grid[6][shardX + 1] = 6;
-    grid[5][wsX] = 6; grid[5][wsX + 1] = 6;
-
-    return {
+  // === 7-MODE STAGE BUILDERS (Super Mario Wonder x Diablo II Variety Engine v1.0.0) ===
+  function baseStageMeta(spec, W, H, grid, extra) {
+    return Object.assign({
       id: spec.globalId,
       worldId: spec.worldId,
       stageNum: spec.stageNum,
       code: `${spec.worldId}-${spec.stageNum}`,
       name: spec.name,
-      subtitle: spec.subtitle || spec.code,
+      subtitle: spec.subtitle || `${spec.worldId}-${spec.stageNum}`,
+      stageMode: spec.stageMode || 'classic_action',
       scrollMode: 'horizontal',
       theme: spec.theme,
       bgKey: spec.bgKey,
       bgm: spec.bgm,
       mechanic: spec.mechanic || 'standard',
       mechanicHint: spec.mechanicHint || '',
-      enemyHpScale: 1 + (spec.worldId - 1) * 0.25,
+      enemyHpScale: 1 + (spec.worldId - 1) * 0.24,
       timeLimit: spec.isFinalBoss ? 340 : 280,
       width: W,
       height: H,
       grid,
+      movingPlatforms: [],
+      shooterRings: [],
+      gravityGates: [],
+      risingHazard: false,
       shopMaxTier: { sword: 3, shield: 3, armor: 3, boots: 3 },
       wonderType: spec.wonderType || 'eclipse_ascension',
       wonderTitle: spec.wonderTitle,
       wonderDesc: spec.wonderDesc,
       introQuote: spec.introQuote,
       clearQuote: spec.clearQuote,
-      spawn: { x: 3 * TS, y: 8 * TS },
-      doors: [
-        { x: shopX * TS, y: 10 * TS, type: 'blacksmith', label: spec.shopLabel || '대장간 성소' },
-        { x: (arenaMin - 3) * TS, y: 10 * TS, type: 'tavern', label: '결전 전 휴식처' }
-      ],
-      shrines: [
-        { x: shrineX * TS, y: 10 * TS, type: 'frenzy', label: '광란의 성소' },
-        { x: (arenaMin - 1) * TS, y: 10 * TS, type: 'heal', label: '세라피나 치유 제단' }
-      ],
-      chests: [
-        { x: Math.floor(W * 0.25) * TS, y: 7 * TS, gold: 65 + spec.worldId * 15 },
-        { x: Math.floor(W * 0.68) * TS, y: 5 * TS, gold: 85 + spec.worldId * 15 }
-      ],
-      starShard: {
-        id: `star_shard_${spec.worldId}_${spec.stageNum}`,
-        x: shardX * TS,
-        y: 4.5 * TS,
-        whisper: spec.shardWhisper || '세라피나 (잔향): "별빛이 네 검에 깃들었어, 노팡! 끝까지 힘내!"'
-      },
-      wonderFlower: { x: wfX * TS, y: 8.5 * TS },
-      wonderSeed: { x: wsX * TS, y: 3.8 * TS },
-      coins,
-      enemies,
+      doors: [],
+      shrines: [],
+      chests: [],
+      coins: [],
+      enemies: [],
       hasBoss: !!spec.bossName,
       bossType: spec.bossType || 'malakor',
       bossSpriteKey: spec.bossSpriteKey || null,
@@ -224,13 +111,454 @@
       bossRewardGold: spec.isFinalBoss ? (350 + spec.worldId * 60) : 180,
       bossRewardScore: spec.isFinalBoss ? (5000 + spec.worldId * 1000) : 2500,
       rewardPet: spec.rewardPet || null,
+      isFinalWorldBoss: !!spec.isFinalBoss
+    }, extra);
+  }
+
+  // 1) SKY PLATFORMER — Floorless Abyss + Synchronized Moving / Orbit / Crumble / Blink / Phase Platforms!
+  function buildSkyPlatformerStage(spec) {
+    const W = spec.hasBoss ? 110 : 98;
+    const H = 12;
+    const grid = Array.from({ length: H }, () => Array(W).fill(0));
+    const r = makeRng(spec.worldId * 2027 + spec.stageNum * 131);
+    const coins = [];
+    const enemies = [];
+    const movingPlatforms = [];
+
+    // Safe starting platform (x = 0..8)
+    for (let x = 0; x <= 8; x++) { grid[9][x] = 1; grid[10][x] = 2; grid[11][x] = 2; }
+    // Safe goal or boss sanctuary at right end
+    const arenaMin = W - (spec.hasBoss ? 22 : 12);
+    for (let x = arenaMin; x < W; x++) { grid[10][x] = 1; grid[11][x] = 2; }
+    for (let y = 0; y < 10; y++) grid[y][W - 1] = 2;
+    if (spec.hasBoss) {
+      movingPlatforms.push({ kind: 'horizontal', x: arenaMin + 5, y: 7.2, w: 3, rangeX: 2.2, speed: 1.8, phase: 0 });
+      movingPlatforms.push({ kind: 'horizontal', x: arenaMin + 13, y: 6.4, w: 3, rangeX: 2.2, speed: 1.8, phase: 3.1 });
+    }
+
+    // Build thrilling floorless jump-skill chain across x = 10 .. arenaMin - 3
+    let cx = 10;
+    let stepIdx = 0;
+    const pool = spec.enemiesPool || ['storm_wyvern', 'blood_bat', 'abyss_jelly'];
+    while (cx < arenaMin - 4) {
+      const py = 6.2 + Math.sin(stepIdx * 0.9) * 1.9;
+      let kind = 'horizontal';
+      if (spec.worldId === 4 && stepIdx % 3 === 1) kind = 'orbit';
+      else if (spec.worldId === 5 && stepIdx % 2 === 1) kind = 'blink';
+      else if (spec.worldId === 6 && stepIdx % 2 === 1) kind = 'phase';
+      else if (stepIdx % 4 === 2) kind = 'vertical';
+      else if (stepIdx % 4 === 3) kind = 'crumble';
+
+      if (kind === 'orbit') {
+        movingPlatforms.push({ kind: 'orbit', x: cx + 2, y: 6.4, w: 3, radius: 1.8, speed: 1.5, phase: stepIdx * 1.3 });
+        movingPlatforms.push({ kind: 'orbit', x: cx + 2, y: 6.4, w: 3, radius: 1.8, speed: 1.5, phase: stepIdx * 1.3 + Math.PI });
+        coins.push([Math.round(cx + 2), 4], [Math.round(cx + 3), 4]);
+        cx += 8;
+      } else if (kind === 'blink') {
+        movingPlatforms.push({ kind: 'blink', x: cx, y: py, w: 3.2, speed: 0.72, phase: (stepIdx % 2) * 0.95 });
+        coins.push([Math.round(cx + 1), Math.max(2, Math.round(py - 1))]);
+        cx += 6;
+      } else if (kind === 'phase') {
+        movingPlatforms.push({ kind: 'phase', x: cx, y: py, w: 3.4, phaseGroup: stepIdx % 2 });
+        coins.push([Math.round(cx + 1), Math.max(2, Math.round(py - 1))]);
+        cx += 6;
+      } else if (kind === 'vertical') {
+        movingPlatforms.push({ kind: 'vertical', x: cx, y: 6.8, w: 3.2, rangeY: 1.9, speed: 1.7, phase: stepIdx * 0.9 });
+        coins.push([Math.round(cx + 1), 4]);
+        cx += 6;
+      } else if (kind === 'crumble') {
+        movingPlatforms.push({ kind: 'crumble', x: cx, y: py, w: 3.0 });
+        coins.push([Math.round(cx + 1), Math.max(2, Math.round(py - 1))]);
+        cx += 5;
+      } else {
+        movingPlatforms.push({ kind: 'horizontal', x: cx + 1, y: py, w: 3.2, rangeX: 1.5, speed: 1.5 + (stepIdx % 3) * 0.25, phase: stepIdx * 1.1 });
+        coins.push([Math.round(cx + 2), Math.max(2, Math.round(py - 1))]);
+        cx += 7;
+      }
+
+      // Add periodic safe rest island with bounce bell / updraft & aerial enemy to pogo!
+      if (stepIdx % 3 === 1 && cx < arenaMin - 6) {
+        const restY = 8;
+        for (let rx = cx - 1; rx <= cx + 1; rx++) grid[restY][rx] = 6;
+        if (spec.worldId === 2 || spec.worldId === 6) grid[restY - 1][cx] = 9;
+        else grid[restY - 1][cx] = 10;
+        const et = pool[Math.floor(r() * pool.length)];
+        enemies.push({ type: et, x: cx + 2, y: 4 });
+        cx += 4;
+      }
+      stepIdx++;
+    }
+
+    const shardX = Math.floor(W * 0.52);
+    const wsX = Math.floor(W * 0.70);
+    const wfX = Math.floor(W * 0.42);
+    return baseStageMeta(spec, W, H, grid, {
+      stageMode: 'sky_platformer',
+      movingPlatforms,
+      coins,
+      enemies,
+      spawn: { x: 2.5 * TS, y: 7 * TS },
+      doors: [{ x: 6 * TS, y: 9 * TS, type: 'blacksmith', label: '출발 전 대장간' }],
+      shrines: [{ x: (arenaMin + 2) * TS, y: 10 * TS, type: 'heal', label: '세라피나 치유 제단' }],
+      starShard: { id: `star_shard_${spec.worldId}_${spec.stageNum}`, x: shardX * TS, y: 3.8 * TS, whisper: '세라피나: "발판 리듬에 맞춰 멋지게 도약했어!"' },
+      wonderFlower: { x: wfX * TS, y: 4.5 * TS },
+      wonderSeed: { x: wsX * TS, y: 3.5 * TS },
+      bossTriggerX: (arenaMin + 1) * TS,
+      bossArenaMinX: arenaMin * TS,
+      bossArenaMaxX: (W - 1) * TS,
+      bossSpawn: { x: (arenaMin + 13) * TS, y: 10 * TS },
+      goalX: (W - 3) * TS
+    });
+  }
+
+  // 2) WYVERN SHOOTER — Mounted Obsidian Wyvern Horizontal Auto-Scroll Shoot-'Em-Up!
+  function buildWyvernShooterStage(spec) {
+    const W = spec.hasBoss ? 116 : 108;
+    const H = 12;
+    const grid = Array.from({ length: H }, () => Array(W).fill(0));
+    const r = makeRng(spec.worldId * 3037 + spec.stageNum * 173);
+    const coins = [];
+    const enemies = [];
+    const shooterRings = [];
+    const arenaMin = W - (spec.hasBoss ? 22 : 10);
+    const pool = spec.enemiesPool || ['storm_wyvern', 'sky_lancer', 'thunder_turret'];
+
+    // Sky rings in sweeping sine wave + enemy aerial waves!
+    for (let x = 16; x < arenaMin - 4; x += 9) {
+      const ry = 4.8 + Math.sin(x * 0.14) * 2.5;
+      shooterRings.push({ x, y: ry });
+      coins.push([x, Math.round(ry)], [x + 2, Math.round(ry)]);
+      // Spawn formation of 2 aerial enemies per wave
+      const t1 = pool[Math.floor(r() * pool.length)];
+      const t2 = pool[Math.floor(r() * pool.length)];
+      enemies.push({ type: t1, x: x + 4, y: Math.max(2, Math.min(8, Math.round(ry - 1.6))) });
+      enemies.push({ type: t2, x: x + 6, y: Math.max(2, Math.min(9, Math.round(ry + 1.8))) });
+    }
+
+    return baseStageMeta(spec, W, H, grid, {
+      stageMode: 'wyvern_shooter',
+      shooterSpeed: spec.isFinalBoss ? 190 : 205,
+      shooterRings,
+      coins,
+      enemies,
+      spawn: { x: 3 * TS, y: 5 * TS },
+      starShard: { id: `star_shard_${spec.worldId}_${spec.stageNum}`, x: Math.floor(W * 0.54) * TS, y: 4 * TS, whisper: '세라피나: "하늘을 가르는 흑요석 와이번의 날갯짓이야!"' },
+      wonderFlower: { x: Math.floor(W * 0.42) * TS, y: 5.5 * TS },
+      wonderSeed: { x: Math.floor(W * 0.72) * TS, y: 5 * TS },
+      bossTriggerX: (arenaMin + 1) * TS,
+      bossArenaMinX: arenaMin * TS,
+      bossArenaMaxX: (W - 1) * TS,
+      bossSpawn: { x: (arenaMin + 14) * TS, y: 6 * TS },
+      bossArenaFloorY: 9.5 * TS,
+      goalX: (W - 4) * TS
+    });
+  }
+
+  // 3) ABYSS DESCENT — Downward Vertical Shaft Plunge + Attack-Slowfall Hover Mechanic!
+  function buildAbyssDescentStage(spec) {
+    const W = 22;
+    const H = spec.hasBoss ? 52 : 46;
+    const grid = Array.from({ length: H }, () => Array(W).fill(0));
+    const r = makeRng(spec.worldId * 4051 + spec.stageNum * 199);
+    const coins = [];
+    const enemies = [];
+    const movingPlatforms = [];
+
+    // Left/Right solid abyss walls & Bottom Sanctuary floor
+    for (let y = 0; y < H; y++) { grid[y][0] = 2; grid[y][W - 1] = 2; }
+    for (let x = 0; x < W; x++) { grid[H - 2][x] = 1; grid[H - 1][x] = 2; }
+    // Top starting rim with wide central drop opening (x = 7..14 open!)
+    for (let x = 1; x <= 6; x++) grid[4][x] = 1;
+    for (let x = 15; x <= W - 2; x++) grid[4][x] = 1;
+
+    const pool = spec.enemiesPool || ['abyss_jelly', 'blood_bat', 'coral_spitter'];
+    // Staggered descent shelves, side spike hazards, bounce pads & mid-air enemies to slash-slowfall!
+    for (let y = 9; y < H - 8; y += 5) {
+      const leftSide = ((y / 5) | 0) % 2 === 0;
+      const sx = leftSide ? 2 : 11;
+      const len = 7;
+      for (let x = sx; x < sx + len; x++) grid[y][x] = 6;
+      // Put hazard spikes on the outer edge so player steers & uses attack-slowfall cleanly through the gap!
+      if (y > 12) grid[y - 1][leftSide ? sx + 1 : sx + len - 2] = 7;
+      // Floating moving shelf in the open shaft every other tier
+      if (y % 10 === 4) {
+        movingPlatforms.push({ kind: 'horizontal', x: 9, y: y + 2, w: 3.5, rangeX: 3.2, speed: 1.6, phase: y });
+      }
+      // Coins in vertical line down the safe drop corridor
+      const safeX = leftSide ? 14 : 6;
+      coins.push([safeX, y - 1], [safeX, y], [safeX, y + 1]);
+      // Mid-air enemy hovering in shaft (slash to slow-fall and cleave!)
+      const et = pool[Math.floor(r() * pool.length)];
+      enemies.push({ type: et, x: leftSide ? 13 : 7, y: y - 1 });
+    }
+
+    const bossFloorRow = H - 2;
+    return baseStageMeta(spec, W, H, grid, {
+      stageMode: 'abyss_descent',
+      scrollMode: 'descent',
+      movingPlatforms,
+      coins,
+      enemies,
+      spawn: { x: 3.5 * TS, y: 2 * TS },
+      shrines: [{ x: 4 * TS, y: (bossFloorRow) * TS, type: 'heal', label: '심연 치유 제단' }],
+      starShard: { id: `star_shard_${spec.worldId}_${spec.stageNum}`, x: 10 * TS, y: Math.floor(H * 0.48) * TS, whisper: '세라피나: "공격으로 낙하 속도를 늦추며 별 조각을 붙잡아!"' },
+      wonderFlower: { x: 11 * TS, y: Math.floor(H * 0.36) * TS },
+      wonderSeed: { x: 10 * TS, y: Math.floor(H * 0.68) * TS },
+      bossTriggerY: (H - 9) * TS,
+      bossArenaMinX: 1 * TS,
+      bossArenaMaxX: (W - 1) * TS,
+      bossArenaFloorY: bossFloorRow * TS,
+      bossSpawn: { x: 15 * TS, y: bossFloorRow * TS },
+      goalX: 11 * TS,
+      goalY: bossFloorRow * TS
+    });
+  }
+
+  // 4) VERTICAL SPIRE — Upward Vertical Climb with Rising Hazard Tide!
+  function buildVerticalSpireStage(spec) {
+    const W = 22;
+    const H = 40;
+    const grid = Array.from({ length: H }, () => Array(W).fill(0));
+    const r = makeRng(spec.worldId * 5059 + spec.stageNum * 211);
+    const coins = [];
+    const enemies = [];
+    const movingPlatforms = [];
+
+    for (let y = 0; y < H; y++) { grid[y][0] = 2; grid[y][W - 1] = 2; }
+    for (let x = 0; x < W; x++) { grid[H - 2][x] = 1; grid[H - 1][x] = 2; }
+    // Summit sanctuary floor (row 7)
+    for (let x = 1; x < W - 1; x++) grid[7][x] = 6;
+    grid[7][10] = 0; grid[7][11] = 0; // Climb-through summit opening!
+
+    const pool = spec.enemiesPool || ['thunder_turret', 'clockwork_saw', 'ice_bomber'];
+    for (let y = H - 5; y >= 10; y -= 3) {
+      const idx = H - y;
+      const sx = (idx % 2 === 0) ? 3 : 11;
+      for (let x = sx; x < sx + 7; x++) grid[y][x] = 6;
+      if (idx % 4 === 0) grid[y - 1][sx + 3] = 10; // Bounce pad!
+      if (idx % 6 === 3) {
+        movingPlatforms.push({ kind: 'horizontal', x: 8, y: y - 1, w: 3.4, rangeX: 3.4, speed: 1.7, phase: y });
+      }
+      coins.push([sx + 2, y - 1], [sx + 4, y - 1]);
+      if (y < H - 8 && y > 11 && idx % 2 === 0) {
+        const et = pool[Math.floor(r() * pool.length)];
+        enemies.push({ type: et, x: sx + 3, y: y - 2 });
+      }
+    }
+
+    return baseStageMeta(spec, W, H, grid, {
+      stageMode: 'vertical_spire',
+      scrollMode: 'vertical',
+      risingHazard: true,
+      risingHazardSpeed: 40 + spec.worldId * 4,
+      movingPlatforms,
+      coins,
+      enemies,
+      spawn: { x: 4 * TS, y: (H - 4) * TS },
+      starShard: { id: `star_shard_${spec.worldId}_${spec.stageNum}`, x: 10 * TS, y: 18 * TS, whisper: '세라피나: "아래 위험을 뿌리치고 정상까지 올라가!"' },
+      wonderFlower: { x: 11 * TS, y: 24 * TS },
+      wonderSeed: { x: 10 * TS, y: 13 * TS },
+      bossTriggerY: 8 * TS,
+      bossArenaMinX: 1 * TS,
+      bossArenaMaxX: (W - 1) * TS,
+      bossArenaFloorY: 7 * TS,
+      bossSpawn: { x: 15 * TS, y: 7 * TS },
+      goalX: 11 * TS,
+      goalY: 7 * TS
+    });
+  }
+
+  // 5) AUTOSCROLL CHASE — High-Speed Horizontal Sprint vs Giant Left Pursuer Wall!
+  function buildAutoscrollChaseStage(spec) {
+    const W = spec.hasBoss ? 120 : 108;
+    const H = 12;
+    const grid = Array.from({ length: H }, () => Array(W).fill(0));
+    const r = makeRng(spec.worldId * 6067 + spec.stageNum * 223);
+    const coins = [];
+    const enemies = [];
+    const movingPlatforms = [];
+    const arenaMin = W - (spec.hasBoss ? 22 : 10);
+
+    for (let x = 0; x < W; x++) { grid[10][x] = 1; grid[11][x] = 2; }
+    for (let y = 0; y < 10; y++) grid[y][W - 1] = 2;
+
+    const pool = spec.enemiesPool || ['blood_angler', 'clockwork_saw', 'ice_bomber'];
+    for (let x = 14; x < arenaMin - 6; x += 10) {
+      // Rhythmic gap with crumble bridge or spring boost pad!
+      if (x % 20 === 14) {
+        for (let gx = x; gx < x + 3; gx++) { grid[10][gx] = 0; grid[11][gx] = 0; }
+        movingPlatforms.push({ kind: 'crumble', x: x, y: 9.2, w: 3 });
+        coins.push([x + 1, 7]);
+      } else {
+        grid[9][x] = 10; // Spring boost over high obstacle
+        for (let px = x + 2; px <= x + 5; px++) grid[6][px] = 6;
+        coins.push([x + 3, 5], [x + 4, 5]);
+      }
+      const et = pool[Math.floor(r() * pool.length)];
+      enemies.push({ type: et, x: x + 6, y: 8 });
+    }
+
+    return baseStageMeta(spec, W, H, grid, {
+      stageMode: 'autoscroll_chase',
+      chaseSpeed: 162 + spec.worldId * 5,
+      movingPlatforms,
+      coins,
+      enemies,
+      spawn: { x: 4 * TS, y: 8 * TS },
+      shrines: [{ x: (arenaMin - 2) * TS, y: 10 * TS, type: 'heal', label: '결전 전 치유 제단' }],
+      starShard: { id: `star_shard_${spec.worldId}_${spec.stageNum}`, x: Math.floor(W * 0.56) * TS, y: 5 * TS, whisper: '세라피나: "뒤돌아보지 말고 끝까지 질주해!"' },
+      wonderFlower: { x: Math.floor(W * 0.40) * TS, y: 8 * TS },
+      wonderSeed: { x: Math.floor(W * 0.72) * TS, y: 5 * TS },
       bossTriggerX: (arenaMin + 1) * TS,
       bossArenaMinX: arenaMin * TS,
       bossArenaMaxX: (W - 1) * TS,
       bossSpawn: { x: (arenaMin + 14) * TS, y: 10 * TS },
-      goalX: (W - 2) * TS,
-      isFinalWorldBoss: !!spec.isFinalBoss
-    };
+      goalX: (W - 3) * TS
+    });
+  }
+
+  // 6) GRAVITY FLIP PUZZLE — Alternating Floor/Ceiling Gravity Gates & Jump-Toggled Phase Blocks (W6!)
+  function buildGravityFlipStage(spec) {
+    const W = spec.hasBoss ? 114 : 102;
+    const H = 12;
+    const grid = Array.from({ length: H }, () => Array(W).fill(0));
+    const r = makeRng(spec.worldId * 7079 + spec.stageNum * 251);
+    const coins = [];
+    const enemies = [];
+    const movingPlatforms = [];
+    const gravityGates = [];
+    const arenaMin = W - (spec.hasBoss ? 24 : 12);
+
+    // Solid floor & ceiling strips
+    for (let x = 0; x < W; x++) {
+      grid[0][x] = 2;
+      grid[1][x] = 1;
+      grid[10][x] = 1;
+      grid[11][x] = 2;
+    }
+    for (let y = 0; y < 12; y++) grid[y][W - 1] = 2;
+
+    // Alternating floor-hazard / ceiling-hazard gravity flip zones!
+    const pool = spec.enemiesPool || ['void_blinker', 'astral_orbiter'];
+    for (let seg = 16; seg < arenaMin - 10; seg += 18) {
+      // Gate flipping to ceiling (-1)
+      gravityGates.push({ x: seg, y: 2, h: 8, targetDir: -1 });
+      // Floor spikes underneath so player walks safely on the ceiling!
+      for (let sx = seg + 3; sx <= seg + 8; sx++) grid[9][sx] = 7;
+      coins.push([seg + 5, 3], [seg + 6, 3]);
+      movingPlatforms.push({ kind: 'phase', x: seg + 4, y: 5.5, w: 3.5, phaseGroup: 0 });
+      // Gate flipping back to floor (+1)
+      gravityGates.push({ x: seg + 10, y: 2, h: 8, targetDir: 1 });
+      movingPlatforms.push({ kind: 'phase', x: seg + 12, y: 6.5, w: 3.5, phaseGroup: 1 });
+      const et = pool[Math.floor(r() * pool.length)];
+      enemies.push({ type: et, x: seg + 13, y: 8 });
+    }
+    // Guarantee normal gravity before Boss / Goal!
+    gravityGates.push({ x: arenaMin - 4, y: 2, h: 8, targetDir: 1 });
+    if (spec.hasBoss) {
+      for (let x = arenaMin + 4; x <= arenaMin + 6; x++) grid[7][x] = 6;
+      for (let x = arenaMin + 14; x <= arenaMin + 16; x++) grid[7][x] = 6;
+    }
+
+    return baseStageMeta(spec, W, H, grid, {
+      stageMode: 'gravity_flip_puzzle',
+      movingPlatforms,
+      gravityGates,
+      coins,
+      enemies,
+      spawn: { x: 3 * TS, y: 8 * TS },
+      doors: [{ x: 9 * TS, y: 10 * TS, type: 'blacksmith', label: '성좌 대장간' }],
+      shrines: [{ x: (arenaMin - 2) * TS, y: 10 * TS, type: 'heal', label: '세라피나 치유 제단' }],
+      starShard: { id: `star_shard_${spec.worldId}_${spec.stageNum}`, x: Math.floor(W * 0.50) * TS, y: 3 * TS, whisper: '세라피나: "중력이 뒤집혀도 별빛은 너를 지켜줘!"' },
+      wonderFlower: { x: Math.floor(W * 0.38) * TS, y: 8 * TS },
+      wonderSeed: { x: Math.floor(W * 0.68) * TS, y: 3.5 * TS },
+      bossTriggerX: (arenaMin + 1) * TS,
+      bossArenaMinX: arenaMin * TS,
+      bossArenaMaxX: (W - 1) * TS,
+      bossSpawn: { x: (arenaMin + 14) * TS, y: 10 * TS },
+      goalX: (W - 3) * TS
+    });
+  }
+
+  // 7) ENHANCED CLASSIC ACTION — Gothic Side-Scroller with World-Specific Enemies & Moving Elements
+  function buildClassicStage(spec) {
+    const W = spec.width || (106 + (spec.worldId - 1) * 4);
+    const H = 12;
+    const grid = Array.from({ length: H }, () => Array(W).fill(0));
+    const r = makeRng(spec.worldId * 1009 + spec.stageNum * 97);
+    const movingPlatforms = [];
+    const coins = [];
+    const enemies = [];
+
+    for (let x = 0; x < W; x++) { grid[10][x] = 1; grid[11][x] = 2; }
+    const pitCount = 4;
+    const pitSpan = Math.floor((W - 42) / pitCount);
+    for (let i = 0; i < pitCount; i++) {
+      const px = 16 + i * pitSpan;
+      for (let x = px; x < px + 3; x++) { grid[10][x] = 0; grid[11][x] = 0; }
+      movingPlatforms.push({ kind: 'horizontal', x: px, y: 8.2, w: 2.6, rangeX: 1.0, speed: 1.5, phase: i });
+    }
+    for (let seg = 11; seg < W - 28; seg += 12) {
+      const py = 7 - (seg % 2);
+      for (let x = seg; x < seg + 4; x++) grid[py][x] = 6;
+      coins.push([seg + 1, py - 1], [seg + 2, py - 1]);
+      if (seg + 5 < W - 28 && grid[10][seg + 5] === 1) grid[9][seg + 5] = (spec.worldId === 3 ? 10 : 9);
+    }
+    const shopX = Math.floor(W * 0.36);
+    const arenaMin = W - 24;
+    for (let x = shopX - 2; x <= shopX + 5; x++) { grid[10][x] = 1; grid[11][x] = 2; grid[9][x] = 0; }
+    for (let x = arenaMin - 2; x < W; x++) { grid[10][x] = 1; grid[11][x] = 2; grid[9][x] = 0; }
+    for (let x = arenaMin + 4; x <= arenaMin + 6; x++) grid[7][x] = 6;
+    for (let x = arenaMin + 14; x <= arenaMin + 16; x++) grid[7][x] = 6;
+    for (let y = 0; y < 10; y++) grid[y][W - 1] = 2;
+
+    const enemyPool = spec.enemiesPool || ['shield_templar', 'blood_bat', 'skeleton', 'brute'];
+    for (let x = 14; x < arenaMin - 4; x += 8) {
+      if (Math.abs(x - shopX) < 3 || grid[10][x] === 0) continue;
+      const type = enemyPool[Math.floor(r() * enemyPool.length)];
+      const aerial = ['gargoyle', 'blood_bat', 'storm_wyvern', 'abyss_jelly', 'frost_wraith', 'ice_bomber', 'astral_orbiter'].includes(type);
+      enemies.push({ type, x, y: aerial ? 5 : 9 });
+    }
+
+    return baseStageMeta(spec, W, H, grid, {
+      stageMode: 'classic_action',
+      movingPlatforms,
+      coins,
+      enemies,
+      spawn: { x: 3 * TS, y: 8 * TS },
+      doors: [
+        { x: shopX * TS, y: 10 * TS, type: 'blacksmith', label: spec.shopLabel || '대장간 성소' },
+        { x: (arenaMin - 3) * TS, y: 10 * TS, type: 'tavern', label: '결전 전 휴식처' }
+      ],
+      shrines: [
+        { x: (shopX + 5) * TS, y: 10 * TS, type: 'frenzy', label: '광란의 성소' },
+        { x: (arenaMin - 1) * TS, y: 10 * TS, type: 'heal', label: '세라피나 치유 제단' }
+      ],
+      chests: [
+        { x: Math.floor(W * 0.25) * TS, y: 7 * TS, gold: 70 + spec.worldId * 15 },
+        { x: Math.floor(W * 0.68) * TS, y: 5 * TS, gold: 90 + spec.worldId * 15 }
+      ],
+      starShard: { id: `star_shard_${spec.worldId}_${spec.stageNum}`, x: Math.floor(W * 0.62) * TS, y: 4.5 * TS, whisper: '세라피나: "별빛이 네 검에 깃들었어, 노팡!"' },
+      wonderFlower: { x: Math.floor(W * 0.54) * TS, y: 8.5 * TS },
+      wonderSeed: { x: Math.floor(W * 0.72) * TS, y: 3.8 * TS },
+      bossTriggerX: (arenaMin + 1) * TS,
+      bossArenaMinX: arenaMin * TS,
+      bossArenaMaxX: (W - 1) * TS,
+      bossSpawn: { x: (arenaMin + 14) * TS, y: 10 * TS },
+      goalX: (W - 3) * TS
+    });
+  }
+
+  function buildExpansionStage(spec) {
+    switch (spec.stageMode) {
+      case 'sky_platformer':      return buildSkyPlatformerStage(spec);
+      case 'wyvern_shooter':      return buildWyvernShooterStage(spec);
+      case 'abyss_descent':       return buildAbyssDescentStage(spec);
+      case 'vertical_spire':      return buildVerticalSpireStage(spec);
+      case 'autoscroll_chase':    return buildAutoscrollChaseStage(spec);
+      case 'gravity_flip_puzzle': return buildGravityFlipStage(spec);
+      default:                    return buildClassicStage(spec);
+    }
   }
 
   // Tag existing 4 stages as World 1 (1-1..1-4) cleanly
@@ -238,257 +566,289 @@
     st.worldId = 1;
     st.stageNum = idx + 1;
     st.code = `1-${idx + 1}`;
+    st.stageMode = st.theme === 'spire' ? 'vertical_spire' : 'classic_action';
     st.mechanic = st.theme === 'spire' ? 'vertical_spire' : 'standard';
   });
 
-  // 32 New Stages (World 1: 1-5, 1-6 + Worlds 2..6: X-1..X-6)
+  // 32 Redesigned Expansion Stages — ZERO Adjacent Mode Repeats & 16 World-Specific Enemies!
   const NEW_SPECS = [
     // === WORLD 1 EXPANSION (+2 STAGES -> 6 TOTAL) ===
     {
-      globalId: 5, worldId: 1, stageNum: 5, name: '핏빛 스테인드글라스 회랑', theme: 'cathedral', bgKey: 'bg_stage1', bgm: 'stage1',
-      mechanic: 'stained_glass', mechanicHint: '붉은 성광 예고 시 대시/가드 엄폐 · 벨리·보니·루루 연계!',
-      wonderType: 'berserk_giant', wonderTitle: '원더 성화 각성!', wonderDesc: '스테인드글라스 그림자가 발판화되며 성검 광폭화!',
-      introQuote: '세라피나 공주: "노팡, 내 손등의 혈월 성흔이 지하 회랑으로 이끌려가고 있어... 벨리, 보니, 루루와 함께 가줘!"',
-      clearQuote: '핏빛 유리 회랑을 돌파하고 혈월의 심문실 문을 열었습니다!',
+      globalId: 5, worldId: 1, stageNum: 5, stageMode: 'sky_platformer', name: '핏빛 스테인드글라스 회랑', theme: 'cathedral', bgKey: 'bg_stage1', bgm: 'stage1',
+      mechanic: 'stained_glass', mechanicHint: '무바닥 움직이는 발판 & 붕괴석 점프 챌린지!',
+      wonderType: 'berserk_giant', wonderTitle: '원더 성화 각성!', wonderDesc: '성검 광폭화로 공중 혈박쥐 편대를 찢어라!',
+      introQuote: '세라피나 공주: "노팡, 무너진 회랑 너머로 발판들이 떠다니고 있어! 점프 리듬에 맞춰 건너줘!"',
+      clearQuote: '핏빛 유리 회랑의 움직이는 발판을 돌파하고 심문실 입구에 도달했습니다!',
+      enemiesPool: ['blood_bat', 'gargoyle'],
       bossType: 'valtor', bossName: '성광 기사 망령 카엘', bossMaxHp: 175, bossPhases: 2
     },
     {
-      globalId: 6, worldId: 1, stageNum: 6, name: '혈월의 심문실', theme: 'eclipse', bgKey: 'bg_stage3', bgm: 'stage4',
-      mechanic: 'stained_glass', mechanicHint: '세라피나 가호 + 벨리·보니·루루 합동 진 보스전!',
+      globalId: 6, worldId: 1, stageNum: 6, stageMode: 'abyss_descent', name: '혈월의 심문실', theme: 'eclipse', bgKey: 'bg_stage3', bgm: 'stage4',
+      mechanic: 'stained_glass', mechanicHint: '하단 낙하 중 공격(X)으로 낙하 속도 감속! 바닥 진보스 카르미네 결전!',
       wonderType: 'eclipse_ascension', wonderTitle: '원더 개기일식 폭주!', wonderDesc: '성검 광원으로 어둠을 가르고 대심문관을 격파하라!',
-      introQuote: '혈월의 대심문관 카르미네: "말라코르는 검에 불과했다... 성흔의 주인인 내가 직접 네 영혼을 심문하마!"',
-      clearQuote: '카르미네를 토벌해 공주의 성흔을 완전히 정화했습니다! 4대 영역으로 향하는 차원문이 열립니다!',
+      introQuote: '혈월의 대심문관 카르미네: "심연 끝까지 떨어져 보아라... 네 검으로 추락을 버틸 수 있을까!"',
+      clearQuote: '카르미네를 토벌해 공주의 성흔을 완전히 정화했습니다! 2·3세계 차원문이 열립니다!',
+      enemiesPool: ['blood_bat', 'shield_templar'],
       bossType: 'malakor', bossName: '혈월의 대심문관 카르미네 (CARMINE)', bossMaxHp: 220, bossPhases: 3, isFinalBoss: true
     },
 
-    // === WORLD 2: 공중 용의 창공 (6 STAGES) ===
+    // === WORLD 2: 공중 용의 창공 (점프 챌린지 · 수직 등반 · 와이번 슈팅 특화!) ===
     {
-      globalId: 7, worldId: 2, stageNum: 1, name: '천공의 파편 다리', theme: 'storm_sky', bgKey: 'bg_world2_sky', bgm: 'world2_sky',
-      mechanic: 'storm_wind', mechanicHint: '상승 기류 활공 + 가드 시 측풍 100% 저항!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 폭풍의 날개!', wonderDesc: '빛의 날개로 3단 도약과 무한 활공을 펼치세요!',
-      introQuote: '노팡: "구름 위로 솟아오른 부서진 하늘 성채... 폭풍의 심장이 저 위에 있어!"',
-      clearQuote: '천공의 파편 다리를 건너 뇌운의 탑에 도달했습니다!'
+      globalId: 7, worldId: 2, stageNum: 1, stageMode: 'sky_platformer', name: '천공의 파편 다리', theme: 'storm_sky', bgKey: 'bg_world2_sky', bgm: 'world2_sky',
+      mechanic: 'storm_wind', mechanicHint: '무바닥 이동 부유석·붕괴석·상승 기류 순수 점프 클리어!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 폭풍의 날개!', wonderDesc: '빛의 날개로 3단 도약과 공중 돌파를 펼치세요!',
+      introQuote: '노팡: "구름 바다 위로 부유석들이 움직이고 있어! 점프 타이밍을 맞춰 끝까지 건너겠어!"',
+      clearQuote: '천공의 파편 다리를 완벽히 점프로 주파해 뇌운의 탑에 도달했습니다!',
+      enemiesPool: ['storm_wyvern', 'thunder_turret']
     },
     {
-      globalId: 8, worldId: 2, stageNum: 2, name: '뇌운의 피뢰탑', theme: 'storm_sky', bgKey: 'bg_world2_sky', bgm: 'world2_sky',
-      mechanic: 'storm_wind', mechanicHint: '번개 탄막을 퍼펙트 패리해 반사 공격!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 번개 사슬!', wonderDesc: '전류를 타고 고속 활주하며 뇌운을 찢으세요!',
-      introQuote: '노팡: "피뢰침에 번개가 몰아친다... 방패 퍼펙트 패리로 번개를 되돌려주겠어!"',
-      clearQuote: '뇌운의 피뢰탑을 돌파해 성전사 함대가 보입니다!'
+      globalId: 8, worldId: 2, stageNum: 2, stageMode: 'vertical_spire', name: '뇌운의 피뢰탑', theme: 'storm_sky', bgKey: 'bg_world2_sky', bgm: 'world2_sky',
+      mechanic: 'storm_wind', mechanicHint: '아래에서 차오르는 뇌운 폭풍을 피해 수직 등반!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 번개 사슬!', wonderDesc: '상승 기류와 반사 패리로 피뢰탑 정상까지 치솟아라!',
+      introQuote: '노팡: "아래에서 거대한 뇌운이 차오르고 있어! 피뢰탑 꼭대기까지 멈추지 말고 올라가자!"',
+      clearQuote: '뇌운의 피뢰탑 정상에 올라 흑요석 와이번에 올라탑니다!',
+      enemiesPool: ['thunder_turret', 'sky_lancer']
     },
     {
-      globalId: 9, worldId: 2, stageNum: 3, name: '추락하는 성전사 함대', theme: 'storm_sky', bgKey: 'bg_world2_sky', bgm: 'world2_sky',
-      mechanic: 'storm_wind', mechanicHint: '비행선 갑판 도약 & 포탄 퍼펙트 패리!',
-      wonderType: 'berserk_giant', wonderTitle: '원더 역풍 폭주!', wonderDesc: '강풍을 등지고 초장거리 도약으로 함대를 돌파하세요!',
-      introQuote: '노팡: "추락하는 고딕 비행선 갑판 위에서 적들이 몰려온다! 포탄을 튕겨내며 전진하자!"',
-      clearQuote: '성전사 함대를 넘어 거대 폭풍용의 등 위로 뛰어내립니다!'
+      globalId: 9, worldId: 2, stageNum: 3, stageMode: 'wyvern_shooter', name: '추락하는 성전사 함대', theme: 'storm_sky', bgKey: 'bg_world2_sky', bgm: 'world2_sky',
+      mechanic: 'dragon_flight', mechanicHint: '와이번 탑승 우측 슈팅! 대검(X)=연사 · 가드(Shift)=배럴롤 탄막 반사 · 마법(C)=노바!',
+      wonderType: 'berserk_giant', wonderTitle: '원더 드래곤 오버드라이브!', wonderDesc: '폭풍 와이번의 용염 연사로 하늘의 적 편대를 섬멸하라!',
+      introQuote: '노팡: "와이번에 올라탔다!! 우측으로 날아가며 적 편대와 탄막을 전부 쏴 떨어뜨리겠어!"',
+      clearQuote: '성전사 함대 공중 슈팅전을 돌파해 폭풍룡의 척추 비행로에 진입합니다!',
+      enemiesPool: ['storm_wyvern', 'sky_lancer', 'thunder_turret']
     },
     {
-      globalId: 10, worldId: 2, stageNum: 4, name: '★폭풍룡의 척추 비행★', theme: 'storm_sky', bgKey: 'bg_world2_sky', bgm: 'world2_sky',
-      mechanic: 'dragon_flight', mechanicHint: '거대 폭풍용 등 위 공중전! 날갯짓 상승기류 & 강풍 패리 대시!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 운해 돌파!', wonderDesc: '폭풍용이 구름 위로 급상승! 비늘 위에서 와이번을 베어내라!',
-      introQuote: '노팡: "거대한 고대 폭풍용의 등 위다!! 날갯짓을 타고 하늘에서 싸우겠어!"',
-      clearQuote: '폭풍룡의 척추를 주파해 천둥 제단에 착륙했습니다!',
-      enemiesPool: ['gargoyle', 'imp', 'gargoyle', 'brute']
+      globalId: 10, worldId: 2, stageNum: 4, stageMode: 'wyvern_shooter', name: '★폭풍룡의 척추 비행★', theme: 'storm_sky', bgKey: 'bg_world2_sky', bgm: 'world2_sky',
+      mechanic: 'dragon_flight', mechanicHint: '고속 와이번 슈팅 2탄! 빛의 링 통과 보너스 & 배럴롤 패리 반사!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 운해 돌파!', wonderDesc: '폭풍 구름 속 고속 편대를 꿰뚫고 천둥 제단으로!',
+      introQuote: '노팡: "더 빨라졌다! 가속 링을 통과하며 배럴롤로 적 번개를 되돌려주마!"',
+      clearQuote: '폭풍룡의 척추 비행로를 완주해 천둥 제단에 착륙했습니다!',
+      enemiesPool: ['storm_wyvern', 'sky_lancer', 'thunder_turret']
     },
     {
-      globalId: 11, worldId: 2, stageNum: 5, name: '용의 둥지: 천둥 제단', theme: 'storm_sky', bgKey: 'bg_world2_sky', bgm: 'world2_sky',
-      mechanic: 'storm_wind', mechanicHint: '강풍 퍼펙트 패리 시 폭풍 역류 대시 발동!',
-      wonderType: 'berserk_giant', wonderTitle: '원더 태풍의 눈!', wonderDesc: '폭풍의 중심에서 기사단장과 정면 격돌!',
+      globalId: 11, worldId: 2, stageNum: 5, stageMode: 'sky_platformer', name: '용의 둥지: 천둥 제단', theme: 'storm_sky', bgKey: 'bg_world2_sky', bgm: 'world2_sky',
+      mechanic: 'storm_wind', mechanicHint: '이동 발판 & 상승 기류 아레나에서 폭풍용 기사단장 격돌!',
+      wonderType: 'berserk_giant', wonderTitle: '원더 태풍의 눈!', wonderDesc: '구름 위 이동 발판에서 기사단장을 정면 격파하라!',
       introQuote: '폭풍용 기사단장: "하늘의 성역을 더럽히는 자, 천둥의 창을 받아라!"',
       clearQuote: '기사단장을 정화해 폭풍 정령 미니펫 「제피르」가 합류했습니다!',
+      enemiesPool: ['sky_lancer', 'storm_wyvern'],
       bossType: 'lunaris', bossName: '폭풍용 기사단장 (STORM KNIGHT)', bossMaxHp: 235, bossPhases: 2, rewardPet: 'zephyr'
     },
     {
-      globalId: 12, worldId: 2, stageNum: 6, name: '천둥날개 고룡 아즈라칼', theme: 'storm_sky', bgKey: 'bg_world2_sky', bgm: 'world2_sky',
-      mechanic: 'dragon_flight', mechanicHint: '비행 중인 고룡 등 위 3페이즈 진 보스전! 뇌전 패링으로 일식 쐐기 파괴!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 천공 개기일식!', wonderDesc: '폭풍용과 함께 낙하하며 최종 일격을 꽂아라!',
-      introQuote: '천둥날개 고룡 아즈라칼: "크오오오!! 천 년의 폭풍을 잠재울 검이 네게 있느냐!"',
+      globalId: 12, worldId: 2, stageNum: 6, stageMode: 'wyvern_shooter', name: '천둥날개 고룡 아즈라칼', theme: 'storm_sky', bgKey: 'bg_world2_sky', bgm: 'world2_sky',
+      mechanic: 'dragon_flight', mechanicHint: '와이번 탑승 공중 슈팅 진보스전! 연사·배럴롤 탄막 반사로 고룡 격파!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 천공 개기일식!', wonderDesc: '와이번과 함께 하늘 끝에서 아즈라칼과 최후의 공중 결전!',
+      introQuote: '천둥날개 고룡 아즈라칼: "크오오오!! 와이번 따위를 타고 내 창공에 도전하느냐!"',
       clearQuote: '고룡 아즈라칼을 해방하고 「폭풍의 심장」을 되찾았습니다!',
-      bossType: 'malakor', bossSpriteKey: 'boss_azrakal', bossName: '천둥날개 고룡 아즈라칼 (AZRAKAL)', bossMaxHp: 290, bossPhases: 3, isFinalBoss: true
+      enemiesPool: ['storm_wyvern', 'sky_lancer'],
+      bossType: 'malakor', bossSpriteKey: 'boss_azrakal', bossName: '천둥날개 고룡 아즈라칼 (AZRAKAL)', bossMaxHp: 280, bossPhases: 3, isFinalBoss: true
     },
 
-    // === WORLD 3: 심연의 혈해 (6 STAGES) ===
+    // === WORLD 3: 심연의 혈해 (하단 낙하 공격감속 · 해파리 점프 · 크라켄 추격!) ===
     {
-      globalId: 13, worldId: 3, stageNum: 1, name: '침몰한 성전사 부두', theme: 'blood_sea', bgKey: 'bg_world3_abyss', bgm: 'world3_sea',
-      mechanic: 'underwater', mechanicHint: '수중 쾌속 콤보(95%) + 체공 부력 · 적 처치/패리로 성광 숨결 충전!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 혈조 상승!', wonderDesc: '붉은 파도를 타고 체공 3연타 회오리를 날리세요!',
-      introQuote: '세라피나 공주: "성수 호흡의 가호를 내려줄게, 노팡. 심연의 혈진주를 삼킨 괴수를 멈춰줘!"',
-      clearQuote: '침몰한 부두를 지나 발광 해파리 수몰 회랑으로 잠수합니다!'
+      globalId: 13, worldId: 3, stageNum: 1, stageMode: 'abyss_descent', name: '침몰한 성전사 부두', theme: 'blood_sea', bgKey: 'bg_world3_abyss', bgm: 'world3_sea',
+      mechanic: 'underwater', mechanicHint: '수직 하단 낙하! 공격(X) 시 낙하 속도 감속으로 가시벽·기뢰 정밀 회피!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 혈조 하강!', wonderDesc: '공격 체공 감속으로 심해 산호 협곡을 우아하게 돌파하세요!',
+      introQuote: '세라피나 공주: "바다 밑으로 떨어질 때 검을 휘두르면 잠시 천천히 내려갈 수 있어, 노팡!"',
+      clearQuote: '심연 수직 낙하를 돌파해 발광 해파리 수몰 회랑에 도착했습니다!',
+      enemiesPool: ['abyss_jelly', 'coral_spitter']
     },
     {
-      globalId: 14, worldId: 3, stageNum: 2, name: '발광 해파리 수몰 회랑', theme: 'blood_sea', bgKey: 'bg_world3_abyss', bgm: 'world3_sea',
-      mechanic: 'underwater', mechanicHint: '수중 2단 추진과 공중 3연타 콤보로 심해 적 제압!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 심해 교향곡!', wonderDesc: '발광 산호와 해파리가 빛나며 수압 검기가 강화됩니다!',
-      introQuote: '노팡: "물속인데도 검이 가벼워! 성광 숨결을 채워 수압 검기를 날려주겠어!"',
-      clearQuote: '발광 회랑을 돌파해 해류의 협곡에 진입합니다!'
+      globalId: 14, worldId: 3, stageNum: 2, stageMode: 'classic_action', name: '발광 해파리 수몰 회랑', theme: 'blood_sea', bgKey: 'bg_world3_abyss', bgm: 'world3_sea',
+      mechanic: 'underwater', mechanicHint: '전격이 꺼진 발광 해파리를 밟으면 슈퍼 스프링 도약!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 심해 교향곡!', wonderDesc: '발광 해파리와 심해 아귀를 뚫고 수몰 회랑을 탐색하세요!',
+      introQuote: '노팡: "발광 해파리를 밟고 높게 뛰어오를 수 있어! 심해 아귀의 급돌진만 조심하자!"',
+      clearQuote: '발광 회랑을 돌파해 해류의 협곡에 진입합니다!',
+      enemiesPool: ['abyss_jelly', 'blood_angler', 'coral_spitter']
     },
     {
-      globalId: 15, worldId: 3, stageNum: 3, name: '해류의 협곡과 난파선', theme: 'blood_sea', bgKey: 'bg_world3_abyss', bgm: 'world3_sea',
-      mechanic: 'underwater', mechanicHint: '붉은 해류 고속 추진 & 패리 시 성광 숨결 +40%!',
-      wonderType: 'berserk_giant', wonderTitle: '원더 역류 소용돌이!', wonderDesc: '심해 해류를 역행하며 난파선 장벽을 분쇄하라!',
-      introQuote: '노팡: "거대한 난파선 너머에서 끔찍한 촉수가 꿈틀대고 있어...!"',
-      clearQuote: '해류 협곡을 넘어 거대 크라켄의 침몰 대성당에 도착했습니다!'
+      globalId: 15, worldId: 3, stageNum: 3, stageMode: 'sky_platformer', name: '해류의 협곡과 난파선', theme: 'blood_sea', bgKey: 'bg_world3_abyss', bgm: 'world3_sea',
+      mechanic: 'underwater', mechanicHint: '무바닥 수중 리프트 & 해파리 바운스 점프 챌린지!',
+      wonderType: 'berserk_giant', wonderTitle: '원더 역류 소용돌이!', wonderDesc: '흔들리는 난파선 발판을 타고 해류 협곡을 주파하라!',
+      introQuote: '노팡: "바닥이 보이지 않는 심해 해구야! 움직이는 발판과 해파리만 밟고 건너겠어!"',
+      clearQuote: '해류 협곡을 넘어 거대 크라켄의 침몰 대성당에 도착했습니다!',
+      enemiesPool: ['abyss_jelly', 'coral_spitter']
     },
     {
-      globalId: 16, worldId: 3, stageNum: 4, name: '★촉수의 침몰 대성당★', theme: 'blood_sea', bgKey: 'bg_world3_abyss', bgm: 'world3_sea',
-      mechanic: 'kraken_ink', mechanicHint: '크라켄 먹물 암전 시 3연타 회오리/마법으로 즉시 흩날려 약점 노출!',
-      wonderType: 'berserk_giant', wonderTitle: '원더 먹물 카운터!', wonderDesc: '회오리 검기로 먹물을 찢고 크라켄의 촉수를 베어내라!',
-      introQuote: '노팡: "거대한 오징어 괴물의 촉수가 대성당을 부수고 있어! 먹물은 회오리 검기로 날려버리겠어!"',
-      clearQuote: '크라켄의 촉수 추격을 따돌리고 심연 해구로 내려갑니다!'
+      globalId: 16, worldId: 3, stageNum: 4, stageMode: 'autoscroll_chase', name: '★촉수의 침몰 대성당★', theme: 'blood_sea', bgKey: 'bg_world3_abyss', bgm: 'world3_sea',
+      mechanic: 'kraken_ink', mechanicHint: '좌측 거대 크라켄 촉수 벽 자동스크롤 추격전! 멈추지 말고 질주하라!',
+      wonderType: 'berserk_giant', wonderTitle: '원더 먹물 카운터!', wonderDesc: '뒤쫓는 촉수 벽을 따돌리며 대성당 끝까지 고속 돌파!',
+      introQuote: '노팡: "뒤에서 거대한 크라켄 촉수 벽이 밀려온다!! 멈추면 삼켜져, 전속력으로 달려!"',
+      clearQuote: '크라켄의 촉수 추격을 극적으로 따돌리고 심연 해구 입구에 도달했습니다!',
+      enemiesPool: ['blood_angler', 'coral_spitter']
     },
     {
-      globalId: 17, worldId: 3, stageNum: 5, name: '심연의 해구: 뼈의 산호초', theme: 'blood_sea', bgKey: 'bg_world3_abyss', bgm: 'world3_sea',
-      mechanic: 'underwater', mechanicHint: '성광 숨결 50% 이상 유지 시 대시 쿨감 & 수압 검기!',
-      wonderType: 'berserk_giant', wonderTitle: '원더 심해 거인화!', wonderDesc: '고대 해수의 축복으로 수압 방어막 돌진!',
-      introQuote: '심해 기사 레비아: "바다 밑바닥의 안식을 깨운 자여, 수압에 짓눌려라!"',
+      globalId: 17, worldId: 3, stageNum: 5, stageMode: 'abyss_descent', name: '심연의 해구: 뼈의 산호초', theme: 'blood_sea', bgKey: 'bg_world3_abyss', bgm: 'world3_sea',
+      mechanic: 'underwater', mechanicHint: '심연 해구 수직 강하(공격 체공 감속) → 바닥 심해 기사 레비아 결전!',
+      wonderType: 'berserk_giant', wonderTitle: '원더 심해 거인화!', wonderDesc: '해구 최심부에서 레비아를 정화하라!',
+      introQuote: '심해 기사 레비아: "바다 밑바닥까지 떨어져 내려온 용기는 인정하지... 수압에 짓눌려라!"',
       clearQuote: '레비아를 정화해 심해 발광 미니펫 「코랄」이 합류했습니다!',
+      enemiesPool: ['abyss_jelly', 'blood_angler'],
       bossType: 'morgoth', bossName: '심해 기사 레비아 (LEVIA)', bossMaxHp: 265, bossPhases: 2, rewardPet: 'coral'
     },
     {
-      globalId: 18, worldId: 3, stageNum: 6, name: '심연의 혈해 크라켄 칼리드', theme: 'blood_sea', bgKey: 'bg_world3_abyss', bgm: 'world3_sea',
-      mechanic: 'kraken_ink', mechanicHint: '촉수 내려찍기 패리 → 기절한 촉수 밟고 눈알 극딜! 먹물은 회오리로 제거!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 심해 급부상!', wonderDesc: '거대 기포를 타고 해수면으로 치솟으며 크라켄을 끝장내라!',
+      globalId: 18, worldId: 3, stageNum: 6, stageMode: 'classic_action', name: '심연의 혈해 크라켄 칼리드', theme: 'blood_sea', bgKey: 'bg_world3_abyss', bgm: 'world3_sea',
+      mechanic: 'kraken_ink', mechanicHint: '먹물 암전 시 3연타 회오리로 즉시 제거 & 촉수 패리 극딜!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 심해 급부상!', wonderDesc: '심연의 군주 크라켄 칼리드를 최후의 일격으로 끝장내라!',
       introQuote: '심연의 혈해 크라켄 칼리드: "쿠르르륵... 붉은 바다의 모든 영혼을 삼키리라!!"',
       clearQuote: '거대 크라켄 칼리드를 토벌하고 「심연의 혈진주」를 회수했습니다!',
+      enemiesPool: ['abyss_jelly', 'blood_angler', 'coral_spitter'],
       bossType: 'malakor', bossSpriteKey: 'boss_kraken', bossName: '심연의 혈해 크라켄 칼리드 (KHALID)', bossMaxHp: 330, bossPhases: 3, isFinalBoss: true
     },
 
-    // === WORLD 4: 태엽 지옥의 대장간 (6 STAGES) ===
+    // === WORLD 4: 태엽 지옥의 대장간 (회전 톱니 궤도 · 용암 등반 · 도가니 낙하 · 고속 레일!) ===
     {
-      globalId: 19, worldId: 4, stageNum: 1, name: '영혼 쇠사슬 현수교', theme: 'hellforge', bgKey: 'bg_world4_forge', bgm: 'world4_forge',
-      mechanic: 'hellforge', mechanicHint: '용암 위 사슬 그라인딩 & 스파크 점프!',
-      wonderType: 'berserk_giant', wonderTitle: '원더 태엽 가속!', wonderDesc: '2배속 회전 톱니 위를 질주하며 화염 임프를 베어라!',
-      introQuote: '노팡: "디아블로의 지옥 대장간 같은 곳이야... 끓어오르는 용암 위로 쇠사슬이 이어져 있어!"',
-      clearQuote: '영혼 쇠사슬 현수교를 넘어 톱니바퀴 시계탑에 진입합니다!'
+      globalId: 19, worldId: 4, stageNum: 1, stageMode: 'sky_platformer', name: '영혼 쇠사슬 현수교', theme: 'hellforge', bgKey: 'bg_world4_forge', bgm: 'world4_forge',
+      mechanic: 'hellforge', mechanicHint: '용암 위 회전 톱니 궤도 발판 & 왕복 쇠사슬 순수 점프 챌린지!',
+      wonderType: 'berserk_giant', wonderTitle: '원더 태엽 가속!', wonderDesc: '회전하는 거대 톱니 발판을 밟고 지옥 용광로를 건너라!',
+      introQuote: '노팡: "끓어오르는 용암 위로 회전 톱니 발판들이 돌고 있어! 점프로 건너겠어!"',
+      clearQuote: '영혼 쇠사슬 현수교를 넘어 톱니바퀴 시계탑에 진입합니다!',
+      enemiesPool: ['clockwork_saw', 'slag_bomber']
     },
     {
-      globalId: 20, worldId: 4, stageNum: 2, name: '톱니바퀴 시계탑 내부', theme: 'hellforge', bgKey: 'bg_world4_forge', bgm: 'world4_forge',
-      mechanic: 'hellforge', mechanicHint: '거대 톱니 피스톤 도약 & 화염 탄막 패리!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 시간의 톱니!', wonderDesc: '거대 시계추를 밟고 철벽을 분쇄하라!',
-      introQuote: '노팡: "거대한 태엽들이 맞물려 돌아가고 있어... 리듬을 타서 뛰어오르자!"',
-      clearQuote: '시계탑 내부를 돌파해 용암 도가니로 내려갑니다!'
+      globalId: 20, worldId: 4, stageNum: 2, stageMode: 'vertical_spire', name: '톱니바퀴 시계탑 내부', theme: 'hellforge', bgKey: 'bg_world4_forge', bgm: 'world4_forge',
+      mechanic: 'hellforge', mechanicHint: '아래에서 차오르는 용암을 피해 시계탑 꼭대기까지 수직 등반!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 시간의 톱니!', wonderDesc: '용암이 발끝까지 차오르기 전에 정상 정화관문에 도달하라!',
+      introQuote: '노팡: "용광로 수문이 열려 아래에서 용암이 차오른다!! 위로 뛰어올라!"',
+      clearQuote: '차오르는 용암을 따돌리고 시계탑 정상에 올라섰습니다!',
+      enemiesPool: ['clockwork_saw', 'forge_golem']
     },
     {
-      globalId: 21, worldId: 4, stageNum: 3, name: '용암 도가니와 단조 해머', theme: 'hellforge', bgKey: 'bg_world4_forge', bgm: 'world4_forge',
-      mechanic: 'hellforge', mechanicHint: '단조 해머 충격파 점프/패리 회피!',
-      wonderType: 'berserk_giant', wonderTitle: '원더 용광로 폭주!', wonderDesc: '용암 방울을 패링하며 흑요석 발판을 건너라!',
-      introQuote: '노팡: "지옥의 단조 해머가 땅을 울린다! 타이밍을 놓치지 마!"',
-      clearQuote: '용암 도가니를 넘어 영혼석 파쇄 라인에 올라탑니다!'
+      globalId: 21, worldId: 4, stageNum: 3, stageMode: 'abyss_descent', name: '용암 도가니와 단조 해머', theme: 'hellforge', bgKey: 'bg_world4_forge', bgm: 'world4_forge',
+      mechanic: 'hellforge', mechanicHint: '용암 도가니 수직 낙하! 공격(X) 감속으로 화염 함정과 폭탄병 돌파!',
+      wonderType: 'berserk_giant', wonderTitle: '원더 용광로 폭주!', wonderDesc: '도가니 심층부로 하강하며 용암 폭탄병을 베어내라!',
+      introQuote: '노팡: "뜨거운 용암 도가니 아래로 내려가야 해! 검격으로 낙하 속도를 조절하자!"',
+      clearQuote: '용암 도가니를 돌파해 영혼석 파쇄 라인에 올라탑니다!',
+      enemiesPool: ['slag_bomber', 'clockwork_saw']
     },
     {
-      globalId: 22, worldId: 4, stageNum: 4, name: '★지옥 영혼석 파쇄 라인★', theme: 'hellforge', bgKey: 'bg_world4_forge', bgm: 'world4_forge',
-      mechanic: 'hellforge', mechanicHint: '고속 레일 질주 & 사슬 그라인딩 스파크 액션!',
-      wonderType: 'berserk_giant', wonderTitle: '원더 메탈릭 트랜스!', wonderDesc: '용암 내성 강철 갑주로 질주하며 영혼석을 파쇄하라!',
-      introQuote: '노팡: "용광로 레일이 폭주한다! 영혼석 봉인을 부수며 끝까지 달리겠어!"',
-      clearQuote: '영혼석 파쇄 라인을 완주해 흑요석 모루 회랑에 도착했습니다!'
+      globalId: 22, worldId: 4, stageNum: 4, stageMode: 'autoscroll_chase', name: '★지옥 영혼석 파쇄 라인★', theme: 'hellforge', bgKey: 'bg_world4_forge', bgm: 'world4_forge',
+      mechanic: 'hellforge', mechanicHint: '고속 자동스크롤 레일 질주! 뒤쫓는 지옥 파쇄기를 피해 돌파하라!',
+      wonderType: 'berserk_giant', wonderTitle: '원더 메탈릭 트랜스!', wonderDesc: '회전 톱날봇을 패리해 역주행시키며 레일 끝까지 질주!',
+      introQuote: '노팡: "거대한 지옥 파쇄기가 레일을 갈아엎으며 쫓아온다!! 전속력으로 돌파하자!"',
+      clearQuote: '영혼석 파쇄 라인을 완주해 흑요석 모루 회랑에 도착했습니다!',
+      enemiesPool: ['clockwork_saw', 'slag_bomber']
     },
     {
-      globalId: 23, worldId: 4, stageNum: 5, name: '흑요석 모루의 회랑', theme: 'hellforge', bgKey: 'bg_world4_forge', bgm: 'world4_forge',
-      mechanic: 'hellforge', mechanicHint: '고온 증기 & 회전 톱날 돌파 · 강철 심판관과 격돌!',
-      wonderType: 'berserk_giant', wonderTitle: '원더 과열 과부하!', wonderDesc: '달아오른 대장간에서 공격력 2배 하이리스크 혈투!',
+      globalId: 23, worldId: 4, stageNum: 5, stageMode: 'classic_action', name: '흑요석 모루의 회랑', theme: 'hellforge', bgKey: 'bg_world4_forge', bgm: 'world4_forge',
+      mechanic: 'hellforge', mechanicHint: '대장간 골렘 지면 충격파 점프 회피 & 강철 심판관 격돌!',
+      wonderType: 'berserk_giant', wonderTitle: '원더 과열 과부하!', wonderDesc: '달아오른 대장간에서 강철 심판관 불카누스를 정화하라!',
       introQuote: '강철 심판관 불카누스: "미숙한 강철은 용광로에 녹아 사라질 뿐이다!"',
       clearQuote: '불카누스를 정화해 용광로 미니펫 「스파크」가 합류했습니다!',
+      enemiesPool: ['forge_golem', 'slag_bomber', 'clockwork_saw'],
       bossType: 'morgoth', bossName: '강철 심판관 불카누스 (VULCANUS)', bossMaxHp: 300, bossPhases: 2, rewardPet: 'spark'
     },
     {
-      globalId: 24, worldId: 4, stageNum: 6, name: '지옥 대장장이 헤파이스토', theme: 'hellforge', bgKey: 'bg_world4_forge', bgm: 'world4_forge',
-      mechanic: 'hellforge', mechanicHint: '모루 충격파 퍼펙트 패리 → 과열된 해머가 박혔을 때 태엽 코어 극딜!',
-      wonderType: 'berserk_giant', wonderTitle: '원더 지옥 대장간 붕괴!', wonderDesc: '회전하는 거대 톱니 위에서 헤파이스토와 최후의 일기토!',
+      globalId: 24, worldId: 4, stageNum: 6, stageMode: 'sky_platformer', name: '지옥 대장장이 헤파이스토', theme: 'hellforge', bgKey: 'bg_world4_forge', bgm: 'world4_forge',
+      mechanic: 'hellforge', mechanicHint: '용암 위 움직이는 톱니 발판 돌파 → 헤파이스토 3페이즈 진보스전!',
+      wonderType: 'berserk_giant', wonderTitle: '원더 지옥 대장간 붕괴!', wonderDesc: '회전하는 톱니 위에서 헤파이스토와 최후의 일기토!',
       introQuote: '지옥 대장장이 헤파이스토: "오호, 고도가 벼린 검인가? 내 지옥 모루 위에서 산산조각 내주마!!"',
       clearQuote: '헤파이스토를 쓰러뜨리고 「지옥의 모루핵」을 손에 넣었습니다!',
+      enemiesPool: ['clockwork_saw', 'forge_golem'],
       bossType: 'malakor', bossSpriteKey: 'boss_hephaisto', bossName: '지옥 대장장이 헤파이스토 (HEPHAISTO)', bossMaxHp: 380, bossPhases: 3, isFinalBoss: true
     },
 
-    // === WORLD 5: 서리빛 망자의 설원 (6 STAGES) ===
+    // === WORLD 5: 서리빛 망자의 설원 (빙하 낙하 · 눈사태 추격 · 오로라 점멸 점프 · 서리룡 슈팅!) ===
     {
-      globalId: 25, worldId: 5, stageNum: 1, name: '눈보라의 묘지 언덕', theme: 'frost_necropolis', bgKey: 'bg_world5_frost', bgm: 'world5_frost',
-      mechanic: 'frost_ice', mechanicHint: '공격/가드 0.05초 즉시 브레이크 + 동결 링 원탭 「저스트 해빙 패리」!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 오로라의 인도!', wonderDesc: '밤하늘 오로라가 무지갯빛 얼음 다리로 실체화됩니다!',
-      introQuote: '노팡: "뼈까지 시린 눈보라... 하지만 공격과 패리로 열기를 유지하면 얼어붙지 않아!"',
-      clearQuote: '눈보라 언덕을 넘어 빙하 대성당 지하로 진입합니다!'
+      globalId: 25, worldId: 5, stageNum: 1, stageMode: 'classic_action', name: '눈보라의 묘지 언덕', theme: 'frost_necropolis', bgKey: 'bg_world5_frost', bgm: 'world5_frost',
+      mechanic: 'frost_ice', mechanicHint: '벽을 통과하는 서리 망령 & 고드름 투척병 돌파 · 저스트 해빙 패리!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 오로라의 인도!', wonderDesc: '성화의 열기로 서리 망령을 베어내며 설원을 돌파하세요!',
+      introQuote: '노팡: "벽을 통과해 다가오는 서리 망령이야! 방심하지 말고 베어내자!"',
+      clearQuote: '눈보라 언덕을 넘어 빙하 대성당 지하 크레바스로 내려갑니다!',
+      enemiesPool: ['frost_wraith', 'ice_bomber', 'shield_templar']
     },
     {
-      globalId: 26, worldId: 5, stageNum: 2, name: '빙하 대성당의 지하 동굴', theme: 'frost_necropolis', bgKey: 'bg_world5_frost', bgm: 'world5_frost',
-      mechanic: 'frost_ice', mechanicHint: '빙결 직전 가드 원탭으로 「저스트 해빙 충격파」 반격!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 빙정 반사!', wonderDesc: '수정 거울에 검기를 반사해 얼음 봉인을 파쇄하세요!',
-      introQuote: '노팡: "투명한 빙벽 너머로 고대의 망자들이 움직이고 있어!"',
-      clearQuote: '지하 동굴을 돌파해 얼어붙은 폭포에 도달했습니다!'
+      globalId: 26, worldId: 5, stageNum: 2, stageMode: 'abyss_descent', name: '빙하 대성당의 지하 동굴', theme: 'frost_necropolis', bgKey: 'bg_world5_frost', bgm: 'world5_frost',
+      mechanic: 'frost_ice', mechanicHint: '빙하 수직 크레바스 낙하! 공격(X) 체공 감속으로 얼음 가시벽 돌파!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 빙정 반사!', wonderDesc: '깊은 빙하 동굴을 공격 감속으로 정밀하게 낙하하세요!',
+      introQuote: '노팡: "끝없는 빙하 크레바스야! 검격으로 낙하를 제어하며 아래로 내려가자!"',
+      clearQuote: '지하 빙하 동굴을 돌파해 얼어붙은 폭포에 도달했습니다!',
+      enemiesPool: ['frost_wraith', 'ice_bomber']
     },
     {
-      globalId: 27, worldId: 5, stageNum: 3, name: '얼어붙은 폭포와 빙하 활강', theme: 'frost_necropolis', bgKey: 'bg_world5_frost', bgm: 'world5_frost',
-      mechanic: 'frost_ice', mechanicHint: '빙하 활강 & 공격/패리 즉시 브레이크로 정밀 타격!',
-      wonderType: 'berserk_giant', wonderTitle: '원더 눈사태 서핑!', wonderDesc: '방패 서핑으로 무너지는 눈사태 위를 질주하라!',
-      introQuote: '노팡: "눈사태가 쏟아진다! 방패를 타고 빙하 아래로 미끄러지자!"',
-      clearQuote: '눈사태를 뚫고 얼어붙은 호수의 공성 전장에 도착했습니다!'
+      globalId: 27, worldId: 5, stageNum: 3, stageMode: 'autoscroll_chase', name: '얼어붙은 폭포와 빙하 활강', theme: 'frost_necropolis', bgKey: 'bg_world5_frost', bgm: 'world5_frost',
+      mechanic: 'frost_ice', mechanicHint: '뒤쫓는 거대 눈사태 자동스크롤 추격전! 고속 활강 & 점프 돌파!',
+      wonderType: 'berserk_giant', wonderTitle: '원더 눈사태 서핑!', wonderDesc: '무너지는 눈사태를 등지고 빙하 끝까지 질주하라!',
+      introQuote: '노팡: "거대한 눈사태가 쏟아진다!! 잡히기 전에 빙하 끝까지 달려!"',
+      clearQuote: '눈사태를 뚫고 오로라가 빛나는 얼어붙은 호수에 도착했습니다!',
+      enemiesPool: ['ice_bomber', 'frost_wraith']
     },
     {
-      globalId: 28, worldId: 5, stageNum: 4, name: '★망자들의 빙결 행군★', theme: 'frost_necropolis', bgKey: 'bg_world5_frost', bgm: 'world5_frost',
-      mechanic: 'frost_ice', mechanicHint: '3연타 회오리 열기로 동결 게이지 해소 + 화로 점화!',
-      wonderType: 'berserk_giant', wonderTitle: '원더 영혼의 모닥불!', wonderDesc: '영원한 성화 오라로 빙벽과 망자들을 녹이며 돌파!',
-      introQuote: '노팡: "얼음 호수 위로 언데드 군단이 행군해 온다! 성화의 열기로 전부 녹여주마!"',
-      clearQuote: '빙결 행군을 격파하고 서리 왕관의 첨탑으로 향합니다!'
+      globalId: 28, worldId: 5, stageNum: 4, stageMode: 'sky_platformer', name: '★망자들의 빙결 행군★', theme: 'frost_necropolis', bgKey: 'bg_world5_frost', bgm: 'world5_frost',
+      mechanic: 'frost_ice', mechanicHint: '2초 주기 점멸 오로라 얼음 다리! 리듬 점프로 무바닥 호수 주파!',
+      wonderType: 'berserk_giant', wonderTitle: '원더 영혼의 모닥불!', wonderDesc: '깜빡이는 오로라 다리 위를 리듬감 있게 건너라!',
+      introQuote: '노팡: "오로라 얼음 발판이 주기적으로 사라졌다 나타나고 있어! 박자를 맞춰 뛰어!"',
+      clearQuote: '오로라 점멸 다리를 완벽히 돌파해 서리 왕관의 첨탑에 도착했습니다!',
+      enemiesPool: ['frost_wraith', 'ice_bomber']
     },
     {
-      globalId: 29, worldId: 5, stageNum: 5, name: '서리 왕관의 첨탑', theme: 'frost_necropolis', bgKey: 'bg_world5_frost', bgm: 'world5_frost',
-      mechanic: 'frost_ice', mechanicHint: '저스트 해빙 패리로 바엘의 서리 연격을 역습!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 절대영도 시간정지!', wonderDesc: '얼어붙은 탄막을 발판 삼아 첨탑 꼭대기로!',
-      introQuote: '서리 기사단장 바엘: "그 하찮은 온기도 이 영원한 겨울 앞에서는 꺼질 뿐..."',
+      globalId: 29, worldId: 5, stageNum: 5, stageMode: 'vertical_spire', name: '서리 왕관의 첨탑', theme: 'frost_necropolis', bgKey: 'bg_world5_frost', bgm: 'world5_frost',
+      mechanic: 'frost_ice', mechanicHint: '상승하는 절대영도 안개를 피해 수직 등반 → 서리 기사단장 바엘 결전!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 절대영도 돌파!', wonderDesc: '얼어붙는 안개보다 빠르게 첨탑 정상에 올라 바엘을 정화하라!',
+      introQuote: '서리 기사단장 바엘: "영원한 겨울의 안개가 네 발끝까지 차오르고 있다..."',
       clearQuote: '바엘을 정화해 얼음 불꽃 미니펫 「글라시」가 합류했습니다!',
+      enemiesPool: ['ice_bomber', 'frost_wraith'],
       bossType: 'valtor', bossName: '서리 기사단장 바엘 (BAEL)', bossMaxHp: 340, bossPhases: 2, rewardPet: 'glaci'
     },
     {
-      globalId: 30, worldId: 5, stageNum: 6, name: '사신군주 베르가르 & 빙골룡 스카르닐', theme: 'frost_necropolis', bgKey: 'bg_world5_frost', bgm: 'world5_frost',
-      mechanic: 'frost_ice', mechanicHint: '서리 낫 저스트 해빙 패리 + 빙골룡 스카르닐 3페이즈 결전!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 빙하 대성당 각성!', wonderDesc: '부유하는 첨탑에서 빙골룡의 척추를 밟고 서리 왕관을 부숴라!',
-      introQuote: '동토의 사신군주 베르가르: "일어나라 스카르닐! 이 작은 기사의 피를 영원히 얼려주마!!"',
-      clearQuote: '베르가르와 스카르닐을 격파하고 「동토의 서리왕관」을 회수했습니다!',
-      bossType: 'malakor', bossSpriteKey: 'boss_azrakal', bossName: '베르가르 & 빙골룡 스카르닐 (BERGAR)', bossMaxHp: 430, bossPhases: 3, isFinalBoss: true
+      globalId: 30, worldId: 5, stageNum: 6, stageMode: 'wyvern_shooter', name: '사신군주 베르가르 & 빙골룡 스카르닐', theme: 'frost_necropolis', bgKey: 'bg_world5_frost', bgm: 'world5_frost',
+      mechanic: 'frost_ice', mechanicHint: '와이번 탑승 서리룡 공중 추격 슈팅 최종전! 연사·배럴롤 탄막 반사!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 빙하 천공 결전!', wonderDesc: '폭풍 와이번을 타고 빙골룡 스카르닐을 공중 격추하라!',
+      introQuote: '동토의 사신군주 베르가르: "일어나라 스카르닐! 하늘에서 이 작은 기사를 얼려주마!!"',
+      clearQuote: '베르가르와 빙골룡 스카르닐을 격추하고 「동토의 서리왕관」을 회수했습니다!',
+      enemiesPool: ['frost_wraith', 'ice_bomber', 'storm_wyvern'],
+      bossType: 'malakor', bossSpriteKey: 'boss_azrakal', bossName: '베르가르 & 빙골룡 스카르닐 (BERGAR)', bossMaxHp: 420, bossPhases: 3, isFinalBoss: true
     },
 
-    // === WORLD 6: 공허의 성좌 성채 (6 STAGES) ===
+    // === WORLD 6: 공허의 성좌 성채 (중력 반전 · 점프 위상 블록 · 우주 슈팅 · 심연 낙하 피날레!) ===
     {
-      globalId: 31, worldId: 6, stageNum: 1, name: '반전된 흑요석 성문', theme: 'astral_void', bgKey: 'bg_world6_void', bgm: 'world6_void',
-      mechanic: 'gravity_void', mechanicHint: '화면 기준 좌/우 유지 직관적 중력장 + 0.3초 무적 보정!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 성좌 연결!', wonderDesc: '우주의 별자리 선이 빛나는 발판으로 이어집니다!',
-      introQuote: '노팡: "모든 차원의 끝, 공허의 성좌 성채... 이제 개기일식을 완전히 끝낼 시간이다!"',
-      clearQuote: '반전된 성문을 넘어 차원 균열의 미궁으로 들어섭니다!'
+      globalId: 31, worldId: 6, stageNum: 1, stageMode: 'gravity_flip_puzzle', name: '반전된 흑요석 성문', theme: 'astral_void', bgKey: 'bg_world6_void', bgm: 'world6_void',
+      mechanic: 'gravity_void', mechanicHint: '중력 반전 게이트로 바닥↔천장 보행! 점프 시 적/청 위상 발판 전환!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 성좌 연결!', wonderDesc: '천장과 바닥을 뒤집으며 공허 점멸자를 돌파하라!',
+      introQuote: '노팡: "보라색 차원문을 통과하니 천장이 바닥이 되었어! 좌우 방향은 그대로니 돌파할 수 있어!"',
+      clearQuote: '반전된 성문을 넘어 차원 균열의 미궁으로 들어섭니다!',
+      enemiesPool: ['void_blinker', 'astral_orbiter']
     },
     {
-      globalId: 32, worldId: 6, stageNum: 2, name: '차원 균열의 미궁', theme: 'astral_void', bgKey: 'bg_world6_void', bgm: 'world6_void',
-      mechanic: 'gravity_void', mechanicHint: '포탈 운동량 점프 & 적 탄막 퍼펙트 패리 반사!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 차원 중첩!', wonderDesc: '두 차원의 발판을 오가며 공허 추적자를 베어라!',
-      introQuote: '노팡: "공간이 찢어져 있어... 반사 신경으로 차원 틈새를 돌파하자!"',
-      clearQuote: '차원 미궁을 통과해 망각의 도서관에 도착했습니다!'
+      globalId: 32, worldId: 6, stageNum: 2, stageMode: 'sky_platformer', name: '차원 균열의 미궁', theme: 'astral_void', bgKey: 'bg_world6_void', bgm: 'world6_void',
+      mechanic: 'gravity_void', mechanicHint: '점프할 때마다 적/청 성좌 발판이 전환되는 On-Off 점프 미궁!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 차원 중첩!', wonderDesc: '점프 박자에 맞춰 두 차원의 발판을 오가며 미궁을 돌파하라!',
+      introQuote: '노팡: "뛸 때마다 붉은 발판과 푸른 발판이 번갈아 실체화돼! 완벽한 점프로 건너겠어!"',
+      clearQuote: '차원 미궁을 통과해 망각의 우주 도서관에 도착했습니다!',
+      enemiesPool: ['void_blinker', 'astral_orbiter']
     },
     {
-      globalId: 33, worldId: 6, stageNum: 3, name: '망각의 도서관 (융합 I)', theme: 'astral_void', bgKey: 'bg_world6_void', bgm: 'world6_void',
-      mechanic: 'gravity_void', mechanicHint: '창공 기류 + 심해 부력 + 공허 중력장 입체 공중전!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 무중력 성운!', wonderDesc: '360도 무중력 추진으로 성채 외벽을 돌파하라!',
-      introQuote: '노팡: "지금까지 헤쳐 온 하늘과 바다의 힘이 여기서 하나로 섞여 있어!"',
-      clearQuote: '망각의 도서관을 지나 파멸의 시계성좌로 향합니다!'
+      globalId: 33, worldId: 6, stageNum: 3, stageMode: 'wyvern_shooter', name: '망각의 도서관 (우주 슈팅)', theme: 'astral_void', bgKey: 'bg_world6_void', bgm: 'world6_void',
+      mechanic: 'gravity_void', mechanicHint: '성좌 와이번 탑승 우주 탄막 슈팅! 배럴롤 패리로 별빛 탄막 반사!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 무중력 성운!', wonderDesc: '우주 성운을 가르며 성좌 수호자 편대를 격추하라!',
+      introQuote: '노팡: "별자리 성운 위를 와이번으로 날아올랐어! 우주 탄막을 전부 뚫고 나가자!"',
+      clearQuote: '망각의 도서관을 지나 파멸의 시계성좌 심연으로 뛰어듭니다!',
+      enemiesPool: ['astral_orbiter', 'storm_wyvern', 'void_blinker']
     },
     {
-      globalId: 34, worldId: 6, stageNum: 4, name: '파멸의 시계성좌 (융합 II)', theme: 'astral_void', bgKey: 'bg_world6_void', bgm: 'world6_void',
-      mechanic: 'gravity_void', mechanicHint: '공허 톱니 + 절대영도 시간정지 고속 콤보!',
-      wonderType: 'berserk_giant', wonderTitle: '원더 시공간 역행!', wonderDesc: '무너진 다리가 시간을 되감으며 복구됩니다!',
-      introQuote: '노팡: "대장간의 톱니와 설원의 냉기까지... 모든 시련을 넘어왔으니 두렵지 않아!"',
-      clearQuote: '시계성좌를 돌파해 4대 수호자의 잔영이 기다리는 회랑에 도달했습니다!'
+      globalId: 34, worldId: 6, stageNum: 4, stageMode: 'abyss_descent', name: '파멸의 시계성좌 (심연 낙하)', theme: 'astral_void', bgKey: 'bg_world6_void', bgm: 'world6_void',
+      mechanic: 'gravity_void', mechanicHint: '차원 심연 수직 낙하! 공격(X) 체공 감속으로 시공간 함정 돌파!',
+      wonderType: 'berserk_giant', wonderTitle: '원더 시공간 역행!', wonderDesc: '검격 체공 감속으로 차원 심연 끝까지 정밀 하강하라!',
+      introQuote: '노팡: "우주의 시계탑 심연 아래로 떨어지고 있어! 공격 감속으로 빈틈을 노리자!"',
+      clearQuote: '시계성좌 심연을 돌파해 4대 수호자의 잔영이 기다리는 회랑에 도달했습니다!',
+      enemiesPool: ['void_blinker', 'clockwork_saw', 'astral_orbiter']
     },
     {
-      globalId: 35, worldId: 6, stageNum: 5, name: '★일식의 회랑: 4대 수호자의 잔영★', theme: 'astral_void', bgKey: 'bg_world6_void', bgm: 'world6_void',
-      mechanic: 'gravity_void', mechanicHint: '압축 보스 러시 + 세라피나 치유 제단 2회! 패리 5회로 마스터리 별!',
-      wonderType: 'berserk_giant', wonderTitle: '원더 성검 완전 각성!', wonderDesc: '5대 월드의 별빛이 대검에 모여 초월 검기를 발사합니다!',
-      introQuote: '세라피나 공주: "앞에 4대 영역 수호자의 잔영이 있어! 내가 제단에서 계속 치유해 줄게!"',
+      globalId: 35, worldId: 6, stageNum: 5, stageMode: 'autoscroll_chase', name: '★일식의 회랑: 4대 수호자의 잔영★', theme: 'astral_void', bgKey: 'bg_world6_void', bgm: 'world6_void',
+      mechanic: 'gravity_void', mechanicHint: '붕괴하는 성좌 회랑 고속 추격 돌파 → 4대 수호자 잔영 결전!',
+      wonderType: 'berserk_giant', wonderTitle: '원더 성검 완전 각성!', wonderDesc: '붕괴하는 공허의 벽을 따돌리고 최후의 왕좌 앞을 뚫어라!',
+      introQuote: '세라피나 공주: "회랑이 뒤에서 무너지고 있어! 끝까지 달려 잔영을 정화해 줘!"',
       clearQuote: '모든 잔영을 물리치고 개기일식의 심장, 최후의 왕좌 앞에 섰습니다!',
+      enemiesPool: ['void_blinker', 'astral_orbiter', 'forge_golem'],
       bossType: 'lunaris', bossName: '4대 수호자의 공허 잔영 (ECHOES)', bossMaxHp: 390, bossPhases: 3
     },
     {
-      globalId: 36, worldId: 6, stageNum: 6, name: '개기일식의 창조주: 아스트랄 에클립스', theme: 'astral_void', bgKey: 'bg_world6_void', bgm: 'world6_void',
-      mechanic: 'gravity_void', mechanicHint: '세라피나 여명 방어막 + 미니펫 7인방 총출동 최종 4페이즈 대서사시!',
-      wonderType: 'eclipse_ascension', wonderTitle: '원더 여명의 기적 (DAWNBREAK)!', wonderDesc: '모은 모든 별빛과 7인방 미니펫의 힘으로 초월 여명 회오리를 날려 개기일식을 갈라라!',
+      globalId: 36, worldId: 6, stageNum: 6, stageMode: 'gravity_flip_puzzle', name: '개기일식의 창조주: 아스트랄 에클립스', theme: 'astral_void', bgKey: 'bg_world6_void', bgm: 'world6_void',
+      mechanic: 'gravity_void', mechanicHint: '중력 반전 회랑 돌파 + 세라피나 여명 방어막 & 7미니펫 총출동 최종전!',
+      wonderType: 'eclipse_ascension', wonderTitle: '원더 여명의 기적 (DAWNBREAK)!', wonderDesc: '모은 모든 별빛과 7인방 미니펫의 힘으로 개기일식을 갈라라!',
       introQuote: '아스트랄 에클립스: "작은 흑기사여... 네가 모은 별빛 따위로 영원한 개기일식을 가를 수 있겠느냐!!"',
       clearQuote: '세라피나 공주와 7인의 수호자, 그리고 노팡이 마침내 영원한 새벽을 되찾았습니다!!',
+      enemiesPool: ['void_blinker', 'astral_orbiter'],
       bossType: 'malakor', bossSpriteKey: 'boss_astral', bossName: '개기일식의 창조주 아스트랄 에클립스', bossMaxHp: 520, bossPhases: 3, isFinalBoss: true
     }
   ];

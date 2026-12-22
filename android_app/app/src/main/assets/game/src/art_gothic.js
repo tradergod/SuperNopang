@@ -1558,6 +1558,208 @@
       ctx.lineWidth = 2;
       ctx.strokeRect(2, 2, W - 4, H - 4);
     }
+
+    // === 12 NEW WORLD-SPECIFIC ENEMY RENDERERS (v1.0.0 — 5 NANO BANANA SPRITES + DARK GOTHIC PROCEDURAL) ===
+    renderCustomEnemy(ctx, e, time, images = null) {
+      const cx = e.x + e.w / 2;
+      const cy = e.y + e.h / 2;
+      const dir = e.facing >= 0 ? 1 : -1;
+      const bob = Math.sin(time * 5 + (e.seed || 0)) * 3;
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (e.hurtTimer > 0) ctx.filter = 'brightness(2.6)';
+
+      // 1) Nano Banana PNG-backed World Elites with Live State Overlays
+      const sprKey = 'enemy_' + e.type;
+      const spr = images && images[sprKey];
+      if (spr) {
+        ctx.save();
+        if (e.type === 'abyss_jelly') {
+          ctx.translate(0, bob * 1.6);
+          if (e.shockActive) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = '#5ceeff';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, e.w * 0.68 + Math.sin(time * 32) * 4, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(92, 238, 255, 0.24)';
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.drawImage(spr, -e.w * 0.62, -e.h * 0.62, e.w * 1.24, e.h * 1.24);
+        } else if (e.type === 'void_blinker') {
+          if (e.blinkTelegraph > 0) {
+            ctx.globalAlpha = 0.45 + 0.45 * Math.sin(time * 36);
+            ctx.strokeStyle = '#e879f9';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.ellipse(0, 0, e.w * 0.72, e.h * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+          }
+          ctx.scale(dir, 1);
+          ctx.drawImage(spr, -e.w * 0.62, -e.h * 0.62 + bob, e.w * 1.24, e.h * 1.24);
+        } else if (e.type === 'shield_templar') {
+          ctx.scale(dir, 1);
+          ctx.drawImage(spr, -e.w * 0.62, -e.h * 0.62, e.w * 1.24, e.h * 1.24);
+          // Front gold-crimson tower shield gleam (clear visual cue that frontal slash is blocked!)
+          ctx.strokeStyle = '#ffd86b';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(e.w * 0.42, -e.h * 0.36);
+          ctx.lineTo(e.w * 0.48, e.h * 0.36);
+          ctx.stroke();
+        } else if (e.type === 'storm_wyvern') {
+          const flap = 1 + Math.sin(time * 11 + (e.seed || 0)) * 0.06;
+          ctx.scale(dir * flap, 2 - flap);
+          ctx.drawImage(spr, -e.w * 0.68, -e.h * 0.66 + bob, e.w * 1.36, e.h * 1.32);
+        } else {
+          // forge_golem
+          const stomp = e.attackWindup > 0 ? -6 : 0;
+          ctx.scale(dir, 1);
+          ctx.drawImage(spr, -e.w * 0.64, -e.h * 0.64 + stomp, e.w * 1.28, e.h * 1.28);
+          if (e.attackWindup > 0) {
+            ctx.strokeStyle = '#ff9c3b';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(0, 0, e.w * 0.66, 0, Math.PI * 2); ctx.stroke();
+          }
+        }
+        ctx.restore();
+        ctx.restore();
+        return true;
+      }
+
+      // 2) High-Craft Dark Gothic Procedural Renderers for Remaining 10 World Archetypes
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = '#120816';
+      if (e.type === 'blood_bat') {
+        const wing = Math.sin(time * 16 + (e.seed || 0)) * 16;
+        ctx.fillStyle = '#581028';
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.quadraticCurveTo(-22, -26 + wing, -34, -4 + wing);
+        ctx.lineTo(-14, 10); ctx.lineTo(0, 12); ctx.lineTo(14, 10);
+        ctx.lineTo(34, -4 + wing); ctx.quadraticCurveTo(22, -26 + wing, 0, -6);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#240b18';
+        ctx.beginPath(); ctx.ellipse(0, 0, 11, 13, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ff2a4b';
+        ctx.beginPath(); ctx.arc(-4, -3, 2.4, 0, Math.PI * 2); ctx.arc(4, -3, 2.4, 0, Math.PI * 2); ctx.fill();
+      } else if (e.type === 'thunder_turret') {
+        // Floating Obsidian Storm Pylon with crackling lightning core
+        ctx.fillStyle = '#1f2937';
+        ctx.beginPath();
+        ctx.moveTo(0, -28); ctx.lineTo(18, -6); ctx.lineTo(14, 24); ctx.lineTo(-14, 24); ctx.lineTo(-18, -6);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#7ef2ff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, -2, 10 + Math.sin(time * 12) * 2, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = e.chargeTimer > 0.65 ? '#fef08a' : '#38bdf8';
+        ctx.beginPath(); ctx.arc(0, -2, 6, 0, Math.PI * 2); ctx.fill();
+      } else if (e.type === 'sky_lancer') {
+        ctx.scale(dir, 1);
+        const tilt = e.lungeTimer > 0 ? 0.45 : Math.sin(time * 6) * 0.1;
+        ctx.rotate(tilt);
+        // Storm Valkyrie silhouette + crackling silver lance
+        ctx.fillStyle = '#334155';
+        ctx.beginPath(); ctx.ellipse(0, 0, 16, 20, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath(); ctx.moveTo(-10, -4); ctx.lineTo(-34, -22); ctx.lineTo(-22, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#7ef2ff';
+        ctx.beginPath(); ctx.moveTo(8, 2); ctx.lineTo(44, -2); ctx.lineTo(8, 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+        if (e.telegraphTimer > 0) {
+          ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(44, 0); ctx.lineTo(110, 48); ctx.stroke();
+        }
+      } else if (e.type === 'blood_angler') {
+        ctx.scale(dir, 1);
+        ctx.fillStyle = '#3b0c1e';
+        ctx.beginPath(); ctx.ellipse(-2, 2, 24, 18, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Tail fin
+        ctx.beginPath(); ctx.moveTo(-22, 2); ctx.lineTo(-38, -14); ctx.lineTo(-34, 16); ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Glowing blood lure stalk
+        ctx.strokeStyle = '#fda4af'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(6, -12); ctx.quadraticCurveTo(22, -32, 30, -14); ctx.stroke();
+        ctx.fillStyle = '#ff3864';
+        ctx.beginPath(); ctx.arc(30, -12, 5 + Math.sin(time * 10) * 1.5, 0, Math.PI * 2); ctx.fill();
+        // Jagged fangs
+        ctx.fillStyle = '#f8fafc';
+        for (let i = 0; i < 4; i++) {
+          ctx.beginPath(); ctx.moveTo(10 + i * 3, 6); ctx.lineTo(12 + i * 3, 14); ctx.lineTo(15 + i * 3, 6); ctx.fill();
+        }
+      } else if (e.type === 'coral_spitter') {
+        ctx.fillStyle = '#4c1d3d';
+        ctx.beginPath();
+        ctx.moveTo(-20, 22); ctx.quadraticCurveTo(-24, -18, 0, -24); ctx.quadraticCurveTo(24, -18, 20, 22);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath(); ctx.arc(0, -14, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.arc(-6, -2, 3, 0, Math.PI * 2); ctx.arc(6, -2, 3, 0, Math.PI * 2); ctx.fill();
+      } else if (e.type === 'clockwork_saw') {
+        // Spinning Hellforge Buzzsaw Blade!
+        ctx.rotate(time * (e.reversed ? -18 : 14) * dir);
+        const teeth = 10, rOut = 26, rIn = 18;
+        ctx.fillStyle = e.reversed ? '#fde047' : '#cbd5e1';
+        ctx.beginPath();
+        for (let i = 0; i < teeth * 2; i++) {
+          const a = (i / (teeth * 2)) * Math.PI * 2;
+          const r = i % 2 === 0 ? rOut : rIn;
+          if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = e.reversed ? '#38bdf8' : '#ea580c';
+        ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (e.type === 'slag_bomber') {
+        ctx.scale(dir, 1);
+        ctx.fillStyle = '#431407';
+        ctx.beginPath(); ctx.arc(0, 4, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath(); ctx.arc(0, -14, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.arc(6, 0, 3.5, 0, Math.PI * 2); ctx.fill();
+      } else if (e.type === 'frost_wraith') {
+        ctx.globalAlpha = 0.84;
+        ctx.translate(0, bob);
+        const wg = ctx.createLinearGradient(0, -26, 0, 26);
+        wg.addColorStop(0, '#bae6fd'); wg.addColorStop(1, '#1e3a8a');
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.moveTo(0, -26); ctx.quadraticCurveTo(22, -10, 18, 22);
+        ctx.lineTo(6, 14); ctx.lineTo(0, 26); ctx.lineTo(-6, 14); ctx.lineTo(-18, 22);
+        ctx.quadraticCurveTo(-22, -10, 0, -26); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(-6, -6, 3.2, 0, Math.PI * 2); ctx.arc(6, -6, 3.2, 0, Math.PI * 2); ctx.fill();
+      } else if (e.type === 'ice_bomber') {
+        ctx.translate(0, bob);
+        ctx.fillStyle = '#0c4a6e';
+        ctx.beginPath(); ctx.ellipse(0, -4, 24, 14, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Hanging icicle payload underneath
+        ctx.fillStyle = '#7ef2ff';
+        ctx.beginPath(); ctx.moveTo(-6, 8); ctx.lineTo(0, 28); ctx.lineTo(6, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath(); ctx.arc(dir * 8, -5, 3, 0, Math.PI * 2); ctx.fill();
+      } else if (e.type === 'astral_orbiter') {
+        ctx.translate(0, bob);
+        ctx.fillStyle = '#3b0764';
+        ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f0abfc';
+        ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
+        // 2 Orbiting Void Shield Orbs
+        for (let k = 0; k < 2; k++) {
+          const a = time * 3.8 + k * Math.PI;
+          const ox = Math.cos(a) * 34, oy = Math.sin(a) * 34;
+          ctx.fillStyle = '#c084fc';
+          ctx.beginPath(); ctx.arc(ox, oy, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+      } else {
+        ctx.restore();
+        return false;
+      }
+
+      ctx.restore();
+      return true;
+    }
   }
 
   window.NopangGothicArt = NopangGothicArt;

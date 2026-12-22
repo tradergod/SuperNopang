@@ -766,6 +766,13 @@
       #cutscene-portrait-canvas { width: 68px; height: 68px; }
       #cutscene-text { font-size: 13px; }
     }
+    .ow-mode-pill {
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 1px 7px; margin-left: 6px; border-radius: 999px;
+      border: 1px solid #ffd86b; background: rgba(16, 10, 28, 0.86);
+      font-size: 11px; font-weight: 800; vertical-align: middle;
+    }
+    .ow-mode-pill.sm { font-size: 10px; padding: 1px 6px; margin-left: 4px; }
   </style>
 </head>
 <body>
@@ -901,7 +908,7 @@
     <!-- TITLE SCREEN (v0.8.0 CLEAN HERO CTA · MAX 3 TOP UTILITY ITEMS · UNOBSTRUCTED CENTER ART) -->
     <div id="overlay-title" class="overlay">
       <div class="title-top-bar">
-        <button class="title-util-btn" id="app-version-badge" title="업데이트 확인" onclick="window.game && window.game.handleVersionBadgeTap()">v0.9.5</button>
+        <button class="title-util-btn" id="app-version-badge" title="업데이트 확인" onclick="window.game && window.game.handleVersionBadgeTap()">v1.0.0</button>
         <div class="title-top-right">
           <button class="title-util-btn" id="btn-replay-prologue" title="이야기 다시 보기" onclick="window.game && window.game.replayPrologue()">📖 <span data-i18n="titleScreen.replayPrologue">이야기</span></button>
           <button class="title-util-btn pulse-hint" id="btn-bgm-status" onclick="window.game && window.game.toggleTitleAudio()">🔇 소리</button>
@@ -1081,6 +1088,7 @@
   <script src="src/art_gothic.js"></script>
   <script src="src/levels.js"></script>
   <script src="src/worlds_expansion.js"></script>
+  <script src="src/stage_modes.js"></script>
   <script src="src/vfx.js"></script>
   <script src="src/parallax.js"></script>
   <script src="src/cinematic.js"></script>

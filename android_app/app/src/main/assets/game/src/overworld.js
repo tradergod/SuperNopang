@@ -676,6 +676,12 @@
         const starStr = `${s1 ? '★' : '☆'}${s2 ? '★' : '☆'}${s3 ? '★' : '☆'}`;
         const skulls = '☠'.repeat(activeNode.diff || 2);
         const eqBadge = this.getEquippedBadge();
+        const modeMeta = (window.NOPANG_STAGE_MODES && selStage.stageMode)
+          ? window.NOPANG_STAGE_MODES.STAGE_MODE_META[selStage.stageMode]
+          : null;
+        const modePillHtml = modeMeta
+          ? `<span class="ow-mode-pill" style="border-color:${modeMeta.color};color:${modeMeta.color};">${modeMeta.icon} ${modeMeta.label}</span>`
+          : '';
 
         panel.innerHTML = `
           <div class="ow-head">
@@ -689,7 +695,7 @@
           ${lockBanner}
           <div class="ow-course-preview ${selStage.isFinalWorldBoss ? 'boss-card' : ''}">
             <div class="ow-cp-top">
-              <span class="ow-cp-code">${selStage.code} · ${activeNode.tag}</span>
+              <span class="ow-cp-code">${selStage.code} · ${activeNode.tag} ${modePillHtml}</span>
               <span class="ow-cp-diff" title="난이도">${skulls}</span>
             </div>
             <div class="ow-cp-name">${selStage.isFinalWorldBoss ? '👑 ' : ''}${selStage.name}</div>
@@ -714,6 +720,10 @@
         const [s1, s2, s3] = wp.getStageStars(st.code);
         const starStr = `${s1 ? '★' : '☆'}${s2 ? '★' : '☆'}${s3 ? '★' : '☆'}`;
         const isSel = idx === this.selectedStageIdx;
+        const mMeta = (window.NOPANG_STAGE_MODES && st.stageMode)
+          ? window.NOPANG_STAGE_MODES.STAGE_MODE_META[st.stageMode]
+          : null;
+        const mPill = mMeta ? `<span class="ow-mode-pill sm" style="border-color:${mMeta.color};color:${mMeta.color};">${mMeta.icon} ${mMeta.label}</span>` : '';
         return `
           <button type="button" class="ow-stage-card ${st.isFinalWorldBoss ? 'boss-card' : ''} ${isSel ? 'selected' : ''}"
             onclick="window.game.overworld.selectStage(${idx})"
@@ -722,7 +732,7 @@
               <span class="ow-st-code">${isSel ? '▶ ' : ''}${st.code}${st.isFinalWorldBoss ? ' · ' + tr('overworld.bossTag') : ''}</span>
               <span class="ow-st-stars">${starStr}</span>
             </div>
-            <div class="ow-st-name">${st.name}</div>
+            <div class="ow-st-name">${st.name} ${mPill}</div>
             <div class="ow-st-hint">${st.mechanicHint || st.subtitle || ''}</div>
           </button>`;
       }).join('');
