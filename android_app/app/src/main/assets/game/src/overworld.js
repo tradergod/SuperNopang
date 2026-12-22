@@ -15,7 +15,7 @@
     [0, 6], [0, 1], [6, 2], [6, 1], [1, 3], [2, 3], [3, 4], [3, 5], [4, 5]
   ];
 
-  // Exact painted landmark coordinates on diablo_worldmap_w1.jpg (1280x720) and biome-tuned layouts for W2~W6
+  // Exact painted landmark coordinates on diablo_worldmap_w1..w6.jpg (1280x720)
   const REALM_LAYOUTS = {
     1: [
       { x: 255, y: 512, diff: 1, tag: '성문 입구' },
@@ -26,14 +26,50 @@
       { x: 1115, y: 425, diff: 5, tag: '우두머리 성채', isBoss: true },
       { x: 448, y: 398, diff: 0, tag: '고대 룬 성소', isShrine: true }
     ],
-    default: [
-      { x: 185, y: 470, diff: 2, tag: '영역 입구' },
-      { x: 560, y: 555, diff: 3, tag: '하단 분기' },
-      { x: 525, y: 215, diff: 3, tag: '상단 분기' },
-      { x: 760, y: 380, diff: 4, tag: '중앙 교차로' },
-      { x: 945, y: 215, diff: 4, tag: '심층 시련' },
-      { x: 1105, y: 430, diff: 5, tag: '우두머리 성채', isBoss: true },
-      { x: 375, y: 365, diff: 0, tag: '고대 룬 성소', isShrine: true }
+    2: [
+      { x: 204, y: 512, diff: 2, tag: '하늘 성문' },
+      { x: 562, y: 540, diff: 3, tag: '하단 분기 · 벼락 첨탑' },
+      { x: 618, y: 250, diff: 3, tag: '상단 분기 · 비룡 둥지' },
+      { x: 780, y: 366, diff: 4, tag: '구름 교차로' },
+      { x: 895, y: 224, diff: 4, tag: '폭풍 감시탑' },
+      { x: 1085, y: 425, diff: 5, tag: '용왕 성채', isBoss: true },
+      { x: 405, y: 336, diff: 0, tag: '고대 룬 성소', isShrine: true }
+    ],
+    3: [
+      { x: 210, y: 380, diff: 2, tag: '침몰 항구 문' },
+      { x: 530, y: 502, diff: 3, tag: '하단 분기 · 혈산호 해구' },
+      { x: 540, y: 224, diff: 3, tag: '상단 분기 · 수몰 수도원' },
+      { x: 756, y: 376, diff: 4, tag: '심해 광장 교차로' },
+      { x: 904, y: 212, diff: 4, tag: '유령 등대' },
+      { x: 1118, y: 392, diff: 5, tag: '크라켄 신전', isBoss: true },
+      { x: 380, y: 392, diff: 0, tag: '고대 룬 성소', isShrine: true }
+    ],
+    4: [
+      { x: 208, y: 578, diff: 3, tag: '강철 주조소 문' },
+      { x: 695, y: 575, diff: 4, tag: '하단 분기 · 용암 용광로' },
+      { x: 552, y: 232, diff: 4, tag: '상단 분기 · 거대 태엽관' },
+      { x: 764, y: 344, diff: 4, tag: '태엽 중앙 광장' },
+      { x: 894, y: 214, diff: 5, tag: '증기 화로 탑' },
+      { x: 1104, y: 418, diff: 5, tag: '기계 지옥 성채', isBoss: true },
+      { x: 438, y: 412, diff: 0, tag: '고대 룬 성소', isShrine: true }
+    ],
+    5: [
+      { x: 255, y: 502, diff: 3, tag: '설원 성채 입구' },
+      { x: 636, y: 630, diff: 4, tag: '하단 분기 · 빙하 납골당' },
+      { x: 518, y: 226, diff: 4, tag: '상단 분기 · 얼음 대성당' },
+      { x: 702, y: 368, diff: 4, tag: '서리 십자로' },
+      { x: 894, y: 248, diff: 5, tag: '수정 서리 첨탑' },
+      { x: 1115, y: 446, diff: 5, tag: '리치 군주 성채', isBoss: true },
+      { x: 374, y: 405, diff: 0, tag: '고대 룬 성소', isShrine: true }
+    ],
+    6: [
+      { x: 202, y: 520, diff: 4, tag: '성좌 차원문' },
+      { x: 562, y: 590, diff: 4, tag: '하단 분기 · 중력 균열' },
+      { x: 528, y: 222, diff: 4, tag: '상단 분기 · 부서진 천문대' },
+      { x: 735, y: 384, diff: 5, tag: '천구 교차로' },
+      { x: 858, y: 216, diff: 5, tag: '쌍둥이 일식 첨탑' },
+      { x: 1088, y: 368, diff: 5, tag: '공허의 일식 성채', isBoss: true },
+      { x: 386, y: 376, diff: 0, tag: '고대 룬 성소', isShrine: true }
     ]
   };
 
@@ -128,7 +164,7 @@
     }
 
     _getRealmLayout(worldId) {
-      return REALM_LAYOUTS[worldId] || REALM_LAYOUTS.default;
+      return REALM_LAYOUTS[worldId] || REALM_LAYOUTS[1];
     }
 
     _worldDisplayName(w) {
@@ -707,23 +743,18 @@
         }
       }
 
-      // 1. Painted Diablo Realm Map Background
+      // 1. Dedicated Painted Diablo Isometric Realm Map Background (Worlds 1~6)
       const bgKeys = {
         1: 'diablo_worldmap_w1',
-        2: 'bg_world2_sky',
-        3: 'bg_world3_abyss',
-        4: 'bg_world4_forge',
-        5: 'bg_world5_frost',
-        6: 'bg_world6_void'
+        2: 'diablo_worldmap_w2',
+        3: 'diablo_worldmap_w3',
+        4: 'diablo_worldmap_w4',
+        5: 'diablo_worldmap_w5',
+        6: 'diablo_worldmap_w6'
       };
       const bgImg = this.game.images && (this.game.images[bgKeys[w.id]] || this.game.images.overworld_2d_map);
       if (bgImg) {
         ctx.drawImage(bgImg, 0, 0, W, H);
-        if (w.id !== 1) {
-          // Dark gothic cartographic veil for biome maps W2~W6 so rune roads & nodes pop cleanly
-          ctx.fillStyle = 'rgba(10, 6, 16, 0.36)';
-          ctx.fillRect(0, 0, W, H);
-        }
       } else {
         ctx.fillStyle = '#0c0812';
         ctx.fillRect(0, 0, W, H);

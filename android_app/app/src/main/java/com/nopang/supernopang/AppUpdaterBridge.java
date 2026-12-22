@@ -56,7 +56,7 @@ public class AppUpdaterBridge {
             }
         } catch (Exception ignored) {
         }
-        return "0.9.1";
+        return "0.9.2";
     }
 
     @JavascriptInterface
