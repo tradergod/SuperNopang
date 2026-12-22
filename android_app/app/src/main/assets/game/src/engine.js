@@ -1359,6 +1359,10 @@
       this._stageStartGold = this.rpg.gold;
       this._stageCleared = false;
       this._goalClearTimer = 0;
+      if (this._bossClearTimer) {
+        clearTimeout(this._bossClearTimer);
+        this._bossClearTimer = null;
+      }
       this.slowMoTimer = 0;
       this.timeScale = 1.0;
       this.vfx.clear();
@@ -1837,15 +1841,33 @@
         this._renderWorldMapCanvas(document.getElementById('worldmap-canvas'));
         const sumEl = document.getElementById('worldmap-summary');
         if (sumEl) {
-          const seeds = this.rpg.wonderSeeds.filter(Boolean).length;
-          const stars = this.rpg.starShards.filter(Boolean).length;
+          const wid = (this.stage && this.stage.worldId) ? this.stage.worldId : 1;
+          const wp = this.worldProgress;
+          const worldStages = (wp && typeof wp.getWorldStages === 'function')
+            ? wp.getWorldStages(wid)
+            : STAGES.filter(s => (s.worldId || 1) === wid);
+          const worldTotalStages = worldStages.length || 6;
+          const worldClearedCount = worldStages.filter(st => {
+            const gIdx = STAGES.indexOf(st);
+            const s0 = (wp && typeof wp.getStageStars === 'function') ? !!wp.getStageStars(st.code)[0] : false;
+            return s0 || (gIdx >= 0 && !!this.rpg.stagesCleared[gIdx]);
+          }).length;
+          const worldMaxStars = worldTotalStages * 3;
+          const worldStars = (wp && typeof wp.getWorldStarCount === 'function')
+            ? wp.getWorldStarCount(wid)
+            : worldClearedCount;
+          const totalMaxStars = STAGES.length * 3;
+          const totalStars = (wp && typeof wp.getTotalStarCount === 'function')
+            ? wp.getTotalStarCount()
+            : this.rpg.stagesCleared.filter(Boolean).length;
           const petsStr = this.rpg.pets.length
-            ? this.rpg.pets.map(p => STORY.PET_INFO[p].name).join(' · ')
+            ? this.rpg.pets.map(p => (STORY.PET_INFO[p] ? STORY.PET_INFO[p].name : p)).join(' · ')
             : '아직 없음 (보스 정화 시 영입)';
           sumEl.innerHTML = `
             <span>📍 현재 위치: <b style="color:#38f5ff">${this.stage.code} ${this.stage.name}</b></span>
+            <span>🗺️ ${wid}세계 진행: <b style="color:#ffd86b">${worldClearedCount}/${worldTotalStages} 스테이지 · ★ ${worldStars}/${worldMaxStars}</b></span>
+            <span>🌟 전체 누적 별: <b style="color:#ffe066">★ ${totalStars}/${totalMaxStars}</b></span>
             <span>🐾 정화 수호자: <b style="color:#ffd86b">${petsStr}</b></span>
-            <span>🌟 시드 ${seeds}/4 · ✧ 은빛 별 ${stars}/4</span>
           `;
         }
         ov.classList.remove('hidden');
@@ -1866,22 +1888,73 @@
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
 
-      // 4 Campaign Nodes: S1 Cathedral (left-mid) -> S2 Catacombs (down) -> S3 Vertical Spire (steep climb up!) -> S4 Eclipse Altar (top-right + Princess!)
-      const nodes = [
-        { x: W * 0.14, y: H * 0.60, label: 'STAGE 1', name: '잿빛 대성당', sub: '발토르 → 벨리', icon: '⛪' },
-        { x: W * 0.38, y: H * 0.78, label: 'STAGE 2', name: '피의 지하묘지', sub: '모르고스 → 보니', icon: '💀' },
-        { x: W * 0.62, y: H * 0.36, label: 'STAGE 3 ▲', name: '통곡의 종탑 (종)', sub: '루나리스 → 루루', icon: '🗼' },
-        { x: W * 0.86, y: H * 0.28, label: 'FINAL STAGE', name: '일식의 혼돈 성소', sub: '말라코르 & 공주', icon: '👑' }
-      ];
+      const wid = (this.stage && this.stage.worldId) ? this.stage.worldId : 1;
+      const wp = this.worldProgress;
+      const rawStages = (wp && typeof wp.getWorldStages === 'function')
+        ? wp.getWorldStages(wid)
+        : STAGES.filter(s => (s.worldId || 1) === wid);
+      const worldStages = rawStages.length ? rawStages : STAGES.slice(0, 6);
+
+      // World Header Bar
+      const worldMeta = (window.NOPANG_WORLDS && Array.isArray(window.NOPANG_WORLDS.WORLDS))
+        ? window.NOPANG_WORLDS.WORLDS.find(w => w.id === wid)
+        : null;
+      const worldTitle = worldMeta ? `WORLD ${wid} · ${worldMeta.name}` : `WORLD ${wid}`;
+      const wStars = (wp && typeof wp.getWorldStarCount === 'function') ? wp.getWorldStarCount(wid) : 0;
+      const wMaxStars = worldStages.length * 3;
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 216, 107, 0.92)';
+      ctx.font = `bold ${H > 200 ? 13 : 11}px "Malgun Gothic", sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`🗺️ ${worldTitle}`, 14, H > 200 ? 10 : 6);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffe066';
+      ctx.fillText(`★ ${wStars} / ${wMaxStars}`, W - 14, H > 200 ? 10 : 6);
+      ctx.restore();
+
+      const count = worldStages.length;
+      const marginX = W * 0.095;
+      const spanX = W - marginX * 2;
+      const yFracs = H > 200
+        ? [0.56, 0.43, 0.58, 0.42, 0.56, 0.40]
+        : [0.54, 0.46, 0.55, 0.46, 0.54, 0.45];
+
+      const nodes = worldStages.map((st, idx) => {
+        const globalIdx = STAGES.indexOf(st);
+        const starArr = (wp && typeof wp.getStageStars === 'function')
+          ? wp.getStageStars(st.code)
+          : [globalIdx >= 0 && !!this.rpg.stagesCleared[globalIdx], false, false];
+        const starCount = starArr.filter(Boolean).length;
+        const isCurrent = this.stage ? (st.code === this.stage.code) : (globalIdx === this.stageIdx);
+        const isCleared = !!starArr[0] || (globalIdx >= 0 && !!this.rpg.stagesCleared[globalIdx]);
+        const isUnlocked = (wp && typeof wp.isStageUnlocked === 'function')
+          ? wp.isStageUnlocked(st)
+          : (isCleared || isCurrent || globalIdx <= this.stageIdx);
+        const icon = st.isFinalWorldBoss ? '👑' : (st.hasBoss ? '⚔' : (st.scrollMode === 'vertical' ? '🗼' : '🏰'));
+        const shortName = st.name && st.name.length > 8 ? st.name.slice(0, 7) + '…' : (st.name || st.code);
+        return {
+          x: marginX + (count > 1 ? (spanX * idx) / (count - 1) : spanX / 2),
+          y: H * yFracs[idx % yFracs.length],
+          code: st.code,
+          name: shortName,
+          icon,
+          starArr,
+          starCount,
+          isCurrent,
+          isCleared,
+          isUnlocked
+        };
+      });
 
       // Connecting Route Paths
       for (let i = 0; i < nodes.length - 1; i++) {
         const a = nodes[i], b = nodes[i + 1];
-        const done = this.rpg.stagesCleared[i];
+        const done = a.isCleared;
         ctx.save();
         ctx.strokeStyle = done ? '#ffd84d' : 'rgba(148, 128, 178, 0.45)';
-        ctx.lineWidth = done ? 4.5 : 3;
-        if (!done) ctx.setLineDash([7, 7]);
+        ctx.lineWidth = done ? 4 : 2.5;
+        if (!done) ctx.setLineDash([6, 6]);
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
@@ -1890,45 +1963,53 @@
       }
 
       // Draw each stage node
-      nodes.forEach((n, idx) => {
-        const isCurrent = idx === this.stageIdx;
-        const isCleared = this.rpg.stagesCleared[idx];
-        const r = H > 200 ? 26 : 19;
-
-        if (isCurrent) {
+      const r = H > 200 ? 22 : 15;
+      nodes.forEach((n) => {
+        if (n.isCurrent) {
           ctx.save();
           ctx.fillStyle = 'rgba(56, 245, 255, 0.28)';
-          ctx.beginPath(); ctx.arc(n.x, n.y, r + 12, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(n.x, n.y, r + 10, 0, Math.PI * 2); ctx.fill();
           ctx.restore();
         }
-        ctx.fillStyle = isCurrent ? '#0f3b4d' : (isCleared ? '#3b2b10' : '#1b1426');
-        ctx.strokeStyle = isCurrent ? '#38f5ff' : (isCleared ? '#ffd84d' : '#715b8c');
-        ctx.lineWidth = isCurrent ? 3.5 : 2.5;
+        ctx.fillStyle = n.isCurrent ? '#0f3b4d' : (n.isCleared ? '#3b2b10' : (n.isUnlocked ? '#1b1426' : '#120d1a'));
+        ctx.strokeStyle = n.isCurrent ? '#38f5ff' : (n.isCleared ? '#ffd84d' : (n.isUnlocked ? '#715b8c' : '#423556'));
+        ctx.lineWidth = n.isCurrent ? 3.5 : 2.2;
         ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = `${H > 200 ? 20 : 14}px sans-serif`;
+        ctx.fillStyle = n.isUnlocked || n.isCurrent || n.isCleared ? '#f8fafc' : '#7b6b94';
+        ctx.font = `${H > 200 ? 18 : 13}px sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(n.icon, n.x, n.y + 1);
 
         ctx.textBaseline = 'alphabetic';
-        ctx.fillStyle = isCurrent ? '#7ef2ff' : (isCleared ? '#ffd84d' : '#cfc2e0');
-        ctx.font = `bold ${H > 200 ? 12 : 10}px "Malgun Gothic", sans-serif`;
-        ctx.fillText(n.name, n.x, n.y + r + 15);
+        ctx.fillStyle = n.isCurrent ? '#7ef2ff' : (n.isCleared ? '#ffd84d' : '#cfc2e0');
+        ctx.font = `bold ${H > 200 ? 11.5 : 10}px "Malgun Gothic", sans-serif`;
+        ctx.fillText(n.code, n.x, n.y + r + (H > 200 ? 15 : 12));
+
+        const starStr = n.starArr.map(ok => ok ? '★' : '☆').join('');
+        ctx.fillStyle = n.starCount > 0 ? '#ffe066' : '#6e5e87';
+        ctx.font = `${H > 200 ? 11.5 : 9.5}px sans-serif`;
+        ctx.fillText(starStr, n.x, n.y + r + (H > 200 ? 29 : 23));
+
         if (H > 200) {
           ctx.fillStyle = '#a89bc2';
-          ctx.font = '11px "Malgun Gothic", sans-serif';
-          ctx.fillText(n.sub, n.x, n.y + r + 30);
+          ctx.font = '10px "Malgun Gothic", sans-serif';
+          ctx.fillText(n.name, n.x, n.y + r + 43);
         }
-        if (isCurrent) {
+
+        if (n.isCurrent) {
           ctx.fillStyle = '#38f5ff';
-          ctx.font = '900 10.5px "Malgun Gothic", sans-serif';
-          ctx.fillText('▼ NOW HERE', n.x, n.y - r - 8);
-        } else if (isCleared) {
+          ctx.font = `900 ${H > 200 ? 10.5 : 9}px "Malgun Gothic", sans-serif`;
+          ctx.fillText('▼ NOW HERE', n.x, n.y - r - (H > 200 ? 8 : 5));
+        } else if (n.isCleared) {
           ctx.fillStyle = '#ffd84d';
-          ctx.font = '900 10px "Malgun Gothic", sans-serif';
-          ctx.fillText('✓ 정화 완료', n.x, n.y - r - 7);
+          ctx.font = `900 ${H > 200 ? 10 : 8.5}px "Malgun Gothic", sans-serif`;
+          ctx.fillText(`✓ ${n.starCount}★`, n.x, n.y - r - (H > 200 ? 7 : 5));
+        } else if (!n.isUnlocked) {
+          ctx.fillStyle = '#8b7aa3';
+          ctx.font = `${H > 200 ? 10 : 8.5}px sans-serif`;
+          ctx.fillText('🔒', n.x, n.y - r - (H > 200 ? 7 : 5));
         }
       });
     }
@@ -2049,40 +2130,45 @@
 
     // === MAIN LOOP ===
     _loop(now) {
-      if (!this._lastTime) this._lastTime = now;
-      const rawDt = Math.min(0.033, Math.max(0.001, (now - this._lastTime) / 1000));
-      this._lastTime = now;
-      this.time += rawDt;
+      try {
+        if (!this._lastTime) this._lastTime = now;
+        const rawDt = Math.min(0.033, Math.max(0.001, (now - this._lastTime) / 1000));
+        this._lastTime = now;
+        this.time += rawDt;
 
-      if (this.state === 'title') {
-        this._updateTitleLive(rawDt);
-      } else if (this.state === 'overworld' && this.overworld) {
-        this.overworld.updateAndRender(rawDt, this.time);
-      } else if (this.state === 'stage_intro' && this.cinematic) {
-        this.cinematic.update(rawDt);
-      } else if (this.state === 'cutscene' && this.cutscene) {
-        this._updateCutscene(rawDt);
-      } else if (this.state === 'playing' && !this._previewFrozen) {
-        if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - rawDt);
+        if (this.state === 'title') {
+          this._updateTitleLive(rawDt);
+        } else if (this.state === 'overworld' && this.overworld) {
+          this.overworld.updateAndRender(rawDt, this.time);
+        } else if (this.state === 'stage_intro' && this.cinematic) {
+          this.cinematic.update(rawDt);
+        } else if (this.state === 'cutscene' && this.cutscene) {
+          this._updateCutscene(rawDt);
+        } else if (this.state === 'playing' && !this._previewFrozen) {
+          if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - rawDt);
 
-        if (this.hitStop > 0) {
-          this.hitStop -= rawDt;
-          this.vfx.update(rawDt * 0.25, rawDt);
-        } else {
-          if (this.slowMoTimer > 0) {
-            this.slowMoTimer -= rawDt;
-            this.timeScale = 0.22;
+          if (this.hitStop > 0) {
+            this.hitStop -= rawDt;
+            this.vfx.update(rawDt * 0.25, rawDt);
           } else {
-            this.timeScale += (1.0 - this.timeScale) * Math.min(1, rawDt * 12);
+            if (this.slowMoTimer > 0) {
+              this.slowMoTimer -= rawDt;
+              this.timeScale = 0.22;
+            } else {
+              this.timeScale += (1.0 - this.timeScale) * Math.min(1, rawDt * 12);
+            }
+            const dt = rawDt * this.timeScale;
+            this._update(dt, rawDt);
           }
-          const dt = rawDt * this.timeScale;
-          this._update(dt, rawDt);
         }
+        this._render();
+        if (this.state === 'playing') this._renderLiveMinimap();
+        this.prevKeys = { ...this.keys };
+      } catch (err) {
+        console.error('[NopangLoop]', err);
+      } finally {
+        requestAnimationFrame((t) => this._loop(t));
       }
-      this._render();
-      if (this.state === 'playing') this._renderLiveMinimap();
-      this.prevKeys = { ...this.keys };
-      requestAnimationFrame((t) => this._loop(t));
     }
 
     _updateCutscene(rawDt) {
@@ -2146,10 +2232,12 @@
         else this.bellPadTimers.set(k, t - dt);
       }
 
-      this.stageTimeLeft -= dt;
-      if (this.stageTimeLeft <= 0) {
-        this._triggerGameOver('시간 초과! 붉은 일식이 대륙을 완전히 삼켰습니다.');
-        return;
+      if (!this._stageCleared) {
+        this.stageTimeLeft -= dt;
+        if (this.stageTimeLeft <= 0) {
+          this._triggerGameOver('시간 초과! 붉은 일식이 대륙을 완전히 삼켰습니다.');
+          return;
+        }
       }
 
       for (const em of this.embers) {
@@ -2180,11 +2268,12 @@
         if (this.player.x + this.player.w >= this.stage.goalX - 24) {
           this._stageCleared = true;
           this._goalClearTimer = 0.95;
+          if (this.player) this.player.invuln = Math.max(this.player.invuln || 0, 1.8);
           this.audio.play('legendaryDrop', 0.85);
           this._spawnParticles(this.stage.goalX, this.player.y, '#ffd84d', 36, 360);
           this._spawnParticles(this.stage.goalX, this.player.y, '#7ef2ff', 28, 300);
           this.vfx.spawnPopup(this.stage.goalX, this.player.y - 36, '⚔ 정화 관문 도달!', '#ffe885', 'crit');
-          this.showBanner(`✨ ${this.stage.code} 스테이지 정화 완료!`, 1.4);
+          this._showBanner(`✨ ${this.stage.code} 스테이지 정화 완료!`, '정화의 빛이 대륙을 밝힙니다!', 1.4);
         }
       }
       if (this._stageCleared && this._goalClearTimer > 0) {
@@ -3543,8 +3632,8 @@
         const wrap = document.getElementById('stage-wrap');
         if (wrap) wrap.classList.remove('boss-active');
 
-        if (this.stage.id === 4 || this.stage.id === 36) {
-          // Stage 1-4 (Malakor) or Final World 6-6 (Astral Eclipse) -> Record stars + True Ending Cutscene!
+        if (this.stage.id === 36) {
+          // Final World 6-6 (Astral Eclipse) -> Record stars + True Ending Cutscene!
           if (this.worldProgress) {
             this.worldProgress.recordStageClear(this.stage, {
               wonderSeed: !!this.rpg.wonderSeeds[this.stageIdx],
@@ -3557,16 +3646,24 @@
           this.princessDawnTimer = 3.0;
           this.audio.play('victory', 0.9);
           this._showBanner('🌟 붉은 일식 붕괴 — 세라피나 공주 해방!', '원더 대륙에 찬란한 여명이 쏟아집니다!', 2.4);
-          setTimeout(() => this._launchTrueEndingCutscene(), 1900);
+          if (this._bossClearTimer) clearTimeout(this._bossClearTimer);
+          this._bossClearTimer = setTimeout(() => {
+            this._bossClearTimer = null;
+            if (this.state !== 'playing') return;
+            this._launchTrueEndingCutscene();
+          }, 1900);
         } else {
-          // STAGE 1~3 BOSS PURIFICATION -> MINI-PET RECRUITMENT!
+          // STAGE BOSS PURIFICATION -> MINI-PET RECRUITMENT & STAGE CLEAR!
           const petId = this.stage.rewardPet;
           if (petId && !this.rpg.pets.includes(petId)) {
             this.rpg.pets.push(petId);
             this._initMiniPets();
           }
           this.audio.playPurifyJingle(petId);
-          setTimeout(() => {
+          if (this._bossClearTimer) clearTimeout(this._bossClearTimer);
+          this._bossClearTimer = setTimeout(() => {
+            this._bossClearTimer = null;
+            if (this.state !== 'playing') return;
             const dlg = STORY.BOSS_DIALOGUES[b.type];
             if (dlg && dlg.purify) {
               this.startCutscene({
@@ -3583,6 +3680,7 @@
     }
 
     _hurtPlayer(rawDmg, ignoreInvuln = false, ignoreArmorAndBreakGuard = false) {
+      if (this._stageCleared) return;
       const p = this.player;
       if (!ignoreInvuln && p.invuln > 0) return;
 
@@ -3792,6 +3890,7 @@
     }
 
     _completeStage() {
+      this.rpg.stagesCleared[this.stageIdx] = true;
       this.state = 'stage_clear';
       this.audio.stopBgm(true);
       this.audio.play('victory', 0.8);
@@ -3923,15 +4022,18 @@
       if (title) title.textContent = rankObj.title;
       if (quote) quote.textContent = rankObj.quote;
 
+      const totalStages = STAGES.length;
+      const totalPets = Object.keys(STORY.PET_INFO).length;
       document.getElementById('victory-stats').innerHTML = `
         최종 점수: <b>${this.rpg.score.toLocaleString()} 점</b> | 최고 콤보: <b>${this.maxCombo} HIT</b><br/>
-        원더 시드: <b>${seeds} / 4 🌟</b> | 은빛 별 조각: <b>${stars} / 4 ✧</b> | 정화 수호자: <b>${this.rpg.pets.length} / 3 🐾</b><br/>
+        원더 시드: <b>${seeds} / ${totalStages} 🌟</b> | 은빛 별 조각: <b>${stars} / ${totalStages} ✧</b> | 정화 수호자: <b>${this.rpg.pets.length} / ${totalPets} 🐾</b><br/>
         최종 장비: ${this.getSword().name} · ${this.getShield().name} · ${this.getArmor().name} · ${this.getBoots().name}
       `;
       document.getElementById('overlay-victory').classList.remove('hidden');
     }
 
     _triggerGameOver(reason) {
+      if (this._stageCleared) return;
       this.state = 'gameover';
       this.rpg.deaths++;
       this.audio.startBgm('gameover', 0.4);
@@ -3945,6 +4047,10 @@
     retryFromCheckpoint() { this.loadStage(this.stageIdx, true); }
 
     returnToTitle() {
+      if (this._bossClearTimer) {
+        clearTimeout(this._bossClearTimer);
+        this._bossClearTimer = null;
+      }
       this.state = 'title';
       this._hideAllOverlays();
       const wrap = document.getElementById('stage-wrap');
