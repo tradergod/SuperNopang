@@ -1223,7 +1223,14 @@
       this.audio.unlock();
       const pending = this._pendingUnlockWorlds && this._pendingUnlockWorlds.length ? this._pendingUnlockWorlds.slice() : null;
       this._pendingUnlockWorlds = [];
-      this.overworld.open(focusWorldId, pending);
+      const realmClear = this._pendingRealmClear || null;
+      this._pendingRealmClear = null;
+      this.overworld.open(focusWorldId, pending, realmClear);
+    }
+
+    openOverworldFromStageClear() {
+      const wid = (this.stage && this.stage.worldId) ? this.stage.worldId : 1;
+      this.openOverworld(wid);
     }
 
     launchFromOverworld(stageIdx) {
@@ -1348,6 +1355,10 @@
       this.hitCombo = 0;
       this.hitComboTimer = 0;
       this.stageParryCount = 0;
+      this._stageStartScore = this.rpg.score;
+      this._stageStartGold = this.rpg.gold;
+      this._stageCleared = false;
+      this._goalClearTimer = 0;
       this.slowMoTimer = 0;
       this.timeScale = 1.0;
       this.vfx.clear();
@@ -2162,6 +2173,25 @@
           }
         } else if (this.player.x >= this.stage.bossTriggerX) {
           this._spawnBoss();
+        }
+      }
+      // Non-Boss Stage Goal Beacon Trigger (Fixes added stages 2-1..6-4 not finishing at map end!)
+      if (!this.stage.hasBoss && !this._stageCleared && this.stage.goalX) {
+        if (this.player.x + this.player.w >= this.stage.goalX - 24) {
+          this._stageCleared = true;
+          this._goalClearTimer = 0.95;
+          this.audio.play('legendaryDrop', 0.85);
+          this._spawnParticles(this.stage.goalX, this.player.y, '#ffd84d', 36, 360);
+          this._spawnParticles(this.stage.goalX, this.player.y, '#7ef2ff', 28, 300);
+          this.vfx.spawnPopup(this.stage.goalX, this.player.y - 36, '⚔ 정화 관문 도달!', '#ffe885', 'crit');
+          this.showBanner(`✨ ${this.stage.code} 스테이지 정화 완료!`, 1.4);
+        }
+      }
+      if (this._stageCleared && this._goalClearTimer > 0) {
+        this._goalClearTimer -= rawDt;
+        if (this._goalClearTimer <= 0) {
+          this._completeStage();
+          return;
         }
       }
       if (this.boss && this.boss.alive) this._updateBoss(dt);
@@ -3765,12 +3795,24 @@
       this.state = 'stage_clear';
       this.audio.stopBgm(true);
       this.audio.play('victory', 0.8);
+      const combatScore = Math.max(0, this.rpg.score - (this._stageStartScore || 0));
+      const clearBonus = 1000;
       const timeBonus = Math.round(this.stageTimeLeft * 5);
-      this.rpg.score += 1000 + timeBonus;
+      const comboBonus = (this.maxCombo || 0) * 35;
+      const goldEarned = Math.max(0, this.rpg.gold - (this._stageStartGold || 0)) + 45;
       this.rpg.gold += 45;
+
       const petInfo = this.stage.rewardPet ? STORY.PET_INFO[this.stage.rewardPet] : null;
+      let starCount = 1;
+      let sStr = '★☆☆';
       let starHtml = '';
+      let unlockMsg = '';
+      const wid = this.stage.worldId || 1;
+      const clearedLocalIdx = Math.max(0, (this.stage.stageNum || 1) - 1);
+
       if (this.worldProgress) {
+        const worldStages = this.worldProgress.getWorldStages(wid);
+        const beforeUnlocked = worldStages.map(st => this.worldProgress.isStageUnlocked(st));
         const prevW2 = this.worldProgress.isWorldUnlocked(2);
         const prevW4 = this.worldProgress.isWorldUnlocked(4);
         const prevW6 = this.worldProgress.isWorldUnlocked(6);
@@ -3780,32 +3822,59 @@
           parries: this.stageParryCount,
           timeLeft: this.stageTimeLeft
         });
-        const sStr = res.stars.map(ok => ok ? '★' : '☆').join('');
-        const wStars = this.worldProgress.getWorldStarCount(this.stage.worldId || 1);
-        let unlockMsg = '';
+        starCount = res.count || 1;
+        sStr = res.stars.map(ok => ok ? '★' : '☆').join(' ');
+        const afterUnlocked = worldStages.map(st => this.worldProgress.isStageUnlocked(st));
+        const newlyUnlockedLocalIdxs = [];
+        for (let i = 0; i < worldStages.length; i++) {
+          if (!beforeUnlocked[i] && afterUnlocked[i]) newlyUnlockedLocalIdxs.push(i);
+        }
+        this._pendingRealmClear = { worldId: wid, clearedLocalIdx, newlyUnlockedLocalIdxs };
+
+        const wStars = this.worldProgress.getWorldStarCount(wid);
         if (!prevW2 && this.worldProgress.isWorldUnlocked(2)) {
-          unlockMsg = '<br/><b style="color:#7ef7b2;">🌟 별 80% 달성! 2세계 · 공중 용의 창공 & 3세계 · 심연의 혈해 해금!</b>';
+          unlockMsg = '<div class="clear-unlock-banner">🌟 별 80% 달성! 2세계 · 공중 용의 창공 & 3세계 · 심연의 혈해 해금!</div>';
           this._pendingUnlockWorlds = [2, 3];
           if (this.overworld) this.overworld.triggerUnlockEffect(1, [2, 3]);
         } else if (!prevW4 && this.worldProgress.isWorldUnlocked(4)) {
-          unlockMsg = '<br/><b style="color:#7ef7b2;">🌟 별 80% 달성! 4세계 · 태엽 지옥의 대장간 & 5세계 · 서리빛 망자의 설원 해금!</b>';
+          unlockMsg = '<div class="clear-unlock-banner">🌟 별 80% 달성! 4세계 · 태엽 지옥의 대장간 & 5세계 · 서리빛 망자의 설원 해금!</div>';
           this._pendingUnlockWorlds = [4, 5];
-          if (this.overworld) this.overworld.triggerUnlockEffect(this.stage.worldId || 2, [4, 5]);
+          if (this.overworld) this.overworld.triggerUnlockEffect(wid, [4, 5]);
         } else if (!prevW6 && this.worldProgress.isWorldUnlocked(6)) {
-          unlockMsg = '<br/><b style="color:#e5b8ff;">🌟 누적 별 80% 달성! 최종 6세계 · 공허의 성좌 성채 해금!</b>';
+          unlockMsg = '<div class="clear-unlock-banner">🌟 누적 별 80% 달성! 최종 6세계 · 공허의 성좌 성채 해금!</div>';
           this._pendingUnlockWorlds = [6];
-          if (this.overworld) this.overworld.triggerUnlockEffect(this.stage.worldId || 4, [6]);
+          if (this.overworld) this.overworld.triggerUnlockEffect(wid, [6]);
+        } else if (newlyUnlockedLocalIdxs.length) {
+          const names = newlyUnlockedLocalIdxs.map(i => worldStages[i].code).join(' · ');
+          unlockMsg = `<div class="clear-unlock-banner">✨ 새 스테이지 경로 개방: ${names} (모험 지도에서 바로 선택 가능!)</div>`;
         }
-        starHtml = `<div style="color:#ffd84d; font-size:15px; font-weight:900; margin-bottom:6px;">획득 별: ${sStr} (세계 누적 ${wStars}/18 ★ · 퍼펙트 패리 ${this.stageParryCount}회)${unlockMsg}</div>`;
+        starHtml = `<div style="font-size:12.5px; color:#d7c6ef; margin-bottom:6px;">세계 누적 <b>★ ${wStars}/18</b> · 퍼펙트 패리 <b>${this.stageParryCount}회</b> · 최고 콤보 <b>${this.maxCombo || 0}연타</b></div>`;
       }
+
+      const starBonus = starCount * 500;
+      const stageTotalScore = combatScore + clearBonus + timeBonus + comboBonus + starBonus;
+      this.rpg.score += clearBonus + timeBonus + comboBonus + starBonus;
+      const rank = (starCount >= 3 || stageTotalScore >= 4200) ? 'S' : ((starCount >= 2 || stageTotalScore >= 2800) ? 'A' : 'B');
+      const rankColor = rank === 'S' ? '#ffe066' : (rank === 'A' ? '#7ef2ff' : '#d8b4fe');
+
       document.getElementById('clear-title').textContent = `⚔ ${this.stage.code} ${this.stage.name} 정화 완료!`;
       document.getElementById('clear-stats').innerHTML = `
+        <div class="clear-rank-row">
+          <span class="clear-rank-pill" style="color:${rankColor}; border-color:${rankColor};">${rank} 등급</span>
+          <span class="clear-big-stars">${sStr}</span>
+        </div>
         ${starHtml}
-        <div style="color:#ffd86b; margin-bottom:6px;">${this.stage.clearQuote}</div>
-        ${petInfo ? `🐾 신규 동반자 미니펫 영입: <b style="color:${petInfo.color}">${petInfo.name} (${petInfo.title})</b> — ${petInfo.desc}<br/>` : ''}
-        획득 골드 보너스: <b>+45 G</b> (보유 ${this.rpg.gold} G)<br/>
-        원더 시드: <b>${this.rpg.wonderSeeds[this.stageIdx] ? '🌟 획득' : '미획득'}</b> · 은빛 별 조각: <b>${this.rpg.starShards[this.stageIdx] ? '✧ 획득' : '미획득'}</b><br/>
-        누적 점수: <b>${this.rpg.score.toLocaleString()} 점</b>
+        ${unlockMsg}
+        <div class="clear-score-grid">
+          <div class="cs-row"><span>전투 · 수집 점수</span><b>+${combatScore.toLocaleString()}</b></div>
+          <div class="cs-row"><span>정화 클리어 보너스</span><b>+${clearBonus.toLocaleString()}</b></div>
+          <div class="cs-row"><span>시간 보너스 (잔여 ${Math.ceil(this.stageTimeLeft)}초)</span><b>+${timeBonus.toLocaleString()}</b></div>
+          <div class="cs-row"><span>콤보 · 별 보너스</span><b>+${(comboBonus + starBonus).toLocaleString()}</b></div>
+          <div class="cs-row clear-total-row"><span>이번 스테이지 달성 점수</span><b>${stageTotalScore.toLocaleString()} 점</b></div>
+        </div>
+        <div style="font-size:12.5px; color:#ffd86b; margin:6px 0;">${this.stage.clearQuote}</div>
+        ${petInfo ? `<div style="font-size:12.5px; margin-bottom:4px;">🐾 신규 동반자 미니펫 영입: <b style="color:${petInfo.color}">${petInfo.name} (${petInfo.title})</b></div>` : ''}
+        <div style="font-size:12px; color:#cbbcdc;">획득 골드: <b>+${goldEarned} G</b> (보유 ${this.rpg.gold} G) · 누적 총점: <b>${this.rpg.score.toLocaleString()} 점</b></div>
       `;
       this._renderWorldMapCanvas(document.getElementById('clear-worldmap-canvas'));
       document.getElementById('overlay-stage-clear').classList.remove('hidden');
@@ -4280,6 +4349,47 @@
         if (c.opened) ctx.globalAlpha = 0.35;
         const img = this.images.item_chest;
         if (img) ctx.drawImage(img, c.x - 32, c.y - 56, 64, 58);
+        ctx.restore();
+      }
+
+      // Sanctuary Goal Beacon Portal for Non-Boss Stages (clear visual finish gate!)
+      if (!this.stage.hasBoss && this.stage.goalX) {
+        const gx = this.stage.goalX;
+        const gy = 10 * TILE_SIZE;
+        ctx.save();
+        // Towering golden-cyan dawn light pillar
+        ctx.globalCompositeOperation = 'lighter';
+        const beamG = ctx.createLinearGradient(gx, gy - 320, gx, gy);
+        beamG.addColorStop(0, 'rgba(126, 242, 255, 0)');
+        beamG.addColorStop(0.55, `rgba(255, 214, 98, ${0.28 + 0.12 * Math.sin(this.time * 4)})`);
+        beamG.addColorStop(1, 'rgba(255, 245, 190, 0.72)');
+        ctx.fillStyle = beamG;
+        ctx.fillRect(gx - 34, gy - 320, 68, 320);
+        // Spinning Sanctuary Portal Halo
+        ctx.strokeStyle = 'rgba(255, 232, 138, 0.88)';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.ellipse(gx, gy - 78, 36 + Math.sin(this.time * 5) * 4, 64, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(110, 242, 255, 0.78)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(gx, gy - 78, 24, 46, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Gothic stone pedestal + floating goal banner
+        ctx.save();
+        ctx.fillStyle = '#251a30';
+        ctx.strokeStyle = '#e5b84b';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.roundRect(gx - 42, gy - 16, 84, 16, 4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(14, 9, 22, 0.90)';
+        ctx.beginPath(); ctx.roundRect(gx - 64, gy - 178, 128, 26, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffe885';
+        ctx.font = '900 13px "Malgun Gothic", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('⚔ 정화 관문', gx, gy - 165);
         ctx.restore();
       }
 

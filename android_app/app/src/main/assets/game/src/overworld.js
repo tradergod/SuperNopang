@@ -130,6 +130,7 @@
       this.unlockBannerText = '';
       this.unlockBannerTimer = 0;
       this.comets = [];
+      this.realmComets = [];
       this.mapDust = [];
       this.equippedBadgeId = this._loadBadge();
 
@@ -332,13 +333,14 @@
       if (idx >= 0) this.selectedStageIdx = idx;
     }
 
-    open(focusWorldId = null, newlyUnlockedIds = null) {
+    open(focusWorldId = null, newlyUnlockedIds = null, realmClearInfo = null) {
       const ov = document.getElementById('overlay-overworld');
       if (!ov) return;
+      if (this._autoWalkTimer) { clearTimeout(this._autoWalkTimer); this._autoWalkTimer = null; }
       if (newlyUnlockedIds && newlyUnlockedIds.length) {
         const firstNew = newlyUnlockedIds[0];
         this.selectedWorldId = firstNew;
-        this.mode = 'continent'; // Show the continent unlock celebration first!
+        this.mode = 'continent';
         const defs = window.NOPANG_WORLDS.WORLD_DEFS;
         const w = defs.find(d => d.id === firstNew);
         if (w) {
@@ -346,13 +348,45 @@
           this.unlockBannerTimer = 4.5;
         }
         if (this.game.audio) this.game.audio.play('legendaryDrop', 0.8);
+      } else if (realmClearInfo) {
+        this.selectedWorldId = realmClearInfo.worldId || 1;
+        this.mode = 'realm';
+        this.activeNodeIdx = realmClearInfo.clearedLocalIdx || 0;
+        this.lockedPreviewIdx = -1;
+        this._snapAvatarToNode(this.activeNodeIdx);
+        const layout = this._getRealmLayout(this.selectedWorldId);
+        const fromNd = layout[this.activeNodeIdx] || layout[0];
+        const nextList = realmClearInfo.newlyUnlockedLocalIdxs || [];
+        if (nextList.length) {
+          nextList.forEach((nIdx) => {
+            const toNd = layout[nIdx];
+            if (!toNd) return;
+            for (let k = 0; k < 6; k++) {
+              this.realmComets.push({ sx: fromNd.x, sy: fromNd.y, tx: toNd.x, ty: toNd.y, t: -k * 0.08, dur: 0.65 });
+            }
+          });
+          this.unlockBannerText = '✨ 새 스테이지 경로가 개방되었습니다! 다음 스테이지를 선택하세요!';
+          this.unlockBannerTimer = 4.2;
+          if (this.game.audio) this.game.audio.play('legendaryDrop', 0.78);
+          // Smoothly auto-walk Nopang along the newly lit golden road to the first newly unlocked stage!
+          const firstNext = nextList[0];
+          this._autoWalkTimer = setTimeout(() => {
+            this._autoWalkTimer = null;
+            if (this.game.state === 'overworld' && this.mode === 'realm') {
+              this.walkToNode(firstNext, false);
+            }
+          }, 680);
+        } else {
+          this._autoSelectStageForWorld(this.selectedWorldId);
+          this._snapAvatarToNode(this.activeNodeIdx);
+        }
       } else {
         if (focusWorldId) this.selectedWorldId = focusWorldId;
         else if (this.game.worldProgress) this.selectedWorldId = this.game.worldProgress.data.lastWorldId || 1;
         this.mode = this.game.worldProgress.isWorldUnlocked(this.selectedWorldId) ? 'realm' : 'continent';
+        this._autoSelectStageForWorld(this.selectedWorldId);
+        this._snapAvatarToNode(this.activeNodeIdx);
       }
-      this._autoSelectStageForWorld(this.selectedWorldId);
-      this._snapAvatarToNode(this.activeNodeIdx);
       this.game.state = 'overworld';
       this.game._hideAllOverlays();
       ov.classList.remove('hidden');
@@ -787,6 +821,24 @@
           ctx.beginPath(); ctx.arc(px, py, 3.8, 0, Math.PI * 2); ctx.fill();
         }
         ctx.restore();
+      }
+
+      // 2b. Newly unlocked stage golden road-lighting comets
+      for (let i = this.realmComets.length - 1; i >= 0; i--) {
+        const c = this.realmComets[i];
+        c.t += dt;
+        if (c.t < 0) continue;
+        const u = Math.min(1, c.t / c.dur);
+        const cx = c.sx + (c.tx - c.sx) * u;
+        const cy = c.sy + (c.ty - c.sy) * u - Math.sin(u * Math.PI) * 38;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 24);
+        g.addColorStop(0, 'rgba(255, 252, 200, 0.96)');
+        g.addColorStop(0.5, 'rgba(255, 196, 64, 0.65)');
+        g.addColorStop(1, 'rgba(255, 120, 32, 0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, 24, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        if (u >= 1) this.realmComets.splice(i, 1);
       }
 
       // 3. Draw 7 Realm Nodes (6 Branching Stages + 1 Ancient Rune Shrine)
