@@ -356,21 +356,27 @@
       const jitterX = b.hurtTimer > 0 ? Math.sin(time * 85) * 5 : 0;
       ctx.translate(cx + jitterX, by);
       const breath = 1 + Math.sin(b.animTime * 1.1) * 0.03;
-      ctx.scale((b.facing > 0 ? -1 : 1) * breath, 2 - breath);
+      const sc = b.renderScale || (b.phase >= 2 ? 1.24 : 1.08);
+      ctx.scale((b.facing > 0 ? -1 : 1) * breath * sc, (2 - breath) * sc);
       if (b.hurtTimer > 0) ctx.filter = 'brightness(2.8)';
 
-      // Warm Amber-Orange Rim Light
+      // Warm Amber-Orange Rim Light (amplified in P2!)
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const rg = ctx.createRadialGradient(0, -96, 18, 0, -96, 134);
-      rg.addColorStop(0, b.phase >= 2 ? 'rgba(255, 160, 40, 0.52)' : 'rgba(255, 140, 36, 0.28)');
+      const rg = ctx.createRadialGradient(0, -96, 18, 0, -96, b.phase >= 2 ? 172 : 142);
+      rg.addColorStop(0, b.phase >= 2 ? 'rgba(255, 165, 42, 0.65)' : 'rgba(255, 140, 36, 0.34)');
       rg.addColorStop(1, 'rgba(255, 80, 0, 0)');
       ctx.fillStyle = rg;
-      ctx.beginPath(); ctx.arc(0, -96, 134, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -96, b.phase >= 2 ? 172 : 142, 0, Math.PI * 2); ctx.fill();
+      if (b.phase >= 2) {
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.65)';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, -108, 108 + Math.sin(time * 8) * 6, 0, Math.PI * 2); ctx.stroke();
+      }
       ctx.restore();
 
       if (images && images.boss_valtor) {
-        ctx.drawImage(images.boss_valtor, -112, -214, 224, 220);
+        ctx.drawImage(images.boss_valtor, -124, -236, 248, 242);
         ctx.restore();
         return;
       }
@@ -462,21 +468,27 @@
       const jitterX = b.hurtTimer > 0 ? Math.sin(time * 85) * 5 : 0;
       ctx.translate(cx + jitterX, by);
       const breath = 1 + Math.sin(b.animTime * 1.2) * 0.03;
-      ctx.scale((b.facing > 0 ? -1 : 1) * breath, 2 - breath);
+      const sc = b.renderScale || (b.phase >= 2 ? 1.24 : 1.08);
+      ctx.scale((b.facing > 0 ? -1 : 1) * breath * sc, (2 - breath) * sc);
       if (b.hurtTimer > 0) ctx.filter = 'brightness(2.8)';
 
-      // Soul-Cyan Rim Light
+      // Soul-Cyan Rim Light (amplified in P2!)
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const rg = ctx.createRadialGradient(0, -104, 20, 0, -104, 142);
-      rg.addColorStop(0, b.phase >= 2 ? 'rgba(56, 189, 248, 0.50)' : 'rgba(163, 230, 255, 0.28)');
+      const rg = ctx.createRadialGradient(0, -104, 20, 0, -104, b.phase >= 2 ? 178 : 148);
+      rg.addColorStop(0, b.phase >= 2 ? 'rgba(56, 189, 248, 0.65)' : 'rgba(163, 230, 255, 0.34)');
       rg.addColorStop(1, 'rgba(56, 189, 248, 0)');
       ctx.fillStyle = rg;
-      ctx.beginPath(); ctx.arc(0, -104, 142, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -104, b.phase >= 2 ? 178 : 148, 0, Math.PI * 2); ctx.fill();
+      if (b.phase >= 2) {
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.70)';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, -114, 114 + Math.sin(time * 9) * 6, 0, Math.PI * 2); ctx.stroke();
+      }
       ctx.restore();
 
       if (images && images.boss_morgoth) {
-        ctx.drawImage(images.boss_morgoth, -118, -228, 236, 234);
+        ctx.drawImage(images.boss_morgoth, -130, -252, 260, 256);
         ctx.restore();
         return;
       }
@@ -570,20 +582,26 @@
       ctx.translate(cx + jitterX, cy + Math.sin(time * 4.5) * 5);
       if (b.hurtTimer > 0) ctx.filter = 'brightness(2.8)';
 
-      // Lavender Rim-Light Halo
+      // Lavender Rim-Light Halo (amplified in P2/P3!)
+      const sc = b.renderScale || (b.phase >= 3 ? 1.38 : (b.phase >= 2 ? 1.24 : 1.08));
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const rg = ctx.createRadialGradient(0, 0, 18, 0, 0, 140);
-      rg.addColorStop(0, b.phase >= 2 ? 'rgba(232, 121, 249, 0.55)' : 'rgba(216, 180, 254, 0.36)');
+      const rg = ctx.createRadialGradient(0, 0, 18, 0, 0, 152 * sc);
+      rg.addColorStop(0, b.phase >= 2 ? 'rgba(232, 121, 249, 0.65)' : 'rgba(216, 180, 254, 0.40)');
       rg.addColorStop(1, 'rgba(139, 92, 246, 0)');
       ctx.fillStyle = rg;
-      ctx.beginPath(); ctx.arc(0, 0, 140, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, 152 * sc, 0, Math.PI * 2); ctx.fill();
+      if (b.phase >= 2) {
+        ctx.strokeStyle = 'rgba(232, 121, 249, 0.72)';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, 0, 112 * sc + Math.sin(time * 9) * 6, 0, Math.PI * 2); ctx.stroke();
+      }
       ctx.restore();
 
       if (images && images.boss_lunaris) {
         const wingScale = 1 + Math.sin(time * (b.phase >= 2 ? 9 : 5.5)) * 0.04;
-        ctx.scale((b.facing > 0 ? -1 : 1) * wingScale, 2 - wingScale);
-        ctx.drawImage(images.boss_lunaris, -118, -112, 236, 224);
+        ctx.scale((b.facing > 0 ? -1 : 1) * wingScale * sc, (2 - wingScale) * sc);
+        ctx.drawImage(images.boss_lunaris, -130, -124, 260, 248);
         ctx.restore();
         return;
       }
@@ -1823,12 +1841,34 @@
             ctx.beginPath(); ctx.arc(e.w * 0.22, -e.h * 0.12, 10, 0, Math.PI * 2); ctx.stroke();
             ctx.restore();
           }
-        } else {
-          // imp, skeleton, brute & any future PNG-backed enemy
+        } else if (e.type === 'w2_wisp' || e.type === 'w6_blade' || e.type === 'w3_siren' || e.type === 'w6_archer') {
+          ctx.translate(0, bob * 1.45);
           ctx.scale(dir, 1);
-          const scaleW = e.type === 'brute' ? 1.58 : (e.type === 'skeleton' ? 1.56 : 1.52);
-          const scaleH = e.type === 'brute' ? 1.42 : (e.type === 'skeleton' ? 1.44 : 1.40);
+          if (e.type === 'w6_blade') ctx.rotate(Math.sin(time * 7 + (e.seed || 0)) * 0.16);
+          ctx.drawImage(spr, -e.w * 0.80, -e.h * 0.78, e.w * 1.60, e.h * 1.56);
+          if (e.type === 'w2_wisp' && e.shockActive) {
+            ctx.save(); ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(0, 0, e.w * 0.74 + Math.sin(time * 30) * 4, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          }
+        } else if (e.type === 'w2_wyrmling' || e.type === 'w2_harpy' || e.type === 'w4_hellbat' || e.type === 'w3_puffer') {
+          const flap = 1 + Math.sin(time * 12 + (e.seed || 0)) * 0.06;
+          ctx.translate(0, bob * 1.25);
+          ctx.scale(dir * flap, 2 - flap);
+          ctx.drawImage(spr, -e.w * 0.80, -e.h * 0.78, e.w * 1.60, e.h * 1.56);
+        } else {
+          // imp, skeleton, brute & all 25 new W2-W6 Diablo ground/elite PNG-backed enemies!
+          ctx.scale(dir, 1);
+          const scaleW = e.type === 'brute' ? 1.58 : (e.type === 'skeleton' ? 1.56 : 1.56);
+          const scaleH = e.type === 'brute' ? 1.42 : (e.type === 'skeleton' ? 1.44 : 1.46);
           ctx.drawImage(spr, -e.w * scaleW * 0.5, -e.h * scaleH * 0.5 - strideBob, e.w * scaleW, e.h * scaleH);
+          if (e.telegraphTimer > 0) {
+            ctx.save(); ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.arc(e.w * 0.25, -e.h * 0.12, 12 + Math.sin(time * 30) * 3, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          }
         }
         ctx.restore();
         ctx.restore();

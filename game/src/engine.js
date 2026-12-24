@@ -34,6 +34,25 @@
     boss_azrakal: 'assets/images/boss_azrakal.png',
     boss_kraken: 'assets/images/boss_kraken.png',
     boss_hephaisto: 'assets/images/boss_hephaisto.png',
+    boss_astral: 'assets/images/boss_astral.png',
+    boss_w1_carmine_p1: 'assets/images/boss_w1_carmine_p1.png',
+    boss_w1_carmine_p2: 'assets/images/boss_w1_carmine_p2.png',
+    boss_w1_carmine_p3: 'assets/images/boss_w1_carmine_p3.png',
+    boss_w2_azrakal_p1: 'assets/images/boss_w2_azrakal_p1.png',
+    boss_w2_azrakal_p2: 'assets/images/boss_w2_azrakal_p2.png',
+    boss_w2_azrakal_p3: 'assets/images/boss_w2_azrakal_p3.png',
+    boss_w3_kraken_p1: 'assets/images/boss_w3_kraken_p1.png',
+    boss_w3_kraken_p2: 'assets/images/boss_w3_kraken_p2.png',
+    boss_w3_kraken_p3: 'assets/images/boss_w3_kraken_p3.png',
+    boss_w4_hephaisto_p1: 'assets/images/boss_w4_hephaisto_p1.png',
+    boss_w4_hephaisto_p2: 'assets/images/boss_w4_hephaisto_p2.png',
+    boss_w4_hephaisto_p3: 'assets/images/boss_w4_hephaisto_p3.png',
+    boss_w5_bergar_p1: 'assets/images/boss_w5_bergar_p1.png',
+    boss_w5_bergar_p2: 'assets/images/boss_w5_bergar_p2.png',
+    boss_w5_bergar_p3: 'assets/images/boss_w5_bergar_p3.png',
+    boss_w6_astral_p1: 'assets/images/boss_w6_astral_p1.png',
+    boss_w6_astral_p2: 'assets/images/boss_w6_astral_p2.png',
+    boss_w6_astral_p3: 'assets/images/boss_w6_astral_p3.png',
     nopang_idle: 'assets/images/nopang_idle.png',
     nopang_run1: 'assets/images/nopang_run1.png',
     nopang_run2: 'assets/images/nopang_run2.png',
@@ -63,6 +82,31 @@
     enemy_void_blinker: 'assets/images/enemy_void_blinker.png',
     enemy_astral_orbiter: 'assets/images/enemy_astral_orbiter.png',
     enemy_void_archon: 'assets/images/enemy_void_archon.png',
+    enemy_w2_wyrmling: 'assets/images/enemy_w2_wyrmling.png',
+    enemy_w2_harpy: 'assets/images/enemy_w2_harpy.png',
+    enemy_w2_wisp: 'assets/images/enemy_w2_wisp.png',
+    enemy_w2_gargoyle: 'assets/images/enemy_w2_gargoyle.png',
+    enemy_w2_zealot: 'assets/images/enemy_w2_zealot.png',
+    enemy_w3_mariner: 'assets/images/enemy_w3_mariner.png',
+    enemy_w3_puffer: 'assets/images/enemy_w3_puffer.png',
+    enemy_w3_crab: 'assets/images/enemy_w3_crab.png',
+    enemy_w3_siren: 'assets/images/enemy_w3_siren.png',
+    enemy_w3_eel: 'assets/images/enemy_w3_eel.png',
+    enemy_w4_cinder_imp: 'assets/images/enemy_w4_cinder_imp.png',
+    enemy_w4_automaton: 'assets/images/enemy_w4_automaton.png',
+    enemy_w4_salamander: 'assets/images/enemy_w4_salamander.png',
+    enemy_w4_hellbat: 'assets/images/enemy_w4_hellbat.png',
+    enemy_w4_slag_horror: 'assets/images/enemy_w4_slag_horror.png',
+    enemy_w5_draugr: 'assets/images/enemy_w5_draugr.png',
+    enemy_w5_direwolf: 'assets/images/enemy_w5_direwolf.png',
+    enemy_w5_spider: 'assets/images/enemy_w5_spider.png',
+    enemy_w5_lich: 'assets/images/enemy_w5_lich.png',
+    enemy_w5_beetle: 'assets/images/enemy_w5_beetle.png',
+    enemy_w6_crawler: 'assets/images/enemy_w6_crawler.png',
+    enemy_w6_archer: 'assets/images/enemy_w6_archer.png',
+    enemy_w6_hound: 'assets/images/enemy_w6_hound.png',
+    enemy_w6_priest: 'assets/images/enemy_w6_priest.png',
+    enemy_w6_blade: 'assets/images/enemy_w6_blade.png',
     mount_wyvern: 'assets/images/mount_wyvern.png',
     boss_malakor: 'assets/images/boss_malakor.png',
     boss_valtor: 'assets/images/boss_valtor.png',
@@ -146,6 +190,8 @@
       this.princessFreed = false;
       this.princessDawnTimer = 0;
       this.bossBreathBeam = null;
+      this.bossHazards = [];
+      this.bossLasers = [];
 
       this.pets = [];
       this.petToastText = '';
@@ -416,6 +462,38 @@
         this.camX = this.stage.bossArenaMinX;
         this.bannerTimer = 0;
         this._syncHud();
+      } else if (mode.startsWith('boss_w')) {
+        const m = mode.match(/^boss_w([1-6])(?:_p([1-3]))?$/);
+        if (m) {
+          const wNum = parseInt(m[1], 10);
+          const ph = m[2] ? parseInt(m[2], 10) : 3;
+          const targetGlobalId = wNum * 6;
+          const idx = STAGES.findIndex(s => s.id === targetGlobalId);
+          if (idx >= 0) {
+            this.startNewGame(idx);
+            this.rpg.swordTier = 4; this.rpg.shieldTier = 4; this.rpg.armorTier = 4; this.rpg.bootsTier = 4;
+            this.player.x = (this.stage.bossArenaMinX || 200) + 140;
+            const fy = this.stage.bossArenaFloorY || (10 * TILE_SIZE);
+            this.player.y = fy - this.player.h;
+            this._snapPetsToFormation();
+            this._spawnBoss(true);
+            if (this.boss) {
+              this.boss.phase = ph;
+              const scTbl = { 1: 1.0, 2: 1.28, 3: this.boss.type === 'astral' ? 1.66 : 1.60 };
+              this.boss.targetScale = scTbl[ph] || 1.0;
+              this.boss.renderScale = this.boss.targetScale;
+              this.boss.w = Math.round(this.boss.baseW * this.boss.renderScale);
+              this.boss.h = Math.round(this.boss.baseH * this.boss.renderScale);
+              if (!this.boss.flying) this.boss.y = fy - this.boss.h;
+              this.boss.hp = Math.round(this.boss.maxHp * (ph === 3 ? 0.28 : (ph === 2 ? 0.58 : 0.92)));
+              this.bossTrailHp = this.boss.hp;
+            }
+            this.camX = this.stage.bossArenaMinX || 0;
+            this.camY = Math.max(0, fy - VH + 80);
+            this.bannerTimer = 0;
+            this._syncHud();
+          }
+        }
       } else if (mode === 'worldmap') {
         this.startNewGame(2);
         this.toggleWorldMap();
@@ -1415,6 +1493,8 @@
       this.bossDefeated = false;
       this.boss = null;
       this.bossBreathBeam = null;
+      this.bossHazards = [];
+      this.bossLasers = [];
       this.princessFreed = false;
       this.princessDawnTimer = 0;
       this.projectiles = [];
@@ -1626,7 +1706,32 @@
         frost_wendigo:  { w: 68, h: 78, hp: 6, speed: 82,  gold: 38, score: 520, canStomp: false, wendigo: true, fireWeakness: true },
         void_blinker:   { w: 54, h: 66, hp: 4, speed: 90,  gold: 32, score: 440, canStomp: true,  blinker: true },
         astral_orbiter: { w: 56, h: 56, hp: 4, speed: 88,  gold: 30, score: 420, canStomp: false, flying: true, orbiter: true },
-        void_archon:    { w: 66, h: 82, hp: 7, speed: 74,  gold: 44, score: 620, canStomp: false, archon: true }
+        void_archon:    { w: 66, h: 82, hp: 7, speed: 74,  gold: 44, score: 620, canStomp: false, archon: true },
+        w2_wyrmling:    { w: 54, h: 48, hp: 2, speed: 155, gold: 18, score: 240, canStomp: true,  flying: true, diveBat: true },
+        w2_harpy:       { w: 56, h: 58, hp: 3, speed: 132, gold: 22, score: 290, canStomp: true,  flying: true, shoots: true, spreadShot: true },
+        w2_wisp:        { w: 52, h: 54, hp: 3, speed: 78,  gold: 22, score: 300, canStomp: true,  flying: true, jelly: true },
+        w2_gargoyle:    { w: 58, h: 62, hp: 4, speed: 112, gold: 24, score: 330, canStomp: true,  lowCrawler: true },
+        w2_zealot:      { w: 52, h: 66, hp: 3, speed: 74,  gold: 24, score: 320, canStomp: true,  shoots: true, bloodCurse: true },
+        w3_mariner:     { w: 56, h: 68, hp: 4, speed: 84,  gold: 24, score: 320, canStomp: true,  shoots: false },
+        w3_puffer:      { w: 54, h: 54, hp: 3, speed: 76,  gold: 22, score: 300, canStomp: true,  flying: true, shoots: true, spreadShot: true },
+        w3_crab:        { w: 64, h: 54, hp: 5, speed: 94,  gold: 28, score: 360, canStomp: false, frontShield: true },
+        w3_siren:       { w: 52, h: 64, hp: 3, speed: 98,  gold: 25, score: 340, canStomp: true,  flying: true, shoots: true },
+        w3_eel:         { w: 56, h: 50, hp: 3, speed: 162, gold: 24, score: 330, canStomp: true,  lowCrawler: true },
+        w4_cinder_imp:  { w: 48, h: 54, hp: 2, speed: 122, gold: 20, score: 260, canStomp: true,  shoots: true, bomber: true },
+        w4_automaton:   { w: 58, h: 70, hp: 5, speed: 108, gold: 28, score: 380, canStomp: true,  frontShield: true },
+        w4_salamander:  { w: 62, h: 46, hp: 4, speed: 148, gold: 26, score: 350, canStomp: true,  lowCrawler: true },
+        w4_hellbat:     { w: 54, h: 52, hp: 3, speed: 158, gold: 24, score: 330, canStomp: true,  flying: true, diveBat: true },
+        w4_slag_horror: { w: 60, h: 54, hp: 4, speed: 76,  gold: 26, score: 360, canStomp: false, shoots: true, bomber: true },
+        w5_draugr:      { w: 54, h: 68, hp: 4, speed: 96,  gold: 26, score: 350, canStomp: true,  shoots: true },
+        w5_direwolf:    { w: 60, h: 48, hp: 3, speed: 178, gold: 26, score: 360, canStomp: true,  lowCrawler: true },
+        w5_spider:      { w: 58, h: 48, hp: 3, speed: 118, gold: 26, score: 350, canStomp: true,  shoots: true, fireWeakness: true },
+        w5_lich:        { w: 52, h: 68, hp: 4, speed: 72,  gold: 28, score: 380, canStomp: true,  shoots: true, bloodCurse: true },
+        w5_beetle:      { w: 60, h: 52, hp: 5, speed: 144, gold: 28, score: 380, canStomp: false, frontShield: true },
+        w6_crawler:     { w: 58, h: 52, hp: 4, speed: 168, gold: 30, score: 400, canStomp: true,  lowCrawler: true },
+        w6_archer:      { w: 54, h: 66, hp: 4, speed: 86,  gold: 32, score: 430, canStomp: true,  flying: true, shoots: true },
+        w6_hound:       { w: 60, h: 50, hp: 4, speed: 158, gold: 30, score: 410, canStomp: true,  blinker: true },
+        w6_priest:      { w: 54, h: 68, hp: 5, speed: 70,  gold: 34, score: 460, canStomp: true,  shoots: true, bloodCurse: true },
+        w6_blade:       { w: 48, h: 66, hp: 4, speed: 136, gold: 32, score: 440, canStomp: false, flying: true, lancer: true }
       };
       const sp = specs[type] || specs.imp;
       const hpMult = (this.stage && this.stage.enemyHpScale) ? this.stage.enemyHpScale : 1;
@@ -1700,19 +1805,33 @@
 
       const isAirShooterBoss = st.stageMode === 'wyvern_shooter';
       const dims = {
-        valtor:  { w: 124, h: 150, flying: isAirShooterBoss },
-        morgoth: { w: 134, h: 162, flying: isAirShooterBoss },
-        lunaris: { w: 140, h: 148, flying: true  },
-        malakor: { w: 156, h: 200, flying: isAirShooterBoss }
-      }[st.bossType] || { w: 156, h: 200, flying: isAirShooterBoss };
+        valtor:    { w: 148, h: 178, visW: 248, visH: 242, flying: isAirShooterBoss, baseScale: 1.08 },
+        morgoth:   { w: 156, h: 190, visW: 260, visH: 256, flying: isAirShooterBoss, baseScale: 1.08 },
+        lunaris:   { w: 162, h: 176, visW: 260, visH: 248, flying: true,             baseScale: 1.08 },
+        malakor:   { w: 176, h: 224, visW: 288, visH: 286, flying: isAirShooterBoss, baseScale: 1.08 },
+        carmine:   { w: 184, h: 214, visW: 304, visH: 332, flying: isAirShooterBoss, baseScale: 1.00 },
+        azrakal:   { w: 204, h: 196, visW: 332, visH: 312, flying: true,             baseScale: 1.00 },
+        kraken:    { w: 204, h: 208, visW: 326, visH: 326, flying: isAirShooterBoss, baseScale: 1.00 },
+        hephaisto: { w: 194, h: 218, visW: 316, visH: 336, flying: isAirShooterBoss, baseScale: 1.00 },
+        bergar:    { w: 206, h: 198, visW: 336, visH: 316, flying: isAirShooterBoss, baseScale: 1.00 },
+        astral:    { w: 202, h: 224, visW: 330, visH: 350, flying: true,             baseScale: 1.00 }
+      }[st.bossType] || { w: 184, h: 214, visW: 304, visH: 324, flying: isAirShooterBoss, baseScale: 1.00 };
 
+      this.bossHazards = [];
+      this.bossLasers = [];
       this.boss = {
         type: st.bossType,
         name: st.bossName,
         x: sp.x,
-        y: isAirShooterBoss ? Math.min(sp.y, 260) : (dims.flying ? sp.y : sp.y - dims.h),
+        y: isAirShooterBoss ? Math.min(sp.y, 240) : (dims.flying ? Math.min(sp.y, 250) : sp.y - dims.h),
+        baseW: dims.w,
+        baseH: dims.h,
+        visW: dims.visW,
+        visH: dims.visH,
         w: dims.w,
         h: dims.h,
+        renderScale: dims.baseScale,
+        targetScale: dims.baseScale,
         flying: dims.flying,
         vx: 0, vy: 0,
         facing: -1,
@@ -1722,7 +1841,7 @@
         maxPhases: st.bossPhases || 2,
         phaseInvuln: 0,
         aiState: 'stalk',
-        aiTimer: 1.4,
+        aiTimer: 1.35,
         dashTimer: 0,
         diveTimer: 0,
         diveWait: 0,
@@ -4106,6 +4225,93 @@
       b.animTime += dt * 4;
       if (b.hurtTimer > 0) b.hurtTimer -= dt;
       if (b.phaseInvuln > 0) b.phaseInvuln -= dt;
+
+      // Smooth Colossal Phase Scale Morphing (P1 -> P2 +28% -> P3 +60~66%!)
+      if (b.targetScale && b.renderScale !== b.targetScale) {
+        const prevH = b.h;
+        const prevW = b.w;
+        b.renderScale += (b.targetScale - b.renderScale) * Math.min(1, dt * 4.5);
+        if (Math.abs(b.targetScale - b.renderScale) < 0.004) b.renderScale = b.targetScale;
+        b.w = Math.round((b.baseW || b.w) * b.renderScale);
+        b.h = Math.round((b.baseH || b.h) * b.renderScale);
+        b.x -= (b.w - prevW) * 0.5;
+        if (!b.flying) b.y -= (b.h - prevH);
+      }
+
+      // Active Boss Multi-Layer Telegraph Hazards (Lightning Curtains, Lava Geysers, Tentacle Spires, Ice Pillars, Gravity Wells)
+      if (this.bossHazards && this.bossHazards.length > 0) {
+        for (const hz of this.bossHazards) {
+          hz.delay -= dt;
+          if (hz.delay <= 0 && !hz.fired) {
+            hz.fired = true;
+            hz.activeTimer = hz.activeDur || 0.45;
+            if (hz.kind === 'lightning') {
+              this.vfx.spawnThunderBolt(hz.x + hz.w / 2, hz.y, hz.y + hz.h);
+              this.audio.playCombat('thunder');
+            } else if (hz.kind === 'geyser' || hz.kind === 'blood_pillar' || hz.kind === 'tentacle') {
+              this.vfx.spawnFireballExplosion(hz.x + hz.w / 2, hz.y + hz.h - 24);
+              this.vfx.spawnBossBeam(hz.x + hz.w / 2, hz.y + hz.h, hz.x + hz.w / 2, hz.y, hz.w * 0.72, hz.color || '#f97316', '#fff7cc', hz.activeTimer);
+              this._shake(0.18, 7);
+              this.audio.play('fireball', 0.6);
+            } else if (hz.kind === 'ice_pillar') {
+              this.vfx.spawnElementalBurst(hz.x + hz.w / 2, hz.y + hz.h / 2, 'thaw');
+              this.vfx.spawnBossBeam(hz.x + hz.w / 2, hz.y + hz.h, hz.x + hz.w / 2, hz.y, hz.w * 0.65, '#38bdf8', '#e0f2fe', hz.activeTimer);
+              this.audio.play('boss_roar', 0.45);
+            } else if (hz.kind === 'vortex') {
+              this.vfx.spawnElementalBurst(hz.x + hz.w / 2, hz.y + hz.h / 2, 'void_flip');
+            }
+          }
+          if (hz.fired) {
+            hz.activeTimer -= dt;
+            if (hz.kind === 'vortex') {
+              const dx = (hz.x + hz.w / 2) - (p.x + p.w / 2);
+              p.x += Math.sign(dx) * Math.min(Math.abs(dx), 210 * dt);
+            } else if (aabb(p, hz)) {
+              if (p.isGuarding && p.justGuardTimer > 0) {
+                this._triggerPerfectParry(p.x + p.w / 2, p.y + p.h / 2, b, 1.4);
+                hz.activeTimer = 0;
+              } else {
+                this._hurtPlayer(hz.dmg || 1);
+              }
+            }
+          }
+        }
+        this.bossHazards = this.bossHazards.filter(hz => !hz.fired || hz.activeTimer > 0);
+      }
+
+      // Active Boss Multi-Beam Lasers (Cross Lasers, Triangle Grids, Constellation Lattice, Railgun/Hydro/Meltdown!)
+      if (this.bossLasers && this.bossLasers.length > 0) {
+        const pcx = p.x + p.w / 2, pcy = p.y + p.h / 2;
+        for (const lz of this.bossLasers) {
+          lz.timer -= dt;
+          if (lz.rotSpeed) {
+            lz.angle = (lz.angle || 0) + lz.rotSpeed * dt;
+            const len = lz.length || 640;
+            lz.x1 = lz.pivotX - Math.cos(lz.angle) * len;
+            lz.y1 = lz.pivotY - Math.sin(lz.angle) * len;
+            lz.x2 = lz.pivotX + Math.cos(lz.angle) * len;
+            lz.y2 = lz.pivotY + Math.sin(lz.angle) * len;
+          }
+          if (lz.warmup > 0) {
+            lz.warmup -= dt;
+            continue;
+          }
+          const dx = lz.x2 - lz.x1, dy = lz.y2 - lz.y1;
+          const lenSq = Math.max(1, dx * dx + dy * dy);
+          const t = clamp(((pcx - lz.x1) * dx + (pcy - lz.y1) * dy) / lenSq, 0, 1);
+          const dist = Math.hypot(pcx - (lz.x1 + t * dx), pcy - (lz.y1 + t * dy));
+          if (dist < (lz.width * 0.48 + 14)) {
+            if (p.isGuarding && p.justGuardTimer > 0) {
+              this._triggerPerfectParry(pcx, pcy, b, 1.5);
+              lz.timer = 0;
+            } else {
+              this._hurtPlayer(lz.dmg || 1, false, !!lz.guardBreak);
+            }
+          }
+        }
+        this.bossLasers = this.bossLasers.filter(lz => lz.timer > 0);
+      }
+
       if (b.stunTimer > 0) {
         b.stunTimer -= dt;
         b.vx *= 0.88;
@@ -4164,16 +4370,17 @@
         b.vy = Math.min(880, b.vy + 1500 * dt);
         b.x += b.vx * dt;
         b.y += b.vy * dt;
-        const floorY = 10 * TILE_SIZE - b.h;
+        const floorY = (this.stage.bossArenaFloorY || 10 * TILE_SIZE) - b.h;
         if (b.y >= floorY) {
           if (b.vy > 360) {
             this._shake(0.32, 11);
             this.audio.play('boss_roar', 0.55);
-            this.vfx.spawnStompShockwave(b.x + b.w / 2, 10 * TILE_SIZE - 4);
+            const fAbs = this.stage.bossArenaFloorY || 10 * TILE_SIZE;
+            this.vfx.spawnStompShockwave(b.x + b.w / 2, fAbs - 4);
             for (const dir of [-1, 1]) {
               this.projectiles.push({
                 fromPlayer: false, kind: 'shockwave',
-                x: b.x + b.w / 2, y: 10 * TILE_SIZE - 34,
+                x: b.x + b.w / 2, y: fAbs - 34,
                 w: 44, h: 34, vx: dir * 360, vy: 0, dmg: 1, life: 2.2
               });
             }
@@ -4195,16 +4402,18 @@
         if (b.aiTimer <= 0) this._pickNextBossAttack();
       }
 
-      // Contact Collision (with Abyss Dash / Armor Rush fixed 2 dmg + guard break + huge parry stun!)
-      const bHit = { x: b.x + 22, y: b.y + 24, w: b.w - 44, h: b.h - 24 };
+      // Fair Core-Centered Contact Collision (Visual sprite is colossal; hurtbox keeps 22% wing/halo margin!)
+      const insetX = Math.round(b.w * 0.22);
+      const insetY = Math.round(b.h * 0.18);
+      const bHit = { x: b.x + insetX, y: b.y + insetY, w: Math.max(48, b.w - insetX * 2), h: Math.max(56, b.h - insetY) };
       if (aabb(p, bHit)) {
         const isHeavyDash = b.dashTimer > 0;
+        const isFinalHeavy = ['malakor', 'carmine', 'azrakal', 'kraken', 'hephaisto', 'bergar', 'astral'].includes(b.type);
         if (p.isGuarding && p.justGuardTimer > 0) {
-          const stun = isHeavyDash ? (b.type === 'malakor' ? 2.0 : 1.8) : 1.2;
+          const stun = isHeavyDash ? (isFinalHeavy ? 2.2 : 1.8) : 1.25;
           b.dashTimer = 0; b.vx = 0;
           this._triggerPerfectParry(p.x + p.w / 2 + p.facing * 26, p.y + 34, b, stun);
-        } else if (isHeavyDash && b.type === 'malakor') {
-          // Malakor P3 Abyss Dash breaks regular guard & deals fixed 2 dmg!
+        } else if (isHeavyDash && isFinalHeavy) {
           this._hurtPlayer(2, false, true);
         } else if (p.isGuarding && p.invuln <= 0) {
           p.invuln = 0.45;
@@ -4220,26 +4429,63 @@
     _pickNextBossAttack() {
       const b = this.boss;
       const roll = Math.random();
+      const pick = (arr) => arr[Math.floor(roll * arr.length) % arr.length];
       if (b.type === 'valtor') {
-        const cd = b.phase >= 2 ? 1.65 : 2.15;
-        b.telegraphDuration = b.phase >= 2 ? 0.46 : 0.54;
-        b.telegraphKind = roll < 0.36 ? 'bell_wave' : (roll < 0.70 ? 'censer_arc' : 'ash_pillar');
-        b.telegraphTimer = b.telegraphDuration;
-        b.aiTimer = cd;
+        b.telegraphDuration = b.phase >= 2 ? 0.44 : 0.54;
+        b.telegraphKind = roll < 0.34 ? 'bell_wave' : (roll < 0.68 ? 'censer_arc' : 'ash_pillar');
+        b.aiTimer = b.phase >= 2 ? 1.50 : 2.05;
       } else if (b.type === 'morgoth') {
-        const cd = b.phase >= 2 ? 1.55 : 2.05;
-        b.telegraphDuration = b.phase >= 2 ? 0.44 : 0.52;
-        b.telegraphKind = roll < 0.38 ? 'bone_spear' : (roll < 0.70 ? 'bone_spikes' : 'armor_rush');
-        b.telegraphTimer = b.telegraphDuration;
-        b.aiTimer = cd;
+        b.telegraphDuration = b.phase >= 2 ? 0.42 : 0.52;
+        b.telegraphKind = roll < 0.36 ? 'bone_spear' : (roll < 0.68 ? 'bone_spikes' : 'armor_rush');
+        b.aiTimer = b.phase >= 2 ? 1.45 : 1.95;
       } else if (b.type === 'lunaris') {
-        const cd = b.phase >= 2 ? 1.60 : 2.10;
-        b.telegraphDuration = b.phase >= 2 ? 0.44 : 0.52;
-        b.telegraphKind = roll < 0.40 ? 'feathers' : (roll < 0.72 ? 'dive' : 'sonic_ring');
-        b.telegraphTimer = b.telegraphDuration;
-        b.aiTimer = cd;
+        b.telegraphDuration = b.phase >= 2 ? 0.42 : 0.52;
+        b.telegraphKind = roll < 0.38 ? 'feathers' : (roll < 0.70 ? 'dive' : 'sonic_ring');
+        b.aiTimer = b.phase >= 2 ? 1.48 : 2.00;
+      } else if (b.type === 'carmine') {
+        b.telegraphDuration = b.phase === 3 ? 0.42 : (b.phase === 2 ? 0.48 : 0.54);
+        b.telegraphKind = b.phase === 1
+          ? pick(['carmine_waves', 'censer_arc', 'carmine_pillars'])
+          : (b.phase === 2 ? pick(['carmine_cross_laser', 'feathers', 'carmine_x_blink'])
+            : pick(['carmine_eclipse_rain', 'carmine_chain_slam', 'carmine_rift_beam']));
+        b.aiTimer = b.phase === 3 ? 1.45 : (b.phase === 2 ? 1.70 : 2.05);
+      } else if (b.type === 'azrakal') {
+        b.telegraphDuration = b.phase === 3 ? 0.44 : (b.phase === 2 ? 0.48 : 0.54);
+        b.telegraphKind = b.phase === 1
+          ? pick(['azrakal_spread', 'azrakal_gale', 'orbs'])
+          : (b.phase === 2 ? pick(['azrakal_lightning_curtain', 'abyss_dash', 'azrakal_chain_wall'])
+            : pick(['azrakal_triangle_grid', 'azrakal_railgun', 'azrakal_typhoon']));
+        b.aiTimer = b.phase === 3 ? 1.50 : (b.phase === 2 ? 1.75 : 2.05);
+      } else if (b.type === 'kraken') {
+        b.telegraphDuration = b.phase === 3 ? 0.44 : (b.phase === 2 ? 0.50 : 0.55);
+        b.telegraphKind = b.phase === 1
+          ? pick(['kraken_sweep', 'kraken_ink_spores', 'kraken_summon'])
+          : (b.phase === 2 ? pick(['kraken_blackout', 'kraken_anchor', 'kraken_electric_slam'])
+            : pick(['kraken_floor_spires', 'kraken_tsunami', 'kraken_hydro_beam']));
+        b.aiTimer = b.phase === 3 ? 1.50 : (b.phase === 2 ? 1.75 : 2.05);
+      } else if (b.type === 'hephaisto') {
+        b.telegraphDuration = b.phase === 3 ? 0.44 : (b.phase === 2 ? 0.50 : 0.56);
+        b.telegraphKind = b.phase === 1
+          ? pick(['hephaisto_anvil', 'censer_arc', 'armor_rush'])
+          : (b.phase === 2 ? pick(['hephaisto_saw_boomerang', 'hephaisto_chains', 'hephaisto_steam_nova'])
+            : pick(['hephaisto_lava_geysers', 'abyss_dash', 'hephaisto_meltdown']));
+        b.aiTimer = b.phase === 3 ? 1.50 : (b.phase === 2 ? 1.75 : 2.05);
+      } else if (b.type === 'bergar') {
+        b.telegraphDuration = b.phase === 3 ? 0.44 : (b.phase === 2 ? 0.48 : 0.54);
+        b.telegraphKind = b.phase === 1
+          ? pick(['bergar_icicles', 'bergar_scythe', 'bergar_frost_breath'])
+          : (b.phase === 2 ? pick(['bergar_ice_prison', 'bergar_tornado', 'bergar_avalanche'])
+            : pick(['bergar_six_scythes', 'bergar_whiteout', 'bergar_glacier_chain']));
+        b.aiTimer = b.phase === 3 ? 1.50 : (b.phase === 2 ? 1.75 : 2.05);
+      } else if (b.type === 'astral') {
+        b.telegraphDuration = b.phase === 3 ? 0.42 : (b.phase === 2 ? 0.48 : 0.54);
+        b.telegraphKind = b.phase === 1
+          ? pick(['astral_blades', 'astral_gravity_wave', 'orbs'])
+          : (b.phase === 2 ? pick(['astral_lattice', 'astral_elements', 'astral_blackhole'])
+            : pick(['astral_eclipse_rays', 'astral_six_slash', 'astral_blackhole']));
+        b.aiTimer = b.phase === 3 ? 1.45 : (b.phase === 2 ? 1.70 : 2.00);
       } else {
-        // Final Boss Lord Malakor (3 Phases!)
+        // Legacy Stage 1-4 Lord Malakor (3 Phases preserved!)
         if (b.phase === 1) {
           b.telegraphDuration = 0.54;
           b.telegraphKind = roll < 0.40 ? 'orbs' : (roll < 0.75 ? 'leap' : 'summon');
@@ -4249,13 +4495,12 @@
           b.telegraphKind = roll < 0.30 ? 'orbs' : (roll < 0.55 ? 'meteors' : (roll < 0.80 ? 'breath' : 'leap'));
           b.aiTimer = 1.60;
         } else {
-          // Phase 3: Permanent Eclipse Finale!
           b.telegraphDuration = 0.40;
           b.telegraphKind = roll < 0.25 ? 'leap' : (roll < 0.50 ? 'abyss_dash' : (roll < 0.75 ? 'breath_meteor' : 'orbs'));
           b.aiTimer = 1.30;
         }
-        b.telegraphTimer = b.telegraphDuration;
       }
+      b.telegraphTimer = b.telegraphDuration;
       b.vx = 0;
     }
 
@@ -4390,6 +4635,366 @@
         this.audio.playCombat('thunder');
         this.audio.play('boss_roar', 0.8);
         this.bossBreathBeam = { x: 0, y: 0, w: 560, h: 62, timer: 1.15, maxTimer: 1.15 };
+      } else {
+        this._executeWorldFinalBossSkill(kind);
+      }
+    }
+
+    // === v1.3.0: 6 WORLD FINAL BOSS UNIQUE SKILL SETS (54 PATTERNS + MULTI-LAYER VFX!) ===
+    _executeWorldFinalBossSkill(kind) {
+      const b = this.boss;
+      const p = this.player;
+      const cx = b.x + b.w / 2;
+      const cy = b.y + b.h * 0.48;
+      const minX = this.stage.bossArenaMinX || 0;
+      const maxX = Math.min(this.stage.bossArenaMaxX || (minX + VW), minX + VW - 24);
+      const floorY = this.stage.bossArenaFloorY || (10 * TILE_SIZE);
+
+      const addHazard = (x, y, w, h, hKind, delay, activeDur, color, dmg = 1) => {
+        this.vfx.spawnBossZone(x, y, w, h, hKind === 'lightning' ? 'lane' : (hKind === 'vortex' ? 'rune' : 'geyser'), delay, color);
+        this.bossHazards.push({ x, y, w, h, kind: hKind, delay, activeDur, color, dmg, fired: false, activeTimer: 0 });
+      };
+      const addLaser = (x1, y1, x2, y2, width, color, coreColor, dur, rotSpeed = 0, pivotX = null, pivotY = null, dmg = 1, guardBreak = false) => {
+        this.vfx.spawnBossBeam(x1, y1, x2, y2, width, color, coreColor, dur, rotSpeed, pivotX, pivotY);
+        const angle = Math.atan2(y2 - y1, x2 - x1);
+        const length = Math.hypot(x2 - x1, y2 - y1) * 0.5;
+        this.bossLasers.push({
+          x1, y1, x2, y2, width, timer: dur, warmup: 0.24, dmg, guardBreak,
+          rotSpeed, angle, length,
+          pivotX: pivotX !== null ? pivotX : (x1 + x2) * 0.5,
+          pivotY: pivotY !== null ? pivotY : (y1 + y2) * 0.5
+        });
+      };
+
+      // --- WORLD 1: CARMINE ---
+      if (kind === 'carmine_waves') {
+        this.audio.play('slash', 0.85);
+        for (let i = 0; i < 3; i++) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'shockwave',
+            x: cx + b.facing * (24 + i * 32), y: floorY - 44 - i * 16, w: 48, h: 42,
+            vx: b.facing * (350 + i * 55), vy: 0, dmg: 1, life: 2.5
+          });
+        }
+      } else if (kind === 'carmine_pillars') {
+        this.audio.play('boss_roar', 0.7);
+        for (let i = 0; i < 3; i++) {
+          const px = clamp(p.x + (i - 1) * 165, minX + 40, maxX - 90);
+          addHazard(px, floorY - 220, 56, 220, 'blood_pillar', 0.62, 0.48, '#dc2626', 1);
+        }
+      } else if (kind === 'carmine_cross_laser') {
+        this.audio.playCombat('thunder');
+        this._shake(0.35, 9);
+        addLaser(cx - 520, cy, cx + 520, cy, 28, '#dc2626', '#fef08a', 1.55, 0.75, cx, cy, 1);
+        addLaser(cx, cy - 520, cx, cy + 520, 28, '#dc2626', '#fef08a', 1.55, 0.75, cx, cy, 1);
+      } else if (kind === 'carmine_x_blink') {
+        this.audio.play('slash', 0.9);
+        const destX = clamp(p.x + (p.facing > 0 ? -190 : 190), minX + 30, maxX - b.w - 30);
+        this.vfx.spawnElementalBurst(cx, cy, 'void_flip');
+        b.x = destX;
+        const ncx = b.x + b.w / 2;
+        addLaser(ncx - 240, cy - 190, ncx + 240, cy + 190, 32, '#ef4444', '#fff5cc', 0.75, 0, null, null, 1);
+        addLaser(ncx + 240, cy - 190, ncx - 240, cy + 190, 32, '#ef4444', '#fff5cc', 0.75, 0, null, null, 1);
+      } else if (kind === 'carmine_eclipse_rain') {
+        this.audio.play('boss_roar', 0.85);
+        this._shake(0.45, 11);
+        for (let i = 0; i < 6; i++) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'meteor',
+            x: minX + 80 + i * ((maxX - minX - 160) / 5) + (Math.random() - 0.5) * 45,
+            y: -60 - i * 65, w: 38, h: 38, vx: -35, vy: 390, dmg: 1, life: 3.0
+          });
+        }
+      } else if (kind === 'carmine_chain_slam') {
+        b.vy = -680; b.vx = Math.sign(p.x - b.x) * 320;
+        for (let i = 0; i < 4; i++) {
+          addHazard(minX + 90 + i * 250, floorY - 190, 58, 190, 'blood_pillar', 0.55 + i * 0.14, 0.42, '#ef4444', 1);
+        }
+      } else if (kind === 'carmine_rift_beam') {
+        this.audio.playCombat('thunder');
+        this._shake(0.5, 13);
+        addLaser(cx, cy, cx + b.facing * 920, cy + 30, 54, '#dc2626', '#fff7cc', 1.35, 0, null, null, 2, true);
+
+      // --- WORLD 2: AZRAKAL ---
+      } else if (kind === 'azrakal_spread') {
+        this.audio.playCombat('thunder');
+        const baseA = Math.atan2((p.y + p.h / 2) - cy, (p.x + p.w / 2) - cx);
+        for (let i = 0; i < 5; i++) {
+          const a = baseA + (i - 2) * 0.20;
+          this.projectiles.push({
+            fromPlayer: false, kind: 'hell_orb', x: cx, y: cy, w: 26, h: 26,
+            vx: Math.cos(a) * 370, vy: Math.sin(a) * 370, dmg: 1, life: 3.0
+          });
+        }
+      } else if (kind === 'azrakal_gale') {
+        this.audio.play('boss_roar', 0.75);
+        this.vfx.spawnElementalBurst(cx, cy, 'storm_dash');
+        p.vx -= 340;
+        for (let i = 0; i < 3; i++) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'shockwave', x: cx - 30, y: 120 + i * 165, w: 38, h: 68,
+            vx: -390, vy: 0, dmg: 1, life: 2.8
+          });
+        }
+      } else if (kind === 'azrakal_lightning_curtain') {
+        this.audio.play('boss_roar', 0.8);
+        for (let i = 0; i < 5; i++) {
+          const lx = minX + 90 + i * ((maxX - minX - 240) / 4);
+          addHazard(lx, 40, 48, VH - 80, 'lightning', 0.48 + i * 0.16, 0.36, '#38bdf8', 1);
+        }
+      } else if (kind === 'azrakal_chain_wall') {
+        this.audio.playCombat('thunder');
+        addLaser(minX + 40, 185, maxX - 40, 185, 26, '#38bdf8', '#ffffff', 1.25, 0, null, null, 1);
+        addLaser(minX + 40, floorY - 125, maxX - 40, floorY - 125, 26, '#38bdf8', '#ffffff', 1.25, 0, null, null, 1);
+      } else if (kind === 'azrakal_triangle_grid') {
+        this.audio.playCombat('thunder');
+        this._shake(0.45, 11);
+        const mx1 = minX + 260, my1 = 130;
+        const mx2 = maxX - 220, my2 = 160;
+        const mx3 = (minX + maxX) * 0.45, my3 = floorY - 110;
+        addLaser(mx1, my1, mx2, my2, 26, '#fde047', '#ffffff', 1.35, 0, null, null, 1);
+        addLaser(mx2, my2, mx3, my3, 26, '#38bdf8', '#ffffff', 1.35, 0, null, null, 1);
+        addLaser(mx3, my3, mx1, my1, 26, '#38bdf8', '#ffffff', 1.35, 0, null, null, 1);
+      } else if (kind === 'azrakal_railgun') {
+        this.audio.playCombat('thunder');
+        this._shake(0.55, 14);
+        addLaser(cx, cy, minX, cy, 62, '#38bdf8', '#ffffff', 1.35, 0, null, null, 2, true);
+      } else if (kind === 'azrakal_typhoon') {
+        this.audio.play('wonder', 0.8);
+        addHazard((minX + maxX) * 0.5 - 120, 180, 240, 320, 'vortex', 0.25, 1.35, '#38bdf8', 0);
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2;
+          this.projectiles.push({
+            fromPlayer: false, kind: 'hell_orb', x: cx, y: cy, w: 24, h: 24,
+            vx: Math.cos(a) * 280, vy: Math.sin(a) * 280, dmg: 1, life: 3.2
+          });
+        }
+
+      // --- WORLD 3: KRAKEN KHALID ---
+      } else if (kind === 'kraken_sweep') {
+        this.audio.play('boss_roar', 0.75);
+        for (let k = 0; k < 2; k++) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'shockwave', x: cx + b.facing * (30 + k * 70), y: floorY - 46,
+            w: 56, h: 46, vx: b.facing * (350 + k * 70), vy: 0, dmg: 1, life: 2.5
+          });
+        }
+      } else if (kind === 'kraken_ink_spores') {
+        this.audio.play('fireball', 0.65);
+        for (let i = 0; i < 4; i++) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'ink_orb', gravity: 640,
+            x: cx, y: cy - 30, w: 26, h: 26,
+            vx: b.facing * (210 + i * 75), vy: -290 - i * 45, dmg: 1, life: 3.0
+          });
+        }
+      } else if (kind === 'kraken_summon') {
+        const alive = this.enemies.filter(e => e.alive && e.x > minX).length;
+        if (alive < 2) this.enemies.push(this._createEnemy('abyss_jelly', cx + b.facing * 140, floorY - 190, Date.now()));
+      } else if (kind === 'kraken_blackout') {
+        this.audio.play('boss_roar', 0.85);
+        if (this.stageModes) this.stageModes.inkTimer = Math.max(this.stageModes.inkTimer || 0, 3.8);
+        this._showBanner('🦑 심연 먹물 암전!', '3연타 회오리(X-X-X)로 먹물을 베어 정화하세요!', 2.4);
+      } else if (kind === 'kraken_anchor') {
+        this.audio.play('slash', 0.85);
+        this.projectiles.push({
+          fromPlayer: false, kind: 'hell_orb', x: cx, y: cy, w: 42, h: 42,
+          vx: b.facing * 440, vy: 0, dmg: 2, life: 2.4
+        });
+      } else if (kind === 'kraken_electric_slam') {
+        for (let i = 0; i < 3; i++) {
+          const px = clamp(p.x + (i - 1) * 155, minX + 40, maxX - 90);
+          addHazard(px, floorY - 260, 62, 260, 'tentacle', 0.56 + i * 0.14, 0.45, '#14b8a6', 1);
+        }
+      } else if (kind === 'kraken_floor_spires') {
+        this.audio.play('boss_roar', 0.88);
+        for (let i = 0; i < 5; i++) {
+          const tx = minX + 80 + i * ((maxX - minX - 200) / 4);
+          addHazard(tx, floorY - 270, 54, 270, 'tentacle', 0.50 + i * 0.14, 0.44, '#be123c', 1);
+        }
+      } else if (kind === 'kraken_tsunami') {
+        this.audio.play('boss_roar', 0.9);
+        this._shake(0.5, 13);
+        this.projectiles.push({
+          fromPlayer: false, kind: 'shockwave', x: cx + b.facing * 40, y: floorY - 115,
+          w: 92, h: 115, vx: b.facing * 390, vy: 0, dmg: 2, life: 3.2
+        });
+      } else if (kind === 'kraken_hydro_beam') {
+        this.audio.playCombat('thunder');
+        this._shake(0.52, 13);
+        addLaser(cx, cy, cx + b.facing * 940, cy + 12, 58, '#14b8a6', '#fda4af', 1.4, 0, null, null, 2, true);
+
+      // --- WORLD 4: HEPHAISTO ---
+      } else if (kind === 'hephaisto_anvil') {
+        this.audio.play('boss_roar', 0.85);
+        this._shake(0.4, 12);
+        this.vfx.spawnStompShockwave(cx, floorY - 4);
+        for (const dir of [-1, 1]) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'shockwave', x: cx, y: floorY - 48, w: 54, h: 48,
+            vx: dir * 390, vy: 0, dmg: 1, life: 2.6
+          });
+        }
+      } else if (kind === 'hephaisto_saw_boomerang') {
+        this.audio.play('slash', 0.9);
+        this.projectiles.push({
+          fromPlayer: false, kind: 'hell_orb', x: cx + b.facing * 30, y: floorY - 68, w: 46, h: 46,
+          vx: b.facing * 460, vy: 0, dmg: 2, life: 2.8
+        });
+      } else if (kind === 'hephaisto_chains') {
+        for (let i = 0; i < 3; i++) {
+          const gx = clamp(p.x + (i - 1) * 185, minX + 50, maxX - 90);
+          addHazard(gx, 40, 52, floorY - 40, 'geyser', 0.62 + i * 0.14, 0.44, '#ea580c', 1);
+        }
+      } else if (kind === 'hephaisto_steam_nova') {
+        this.audio.play('fireball', 0.85);
+        this.vfx.spawnPhaseBurst(cx, cy, 'hellforge');
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          this.projectiles.push({
+            fromPlayer: false, kind: 'hell_orb', x: cx, y: cy, w: 26, h: 26,
+            vx: Math.cos(a) * 310, vy: Math.sin(a) * 310, dmg: 1, life: 2.8
+          });
+        }
+      } else if (kind === 'hephaisto_lava_geysers') {
+        this.audio.play('boss_roar', 0.9);
+        for (let i = 0; i < 5; i++) {
+          const gx = minX + 80 + i * ((maxX - minX - 200) / 4);
+          addHazard(gx, floorY - 290, 56, 290, 'geyser', 0.50 + i * 0.15, 0.46, '#f97316', 1);
+        }
+      } else if (kind === 'hephaisto_meltdown') {
+        this.audio.playCombat('thunder');
+        this._shake(0.55, 14);
+        addLaser(cx, cy, cx + b.facing * 940, cy, 60, '#ea580c', '#fef08a', 1.35, 0, null, null, 2, true);
+        for (let i = 0; i < 4; i++) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'meteor', x: minX + 100 + i * 240, y: -50 - i * 60,
+            w: 38, h: 38, vx: -20, vy: 380, dmg: 1, life: 3.0
+          });
+        }
+
+      // --- WORLD 5: BERGAR & SKARNIL ---
+      } else if (kind === 'bergar_icicles') {
+        this.audio.play('slash', 0.8);
+        const baseA = Math.atan2((p.y + p.h / 2) - cy, (p.x + p.w / 2) - cx);
+        for (let i = 0; i < 5; i++) {
+          const a = baseA + (i - 2) * 0.18;
+          this.projectiles.push({
+            fromPlayer: false, kind: 'hell_orb', x: cx, y: cy, w: 24, h: 24,
+            vx: Math.cos(a) * 390, vy: Math.sin(a) * 390, dmg: 1, life: 2.9
+          });
+        }
+      } else if (kind === 'bergar_scythe') {
+        this.audio.play('slash', 0.9);
+        for (let k = -1; k <= 1; k += 2) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'hell_orb', x: cx, y: cy + k * 42, w: 38, h: 38,
+            vx: b.facing * 430, vy: k * 45, dmg: 1, life: 2.8
+          });
+        }
+      } else if (kind === 'bergar_frost_breath') {
+        this.audio.playCombat('thunder');
+        addLaser(cx, cy, cx + b.facing * 680, cy + 40, 48, '#38bdf8', '#e0f2fe', 1.15, 0, null, null, 1);
+      } else if (kind === 'bergar_ice_prison') {
+        this.audio.play('boss_roar', 0.8);
+        addHazard(clamp(p.x - 95, minX + 30, maxX - 80), floorY - 250, 52, 250, 'ice_pillar', 0.58, 0.55, '#7dd3fc', 1);
+        addHazard(clamp(p.x + 95, minX + 30, maxX - 80), floorY - 250, 52, 250, 'ice_pillar', 0.58, 0.55, '#7dd3fc', 1);
+      } else if (kind === 'bergar_tornado') {
+        this.audio.play('wonder', 0.75);
+        for (let k = 0; k < 2; k++) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'shockwave', x: cx + b.facing * (40 + k * 90), y: floorY - 96,
+            w: 58, h: 96, vx: b.facing * (310 + k * 65), vy: 0, dmg: 1, life: 3.0
+          });
+        }
+      } else if (kind === 'bergar_avalanche') {
+        this.audio.play('boss_roar', 0.85);
+        for (let i = 0; i < 6; i++) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'meteor', x: minX + 70 + i * 185, y: -50 - i * 55,
+            w: 36, h: 36, vx: -50, vy: 410, dmg: 1, life: 3.0
+          });
+        }
+      } else if (kind === 'bergar_six_scythes') {
+        this.audio.play('slash', 0.95);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const sx = cx + Math.cos(a) * 140, sy = cy + Math.sin(a) * 105;
+          const aim = Math.atan2((p.y + p.h / 2) - sy, (p.x + p.w / 2) - sx);
+          this.projectiles.push({
+            fromPlayer: false, kind: 'hell_orb', x: sx, y: sy, w: 32, h: 32,
+            vx: Math.cos(aim) * 380, vy: Math.sin(aim) * 380, dmg: 1, life: 3.2
+          });
+        }
+      } else if (kind === 'bergar_whiteout') {
+        this.audio.playCombat('thunder');
+        this.vfx.spawnPhaseBurst(cx, cy, 'frost');
+        addLaser(cx, cy, minX, cy, 66, '#38bdf8', '#ffffff', 1.35, 0, null, null, 2, true);
+      } else if (kind === 'bergar_glacier_chain') {
+        for (let i = 0; i < 5; i++) {
+          const ix = minX + 80 + i * ((maxX - minX - 200) / 4);
+          addHazard(ix, floorY - 270, 54, 270, 'ice_pillar', 0.48 + i * 0.14, 0.46, '#7dd3fc', 1);
+        }
+
+      // --- WORLD 6: ASTRAL ECLIPSE ---
+      } else if (kind === 'astral_blades') {
+        this.audio.play('slash', 0.9);
+        const aim = Math.atan2((p.y + p.h / 2) - cy, (p.x + p.w / 2) - cx);
+        for (let i = 0; i < 3; i++) {
+          const a = aim + (i - 1) * 0.16;
+          this.projectiles.push({
+            fromPlayer: false, kind: 'void_wave', x: cx, y: cy + (i - 1) * 36, w: 36, h: 28,
+            vx: Math.cos(a) * 430, vy: Math.sin(a) * 430, dmg: 1, life: 3.0
+          });
+        }
+      } else if (kind === 'astral_gravity_wave') {
+        this.audio.play('wonder', 0.9);
+        this.vfx.spawnElementalBurst(cx, cy, 'void_flip');
+        for (const wy of [floorY - 36, 95]) {
+          this.projectiles.push({
+            fromPlayer: false, kind: 'void_wave', x: cx, y: wy, w: 46, h: 34,
+            vx: b.facing * 390, vy: 0, dmg: 1, life: 2.8
+          });
+        }
+      } else if (kind === 'astral_lattice') {
+        this.audio.playCombat('thunder');
+        this._shake(0.45, 11);
+        addLaser(minX + 120, 60, maxX - 120, floorY - 20, 26, '#a855f7', '#fef08a', 1.45, 0, null, null, 1);
+        addLaser(maxX - 120, 60, minX + 120, floorY - 20, 26, '#a855f7', '#fef08a', 1.45, 0, null, null, 1);
+        addLaser((minX + maxX) * 0.5, 40, (minX + maxX) * 0.5, floorY, 24, '#f59e0b', '#ffffff', 1.45, 0, null, null, 1);
+      } else if (kind === 'astral_elements') {
+        this.audio.play('boss_roar', 0.85);
+        addHazard(minX + 160, 40, 48, floorY - 40, 'lightning', 0.52, 0.38, '#38bdf8', 1);
+        addHazard(minX + 420, floorY - 250, 56, 250, 'geyser', 0.68, 0.42, '#ea580c', 1);
+        addHazard(minX + 680, floorY - 250, 56, 250, 'ice_pillar', 0.84, 0.42, '#7dd3fc', 1);
+      } else if (kind === 'astral_blackhole') {
+        this.audio.play('wonder', 0.95);
+        const vx = (minX + maxX) * 0.46;
+        addHazard(vx - 110, floorY - 280, 220, 260, 'vortex', 0.25, 1.45, '#a855f7', 0);
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2;
+          this.projectiles.push({
+            fromPlayer: false, kind: 'void_wave', x: cx, y: cy, w: 26, h: 26,
+            vx: Math.cos(a) * 290, vy: Math.sin(a) * 290, dmg: 1, life: 3.2
+          });
+        }
+      } else if (kind === 'astral_eclipse_rays') {
+        this.audio.playCombat('thunder');
+        this._shake(0.6, 15);
+        const px = (minX + maxX) * 0.5, py = 160;
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI;
+          addLaser(px - Math.cos(a) * 680, py - Math.sin(a) * 680, px + Math.cos(a) * 680, py + Math.sin(a) * 680, 32, '#a855f7', '#fde047', 1.75, 0.58, px, py, 2, true);
+        }
+      } else if (kind === 'astral_six_slash') {
+        this.audio.play('slash', 0.95);
+        for (let i = 0; i < 6; i++) {
+          const a = -0.55 + i * 0.22;
+          this.projectiles.push({
+            fromPlayer: false, kind: 'void_wave', x: cx, y: cy - 80 + i * 32, w: 38, h: 28,
+            vx: b.facing * Math.cos(a) * 440, vy: Math.sin(a) * 320, dmg: 1, life: 3.0
+          });
+        }
       }
     }
 
@@ -4401,7 +5006,21 @@
       b.hp -= dmg;
       b.hurtTimer = 0.14;
 
-      // Phase Threshold Clamping & Dramatic Transitions!
+      const phaseThemeMap = {
+        carmine: 'crimson', malakor: 'crimson', azrakal: 'storm',
+        kraken: 'abyss', hephaisto: 'hellforge', bergar: 'frost', astral: 'astral'
+      };
+      const phaseTitleMap = {
+        carmine:   { 2: '성흔 각성: 혈익의 심판자', 3: '진형: 개기일식 혈월 마신' },
+        azrakal:   { 2: '뇌운 각성: 벼락 갑주룡',   3: '진형: 천공 재앙 뇌신룡' },
+        kraken:    { 2: '심연 개구: 뼈산호 포식자', 3: '진형: 혈해 고대신수 레비아탄' },
+        hephaisto: { 2: '노심 과열: 톱날방패 거인', 3: '진형: 태엽 용광로 타이탄 마신' },
+        bergar:    { 2: '절대영도 융합: 빙하 사신룡', 3: '진형: 영원한 겨울의 종말룡 신' },
+        astral:    { 2: '성좌 해방: 천구의 세라핌', 3: '진형: 공허의 창조신 아스트랄 에클립스' }
+      };
+      const pTheme = phaseThemeMap[b.type] || 'crimson';
+
+      // Phase Threshold Clamping & Dramatic Colossal Scale + Shape Transformations!
       if (b.maxPhases === 3) {
         const altarX = this.stage.princessAltar ? this.stage.princessAltar.x : (b.x + b.w / 2);
         const altarY = this.stage.princessAltar ? this.stage.princessAltar.y : (b.y + 40);
@@ -4410,29 +5029,37 @@
         if (b.phase === 1 && prevHp > p2Thresh && b.hp <= p2Thresh) {
           b.hp = p2Thresh;
           b.phase = 2;
-          b.phaseInvuln = 0.9;
-          this.audio.play('boss_roar', 0.9);
+          b.targetScale = 1.28;
+          b.phaseInvuln = 1.1;
+          this.hitStop = 0.14;
+          this.audio.play('boss_roar', 0.95);
           this.audio.setBossPhase(2);
-          this._shake(0.7, 14);
-          this._spawnParticles(b.x + b.w / 2, b.y + b.h / 2, '#ff3344', 45, 380);
+          this._shake(0.78, 15);
+          this.vfx.spawnPhaseBurst(b.x + b.w / 2, b.y + b.h / 2, pTheme);
+          this._spawnParticles(b.x + b.w / 2, b.y + b.h / 2, '#ff3344', 52, 420);
           this._spawnPotionDrop(altarX, altarY + 40, 2);
-          this._showBanner(`🔥 페이즈 2 — ${b.name} 각성!`, '세라피나: "노팡, 내 은빛 축복을 받아줘! 붉은 안광을 노려 퍼펙트 패리!"', 4.0);
+          const t2 = (phaseTitleMap[b.type] && phaseTitleMap[b.type][2]) || `${b.name} 각성!`;
+          this._showBanner(`⚡ PHASE 2 — ${t2}`, '체급이 거대화하고 신규 각성 스킬이 해방됩니다! 붉은 안광을 노려 퍼펙트 패리!', 4.2);
         } else if (b.phase === 2 && prevHp > p3Thresh && b.hp <= p3Thresh) {
           b.hp = p3Thresh;
           b.phase = 3;
-          b.phaseInvuln = 1.0;
+          b.targetScale = b.type === 'astral' ? 1.66 : (b.type === 'malakor' ? 1.50 : 1.60);
+          b.phaseInvuln = 1.25;
           b.stunTimer = 1.2;
-          this.princessDawnTimer = 2.6;
-          this.dawnBladeTimer = 8.0;
+          this.hitStop = 0.18;
+          this.princessDawnTimer = 2.8;
+          this.dawnBladeTimer = 9.0;
           this.rpg.magicCount = Math.min(9, this.rpg.magicCount + 2);
           this._spawnPotionDrop(altarX, altarY + 40, 2);
           this.audio.playCombat('dawn_wave');
           this.audio.setBossPhase(3);
-          this._shake(0.85, 16);
-          this._spawnParticles(altarX, altarY, '#7ef2ff', 55, 420);
-          this._showBanner('👑 페이즈 3 — 공주의 여명의 파동 & 최종 결전!', '세라피나: "내 마지막 여명을 받아 모두 함께 끝내자!"', 4.5);
+          this._shake(0.95, 18);
+          this.vfx.spawnPhaseBurst(b.x + b.w / 2, b.y + b.h / 2, pTheme);
+          this._spawnParticles(altarX, altarY, '#7ef2ff', 65, 450);
+          const t3 = (phaseTitleMap[b.type] && phaseTitleMap[b.type][3]) || '공주의 여명의 파동 & 최종 결전!';
+          this._showBanner(`👑 PHASE 3 — ${t3}`, '세라피나: "초대형 진형 각성!! 내 마지막 여명과 수호자들의 빛으로 끝장내자!"', 4.8);
           if (this.pets.length >= 3) {
-            this._showPetToast('수호자 미니펫 군단: "공주님의 빛이 돌아왔다! 지금이야, 최후의 일격을!"', 4.0);
+            this._showPetToast('수호자 미니펫 군단: "여명의 일제 사격 준비 완료! 지금이야, 최후의 일격을!"', 4.2);
           }
         }
       } else if (b.maxPhases === 2) {
@@ -4440,12 +5067,15 @@
         if (b.phase === 1 && prevHp > half && b.hp <= half) {
           b.hp = half;
           b.phase = 2;
-          b.phaseInvuln = 0.85;
-          this.audio.play('boss_roar', 0.9);
+          b.targetScale = 1.26;
+          b.phaseInvuln = 0.9;
+          this.hitStop = 0.10;
+          this.audio.play('boss_roar', 0.92);
           this.audio.setBossPhase(2);
-          this._shake(0.6, 12);
-          this._spawnParticles(b.x + b.w / 2, b.y + b.h / 2, '#ff6b2b', 38, 340);
-          this._showBanner(`🔥 ${b.name} — 광폭화 페이즈 2!`, '공격 속도와 탄막이 거세집니다! 붉은 안광을 노려 퍼펙트 패리!', 3.2);
+          this._shake(0.65, 13);
+          this.vfx.spawnPhaseBurst(b.x + b.w / 2, b.y + b.h / 2, pTheme);
+          this._spawnParticles(b.x + b.w / 2, b.y + b.h / 2, '#ff6b2b', 42, 360);
+          this._showBanner(`🔥 ${b.name} — 거대화 광폭화 페이즈 2!`, '체급과 공격 속도가 급상승합니다! 붉은 안광을 노려 퍼펙트 패리!', 3.4);
         }
       }
 
@@ -4468,6 +5098,8 @@
         b.hp = 0;
         this.bossDefeated = true;
         this.bossBreathBeam = null;
+        this.bossHazards = [];
+        this.bossLasers = [];
         this.projectiles = [];
         this.rpg.score += this.stage.bossRewardScore || 2000;
         this.rpg.gold += this.stage.bossRewardGold || 100;
@@ -5214,6 +5846,7 @@
       ctx.restore();
 
       if (parallaxOn) { try { this.parallax.renderFront(ctx, this); } catch (_) {} }
+      if (this.boss && this.boss.alive) this.vfx.renderBossArenaAtmosphere(ctx, this.boss, this.time);
 
       this.vfx.renderForegroundAndScreenFX(
         ctx, this.stage.id, this.camX, this.time,
@@ -5531,52 +6164,50 @@
       } else if (b.type === 'lunaris') {
         this.art.renderBossLunaris(ctx, b, this.time, this.images);
       } else {
-        // Bosses using Nano Banana 3 custom sprites (Azrakal, Kraken, Hephaisto) or Malakor / Astral Eclipse
+        // v1.3.0 Colossal 3-Phase World Final Boss Renderer (Carmine, Azrakal, Kraken, Hephaisto, Bergar, Astral, Malakor)
+        const prefix = this.stage.bossSpritePrefix;
+        const phaseKey = prefix ? `${prefix}_p${Math.max(1, Math.min(3, b.phase))}` : null;
         const sprKey = this.stage.bossSpriteKey;
-        const img = (sprKey && this.images[sprKey]) ? this.images[sprKey] : this.images.boss_malakor;
+        const img = (phaseKey && this.images[phaseKey])
+          || (sprKey && this.images[sprKey])
+          || this.images.boss_malakor;
+        const sc = b.renderScale || 1;
+        const drawW = (b.visW || 304) * sc;
+        const drawH = (b.visH || 324) * sc;
+
+        // Live animated energy wings, halos & orbiting weapons behind boss!
+        this.vfx.renderBossOrbitWeapons(ctx, b, this.time);
+
         ctx.save();
         const jitterX = b.hurtTimer > 0 ? Math.sin(this.time * 85) * 5 : 0;
-        ctx.translate(b.x + b.w / 2 + jitterX, b.y + b.h);
-        if (sprKey === 'boss_astral') {
-          // Cosmic Astral Eclipse Halo & Starry Energy Wings for World 6 Final Boss!
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          const ag = ctx.createRadialGradient(0, -135, 18, 0, -135, 220);
-          ag.addColorStop(0, 'rgba(210, 120, 255, 0.55)');
-          ag.addColorStop(0.5, 'rgba(255, 65, 95, 0.30)');
-          ag.addColorStop(1, 'rgba(120, 20, 180, 0)');
-          ctx.fillStyle = ag;
-          ctx.beginPath(); ctx.arc(0, -135, 220, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = 'rgba(255, 210, 110, 0.85)';
-          ctx.lineWidth = 4;
-          ctx.beginPath(); ctx.arc(0, -155, 76 + Math.sin(this.time * 4) * 5, 0, Math.PI * 2); ctx.stroke();
-          ctx.restore();
-        }
-        if (sprKey === 'boss_azrakal' || sprKey === 'boss_kraken' || sprKey === 'boss_hephaisto') {
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          const auraCol = sprKey === 'boss_azrakal' ? 'rgba(120, 190, 255, 0.42)'
-            : (sprKey === 'boss_kraken' ? 'rgba(56, 232, 245, 0.42)' : 'rgba(255, 130, 38, 0.48)');
-          const ag = ctx.createRadialGradient(0, -125, 16, 0, -125, 195);
-          ag.addColorStop(0, auraCol); ag.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          ctx.fillStyle = ag;
-          ctx.beginPath(); ctx.arc(0, -125, 195, 0, Math.PI * 2); ctx.fill();
-          ctx.restore();
-        }
-        if (b.phase >= 2) {
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          const g = ctx.createRadialGradient(0, -108, 22, 0, -108, b.phase >= 3 ? 196 : 168);
-          g.addColorStop(0, b.phase >= 3 ? 'rgba(255, 45, 75, 0.65)' : 'rgba(255, 65, 35, 0.52)');
-          g.addColorStop(1, 'rgba(255, 20, 40, 0)');
-          ctx.fillStyle = g;
-          ctx.beginPath(); ctx.arc(0, -108, b.phase >= 3 ? 196 : 168, 0, Math.PI * 2); ctx.fill();
-          ctx.restore();
-        }
-        const breath = 1 + Math.sin(b.animTime) * 0.03;
+        const hoverY = b.flying ? Math.sin(this.time * 3.2) * 8 : 0;
+        ctx.translate(b.x + b.w / 2 + jitterX, b.y + b.h + hoverY);
+
+        // World-Signature Colossal Aura Glow (intensifies P1 -> P2 -> P3!)
+        const auraMap = {
+          carmine:   'rgba(225, 38, 62, ',
+          azrakal:   'rgba(56, 189, 248, ',
+          kraken:    'rgba(20, 184, 166, ',
+          hephaisto: 'rgba(249, 115, 22, ',
+          bergar:    'rgba(125, 211, 252, ',
+          astral:    'rgba(182, 88, 255, ',
+          malakor:   'rgba(255, 45, 75, '
+        };
+        const aBase = auraMap[b.type] || auraMap.malakor;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const auraR = Math.max(drawW, drawH) * (0.48 + b.phase * 0.08);
+        const ag = ctx.createRadialGradient(0, -drawH * 0.48, 20, 0, -drawH * 0.48, auraR);
+        ag.addColorStop(0, `${aBase}${b.phase >= 3 ? '0.68)' : (b.phase >= 2 ? '0.48)' : '0.28)')}`);
+        ag.addColorStop(1, `${aBase}0)`);
+        ctx.fillStyle = ag;
+        ctx.beginPath(); ctx.arc(0, -drawH * 0.48, auraR, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        const breath = 1 + Math.sin(b.animTime) * 0.025;
         ctx.scale((b.facing > 0 ? -1 : 1) * breath, 2 - breath);
-        if (b.hurtTimer > 0) ctx.filter = 'brightness(2.8)';
-        if (img) ctx.drawImage(img, -128, -244, 256, 252);
+        if (b.hurtTimer > 0) ctx.filter = 'brightness(2.6)';
+        if (img) ctx.drawImage(img, -drawW * 0.5, -drawH + 10, drawW, drawH);
         ctx.restore();
         if (b.phase >= 3) this.art.renderMalakorPhase3Aura(ctx, b, this.time);
       }

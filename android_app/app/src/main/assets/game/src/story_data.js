@@ -128,6 +128,42 @@
         { speaker: '세라피나 공주 (유폐 제단)', portrait: 'seraphina_captive', text: '"노팡...!! 정말로 와주었구나...! 조심해, 말라코르는 일식의 힘으로 하늘을 조종하고 있어!"' },
         { speaker: '흑기사 노팡', portrait: 'nopang', text: '"오래 기다리게 해서 미안해요, 공주님. 지금 당장 그 붉은 사슬을 끊어드리겠어! — 덤벼라, 말라코르!!"' }
       ]
+    },
+    carmine: {
+      intro: [
+        { speaker: '혈월의 대심문관 카르미네', portrait: 'malakor', text: '"성당의 죄인 노팡이여... 이 피의 심문실에서 네 낙인을 갈기갈기 찢고 개기일식의 제물로 바치리라!"' },
+        { speaker: '흑기사 노팡', portrait: 'nopang', text: '"거대한 성혈의 기운이 밀려온다...! 페이즈가 바뀔수록 덩치와 기술이 폭주할 거야, 붉은 안광을 놓치지 마!"' }
+      ]
+    },
+    azrakal: {
+      intro: [
+        { speaker: '천둥날개 고룡 아즈라칼', portrait: 'malakor', text: '"크오오오!! 와이번 따위를 타고 내 폭풍 창공에 도전하느냐! 천둥의 날개로 하늘째 찢어발겨주마!!"' },
+        { speaker: '흑기사 노팡', portrait: 'nopang', text: '"하늘을 덮는 뇌신룡이야! 배럴롤 패리로 번개탄을 되돌려주고 피뢰석 격자를 돌파하겠어!"' }
+      ]
+    },
+    kraken: {
+      intro: [
+        { speaker: '심연의 혈해 크라켄 칼리드', portrait: 'malakor', text: '"쿠르르륵... 붉은 심해의 왕좌에 기어든 작은 먹잇감이여... 먹물과 거대 촉수로 영원히 가라앉혀주마!!"' },
+        { speaker: '흑기사 노팡', portrait: 'nopang', text: '"바다 전체가 소용돌이치고 있어! 먹물 장막은 3연타 회오리로 걷어내고 심연의 핵을 노리겠어!"' }
+      ]
+    },
+    hephaisto: {
+      intro: [
+        { speaker: '지옥 대장장이 헤파이스토', portrait: 'malakor', text: '"하하하! 고도가 벼린 장난감 검이로군! 내 지옥 모루와 회전 톱날, 끓는 용광로 위에서 산산조각 내주마!!"' },
+        { speaker: '흑기사 노팡', portrait: 'nopang', text: '"용광로 노심이 뜨거워질수록 더 거대해지고 있어! 톱날 부메랑을 패리해 역으로 꽂아주마!"' }
+      ]
+    },
+    bergar: {
+      intro: [
+        { speaker: '사신군주 베르가르 & 빙골룡 스카르닐', portrait: 'malakor', text: '"일어나라 스카르닐! 영원한 겨울과 절대영도의 낫으로 이 불청객의 심장을 얼려버려라!!"' },
+        { speaker: '흑기사 노팡', portrait: 'nopang', text: '"사신과 빙골룡이 하나로 융합하려 해! 얼음 감옥을 베어 부수고 저스트 해빙 패리로 맞서겠어!"' }
+      ]
+    },
+    astral: {
+      intro: [
+        { speaker: '개기일식의 창조주 아스트랄 에클립스', portrait: 'malakor', text: '"작은 흑기사여... 네가 모은 별빛과 7인의 잔재 따위로 영원한 개기일식의 신좌를 가를 수 있겠느냐!!"' },
+        { speaker: '세라피나 공주 & 7인의 수호자', portrait: 'seraphina_gentle', text: '"노팡! 우리 모두의 빛을 네 대검에 실어줄게! 지금이야 — 개기일식을 베고 여명을 되찾아!!"' }
+      ]
     }
   };
 

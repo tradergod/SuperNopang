@@ -18,10 +18,16 @@
       this.impacts = [];
       this.bolts = [];
       this.sparks = [];
+      this.bossZones = [];
+      this.bossBeams = [];
+      this.phaseBursts = [];
       this.afterimages = [];
       this.wings = [];
       this.popups = [];
       this.capeTrail = [];
+      this.bossZones = [];
+      this.bossBeams = [];
+      this.phaseBursts = [];
 
       // Unscaled real-time timers so Hit-Stop / Slow-Mo never shrink peak VFX!
       this.crimsonVignette = 0;
@@ -103,10 +109,16 @@
       this.impacts = [];
       this.bolts = [];
       this.sparks = [];
+      this.bossZones = [];
+      this.bossBeams = [];
+      this.phaseBursts = [];
       this.afterimages = [];
       this.wings = [];
       this.popups = [];
       this.capeTrail = [];
+      this.bossZones = [];
+      this.bossBeams = [];
+      this.phaseBursts = [];
       this.crimsonVignette = 0;
       this.parryFlash = 0;
       this.parryDomeHold = 0;
@@ -466,6 +478,249 @@
         pp.vy += 220 * rawDt;
       }
       this.popups = this.popups.filter(pp => pp.life > 0);
+
+      for (const pb of this.phaseBursts) pb.life -= rawDt;
+      this.phaseBursts = this.phaseBursts.filter(pb => pb.life > 0);
+
+      for (const bz of this.bossZones) bz.life -= dt;
+      this.bossZones = this.bossZones.filter(bz => bz.life > 0);
+
+      for (const bm of this.bossBeams) {
+        bm.life -= dt;
+        if (bm.rotSpeed) {
+          bm.angle = (bm.angle || 0) + bm.rotSpeed * dt;
+          const len = bm.length || 680;
+          bm.x1 = bm.pivotX - Math.cos(bm.angle) * len;
+          bm.y1 = bm.pivotY - Math.sin(bm.angle) * len;
+          bm.x2 = bm.pivotX + Math.cos(bm.angle) * len;
+          bm.y2 = bm.pivotY + Math.sin(bm.angle) * len;
+        }
+      }
+      this.bossBeams = this.bossBeams.filter(bm => bm.life > 0);
+    }
+
+    // === v1.3.0 COLOSSAL BOSS MULTI-LAYER VFX SYSTEM ===
+    spawnPhaseBurst(x, y, theme = 'crimson') {
+      const paletteMap = {
+        crimson:  ['#ff2e4c', '#fbbf24', '#fff5cc'],
+        storm:    ['#38bdf8', '#fde047', '#e0faff'],
+        abyss:    ['#14b8a6', '#be123c', '#99f6e4'],
+        hellforge:['#ea580c', '#facc15', '#fff7ed'],
+        frost:    ['#38bdf8', '#e0f2fe', '#ffffff'],
+        astral:   ['#a855f7', '#f59e0b', '#fae8ff']
+      };
+      const cols = paletteMap[theme] || paletteMap.crimson;
+      this.phaseBursts.push({ x, y, cols, life: 0.92, maxLife: 0.92 });
+      this.parryFlash = Math.max(this.parryFlash, 0.28);
+      this.zoomPulse = 0.26;
+      for (let i = 0; i < 42; i++) {
+        const a = (i / 42) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
+        const spd = 220 + Math.random() * 520;
+        this.sparks.push({
+          x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 70,
+          color: cols[i % cols.length],
+          kind: i % 3 === 0 ? 'diamond' : 'line',
+          r: 5 + Math.random() * 5, len: 14 + Math.random() * 16,
+          life: 0.45 + Math.random() * 0.45, maxLife: 0.90
+        });
+      }
+    }
+
+    spawnBossZone(x, y, w, h, kind = 'rune', duration = 0.75, color = '#ef4444') {
+      this.bossZones.push({ x, y, w, h, kind, color, life: duration, maxLife: duration });
+    }
+
+    spawnBossBeam(x1, y1, x2, y2, width = 34, color = '#ef4444', coreColor = '#fff7cc', duration = 1.1, rotSpeed = 0, pivotX = null, pivotY = null) {
+      const angle = Math.atan2(y2 - y1, x2 - x1);
+      const length = Math.hypot(x2 - x1, y2 - y1) * 0.5;
+      this.bossBeams.push({
+        x1, y1, x2, y2, width, color, coreColor,
+        life: duration, maxLife: duration,
+        rotSpeed, angle, length,
+        pivotX: pivotX !== null ? pivotX : (x1 + x2) * 0.5,
+        pivotY: pivotY !== null ? pivotY : (y1 + y2) * 0.5
+      });
+    }
+
+    renderBossOrbitWeapons(ctx, b, time) {
+      const cx = b.x + b.w / 2;
+      const cy = b.y + b.h * 0.46;
+      const sc = b.renderScale || 1;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      if (b.type === 'carmine') {
+        if (b.phase >= 2) {
+          const r = (92 + b.phase * 28) * sc;
+          ctx.strokeStyle = b.phase >= 3 ? 'rgba(255, 68, 88, 0.72)' : 'rgba(220, 38, 38, 0.48)';
+          ctx.lineWidth = b.phase >= 3 ? 4 : 2.5;
+          ctx.beginPath(); ctx.arc(cx, cy - 28 * sc, r, 0, Math.PI * 2); ctx.stroke();
+          const sigils = b.phase >= 3 ? 6 : 4;
+          for (let i = 0; i < sigils; i++) {
+            const a = time * (b.phase >= 3 ? 1.8 : 1.1) + (i / sigils) * Math.PI * 2;
+            const sx = cx + Math.cos(a) * r;
+            const sy = cy - 24 * sc + Math.sin(a) * r * 0.75;
+            ctx.fillStyle = '#ff4458';
+            ctx.beginPath(); ctx.arc(sx, sy, 8 * sc, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath(); ctx.arc(sx, sy, 3.5 * sc, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      } else if (b.type === 'azrakal') {
+        if (b.phase >= 2) {
+          const wingCount = b.phase >= 3 ? 3 : 2;
+          const span = (135 + b.phase * 48) * sc;
+          for (const side of [-1, 1]) {
+            for (let k = 0; k < wingCount; k++) {
+              const flap = Math.sin(time * (5.5 + b.phase) + k * 0.8) * 18;
+              const wx = cx + side * span * (0.95 - k * 0.14);
+              const wy = cy - (75 - k * 54) * sc + flap;
+              const grad = ctx.createLinearGradient(cx, cy, wx, wy);
+              grad.addColorStop(0, 'rgba(56, 189, 248, 0.58)');
+              grad.addColorStop(0.65, b.phase >= 3 ? 'rgba(250, 204, 21, 0.42)' : 'rgba(56, 189, 248, 0.34)');
+              grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.moveTo(cx + side * 26, cy - 20 + k * 24);
+              ctx.quadraticCurveTo(cx + side * span * 0.52, wy - 44 * sc, wx, wy);
+              ctx.lineTo(wx - side * 34 * sc, wy + 52 * sc);
+              ctx.closePath();
+              ctx.fill();
+              ctx.strokeStyle = b.phase >= 3 ? 'rgba(254, 240, 138, 0.75)' : 'rgba(125, 211, 252, 0.65)';
+              ctx.lineWidth = 2.4;
+              ctx.stroke();
+            }
+          }
+        }
+        if (b.phase >= 3) {
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.82)';
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.ellipse(cx, b.y + 34, 128 * sc, 28 * sc, 0, 0, Math.PI * 2); ctx.stroke();
+          for (let i = 0; i < 3; i++) {
+            const a = time * 2.2 + (i / 3) * Math.PI * 2;
+            const mx = cx + Math.cos(a) * 175 * sc;
+            const my = cy - 20 + Math.sin(a) * 90 * sc;
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.moveTo(mx, my - 22); ctx.lineTo(mx + 13, my); ctx.lineTo(mx, my + 22); ctx.lineTo(mx - 13, my);
+            ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+          }
+        }
+      } else if (b.type === 'kraken') {
+        if (b.phase >= 2) {
+          const by = b.y + b.h - 10;
+          for (let k = 0; k < 3; k++) {
+            const rx = (120 + k * 42 + Math.sin(time * 4 + k) * 10) * sc;
+            ctx.strokeStyle = k % 2 === 0 ? 'rgba(45, 212, 191, 0.55)' : 'rgba(225, 29, 72, 0.52)';
+            ctx.lineWidth = 3.5;
+            ctx.beginPath(); ctx.ellipse(cx, by, rx, rx * 0.22, 0, 0, Math.PI * 2); ctx.stroke();
+          }
+        }
+      } else if (b.type === 'hephaisto') {
+        if (b.phase >= 2) {
+          const gr = (108 + b.phase * 22) * sc;
+          ctx.save();
+          ctx.translate(cx, cy - 36 * sc);
+          ctx.rotate(time * (b.phase >= 3 ? 2.1 : 1.1));
+          ctx.strokeStyle = b.phase >= 3 ? 'rgba(251, 146, 60, 0.82)' : 'rgba(234, 88, 12, 0.55)';
+          ctx.lineWidth = b.phase >= 3 ? 6 : 4;
+          ctx.beginPath(); ctx.arc(0, 0, gr, 0, Math.PI * 2); ctx.stroke();
+          for (let t = 0; t < 12; t++) {
+            const a = (t / 12) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * (gr - 8), Math.sin(a) * (gr - 8));
+            ctx.lineTo(Math.cos(a) * (gr + 18), Math.sin(a) * (gr + 18));
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      } else if (b.type === 'bergar') {
+        if (b.phase >= 2) {
+          const nScythe = b.phase >= 3 ? 6 : 3;
+          const r = (145 + b.phase * 25) * sc;
+          for (let i = 0; i < nScythe; i++) {
+            const a = time * (b.phase >= 3 ? 2.1 : 1.3) + (i / nScythe) * Math.PI * 2;
+            const sx = cx + Math.cos(a) * r;
+            const sy = cy - 12 + Math.sin(a) * r * 0.72;
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(a + Math.PI * 0.5);
+            ctx.fillStyle = '#7dd3fc';
+            ctx.beginPath();
+            ctx.arc(0, 0, 22 * sc, -0.7, 1.4);
+            ctx.lineTo(0, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+            ctx.restore();
+          }
+        }
+      } else if (b.type === 'astral') {
+        const ringCount = b.phase + 1;
+        for (let k = 0; k < ringCount; k++) {
+          ctx.save();
+          ctx.translate(cx, cy - 30 * sc);
+          ctx.rotate(time * (0.7 + k * 0.45) * (k % 2 === 0 ? 1 : -1));
+          const rx = (115 + k * 34) * sc;
+          const ry = rx * (0.42 + (k % 2) * 0.25);
+          ctx.strokeStyle = k % 2 === 0 ? 'rgba(245, 190, 72, 0.75)' : 'rgba(192, 102, 255, 0.65)';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+        if (b.phase >= 2) {
+          const nBlades = b.phase >= 3 ? 6 : 4;
+          const r = (155 + b.phase * 22) * sc;
+          for (let i = 0; i < nBlades; i++) {
+            const a = -time * 1.4 + (i / nBlades) * Math.PI * 2;
+            const bx = cx + Math.cos(a) * r;
+            const by = cy - 18 + Math.sin(a) * r * 0.75;
+            ctx.save();
+            ctx.translate(bx, by);
+            ctx.rotate(a + Math.PI * 0.5);
+            ctx.fillStyle = '#e879f9';
+            ctx.beginPath();
+            ctx.moveTo(0, -28); ctx.lineTo(8, 8); ctx.lineTo(0, 24); ctx.lineTo(-8, 8);
+            ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2; ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    renderBossArenaAtmosphere(ctx, boss, time) {
+      if (!boss || !boss.alive || boss.phase < 2) return;
+      const VW = this.VW, VH = this.VH;
+      const p3 = boss.phase >= 3;
+      const colMap = {
+        carmine:   p3 ? 'rgba(185, 20, 44, 0.34)'  : 'rgba(153, 27, 27, 0.20)',
+        azrakal:   p3 ? 'rgba(14, 116, 180, 0.30)' : 'rgba(56, 189, 248, 0.16)',
+        kraken:    p3 ? 'rgba(15, 118, 110, 0.32)' : 'rgba(15, 118, 110, 0.18)',
+        hephaisto: p3 ? 'rgba(217, 70, 12, 0.34)'  : 'rgba(234, 88, 12, 0.18)',
+        bergar:    p3 ? 'rgba(56, 189, 248, 0.32)' : 'rgba(125, 211, 252, 0.18)',
+        astral:    p3 ? 'rgba(126, 34, 206, 0.38)' : 'rgba(168, 85, 247, 0.22)',
+        malakor:   p3 ? 'rgba(185, 20, 44, 0.30)'  : 'rgba(153, 27, 27, 0.16)'
+      };
+      const col = colMap[boss.type] || colMap.malakor;
+      const pulse = 0.85 + 0.15 * Math.sin(time * (p3 ? 6 : 3.5));
+      ctx.save();
+      const vg = ctx.createRadialGradient(VW / 2, VH / 2, VW * 0.28, VW / 2, VH / 2, VW * 0.66);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, col);
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, VW, VH);
+
+      if (boss.type === 'astral' && p3) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(245, 190, 72, 0.45)';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(VW / 2, 118, 54 + Math.sin(time * 4) * 4, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // === [ENV-02] DIABLO II BACKGROUND ATMOSPHERE (THEME-DRIVEN FOR ALL 4 STAGES!) ===
@@ -1089,6 +1344,69 @@
     renderWorldCombatVFX(ctx, time) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+
+      // 0a. v1.3.0 Boss Telegraph Zones (Ground Runes, Lightning Lanes, Lava Geysers, Frost Prisons)
+      for (const bz of this.bossZones) {
+        const prog = 1 - bz.life / bz.maxLife;
+        const pulse = 0.55 + 0.45 * Math.sin(time * 28);
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, 0.35 + prog * 0.65) * pulse;
+        ctx.fillStyle = bz.color;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        if (bz.kind === 'lane' || bz.kind === 'geyser' || bz.kind === 'pillar') {
+          ctx.fillRect(bz.x, bz.y, bz.w, bz.h);
+          ctx.strokeRect(bz.x, bz.y, bz.w, bz.h);
+        } else {
+          ctx.beginPath();
+          ctx.ellipse(bz.x + bz.w / 2, bz.y + bz.h / 2, bz.w / 2, bz.h / 2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 0b. v1.3.0 Boss Multi-Layer Laser Beams (Cross Laser, Triangle Grid, Constellation Lattice, Railgun)
+      for (const bm of this.bossBeams) {
+        const prog = 1 - bm.life / bm.maxLife;
+        const fade = prog < 0.12 ? (prog / 0.12) : (prog > 0.78 ? Math.max(0, (1 - prog) / 0.22) : 1.0);
+        const wNow = bm.width * (0.85 + 0.15 * Math.sin(time * 42)) * fade;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = bm.color;
+        ctx.globalAlpha = 0.42 * fade;
+        ctx.lineWidth = wNow * 2.1;
+        ctx.beginPath(); ctx.moveTo(bm.x1, bm.y1); ctx.lineTo(bm.x2, bm.y2); ctx.stroke();
+        ctx.globalAlpha = 0.88 * fade;
+        ctx.lineWidth = wNow;
+        ctx.beginPath(); ctx.moveTo(bm.x1, bm.y1); ctx.lineTo(bm.x2, bm.y2); ctx.stroke();
+        ctx.strokeStyle = bm.coreColor || '#ffffff';
+        ctx.globalAlpha = fade;
+        ctx.lineWidth = Math.max(3, wNow * 0.38);
+        ctx.beginPath(); ctx.moveTo(bm.x1, bm.y1); ctx.lineTo(bm.x2, bm.y2); ctx.stroke();
+        ctx.restore();
+      }
+
+      // 0c. v1.3.0 Boss Phase Transition Triple Shatter Rings!
+      for (const pb of this.phaseBursts) {
+        const prog = 1 - pb.life / pb.maxLife;
+        const fade = Math.max(0, 1 - Math.pow(prog, 1.35));
+        ctx.save();
+        ctx.translate(pb.x, pb.y);
+        for (let k = 0; k < 3; k++) {
+          const r = 36 + prog * (220 + k * 95);
+          ctx.strokeStyle = pb.cols[k % pb.cols.length];
+          ctx.globalAlpha = fade * (1 - k * 0.22);
+          ctx.lineWidth = Math.max(2, (12 - k * 3) * fade);
+          ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+        }
+        if (prog < 0.25) {
+          ctx.fillStyle = '#ffffff';
+          ctx.globalAlpha = (1 - prog / 0.25) * 0.85;
+          ctx.beginPath(); ctx.arc(0, 0, 95, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
 
       // 1. Filled Tapered Crescent Slashes & Diablo II Whirlwind Sickle Ribbons!
       for (const s of this.slashes) {
