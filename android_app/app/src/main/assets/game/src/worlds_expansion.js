@@ -579,7 +579,7 @@
       wonderType: 'berserk_giant', wonderTitle: '원더 성화 각성!', wonderDesc: '성검 광폭화로 공중 혈박쥐 편대를 찢어라!',
       introQuote: '세라피나 공주: "노팡, 무너진 회랑 너머로 발판들이 떠다니고 있어! 점프 리듬에 맞춰 건너줘!"',
       clearQuote: '핏빛 유리 회랑의 움직이는 발판을 돌파하고 심문실 입구에 도달했습니다!',
-      enemiesPool: ['blood_bat', 'gargoyle'],
+      enemiesPool: ['blood_bat', 'gargoyle', 'cultist'],
       bossType: 'valtor', bossName: '성광 기사 망령 카엘', bossMaxHp: 175, bossPhases: 2
     },
     {
@@ -588,7 +588,7 @@
       wonderType: 'eclipse_ascension', wonderTitle: '원더 개기일식 폭주!', wonderDesc: '성검 광원으로 어둠을 가르고 대심문관을 격파하라!',
       introQuote: '혈월의 대심문관 카르미네: "심연 끝까지 떨어져 보아라... 네 검으로 추락을 버틸 수 있을까!"',
       clearQuote: '카르미네를 토벌해 공주의 성흔을 완전히 정화했습니다! 2·3세계 차원문이 열립니다!',
-      enemiesPool: ['blood_bat', 'shield_templar'],
+      enemiesPool: ['blood_bat', 'shield_templar', 'ghoul', 'cultist'],
       bossType: 'malakor', bossName: '혈월의 대심문관 카르미네 (CARMINE)', bossMaxHp: 220, bossPhases: 3, isFinalBoss: true
     },
 
@@ -755,7 +755,7 @@
       wonderType: 'eclipse_ascension', wonderTitle: '원더 오로라의 인도!', wonderDesc: '성화의 열기로 서리 망령을 베어내며 설원을 돌파하세요!',
       introQuote: '노팡: "벽을 통과해 다가오는 서리 망령이야! 방심하지 말고 베어내자!"',
       clearQuote: '눈보라 언덕을 넘어 빙하 대성당 지하 크레바스로 내려갑니다!',
-      enemiesPool: ['frost_wraith', 'ice_bomber', 'shield_templar']
+      enemiesPool: ['frost_wraith', 'ice_bomber', 'frost_wendigo']
     },
     {
       globalId: 26, worldId: 5, stageNum: 2, stageMode: 'abyss_descent', name: '빙하 대성당의 지하 동굴', theme: 'frost_necropolis', bgKey: 'bg_world5_frost', bgm: 'world5_frost',
@@ -771,7 +771,7 @@
       wonderType: 'berserk_giant', wonderTitle: '원더 눈사태 서핑!', wonderDesc: '무너지는 눈사태를 등지고 빙하 끝까지 질주하라!',
       introQuote: '노팡: "거대한 눈사태가 쏟아진다!! 잡히기 전에 빙하 끝까지 달려!"',
       clearQuote: '눈사태를 뚫고 오로라가 빛나는 얼어붙은 호수에 도착했습니다!',
-      enemiesPool: ['ice_bomber', 'frost_wraith']
+      enemiesPool: ['ice_bomber', 'frost_wraith', 'frost_wendigo']
     },
     {
       globalId: 28, worldId: 5, stageNum: 4, stageMode: 'sky_platformer', name: '★망자들의 빙결 행군★', theme: 'frost_necropolis', bgKey: 'bg_world5_frost', bgm: 'world5_frost',
@@ -787,7 +787,7 @@
       wonderType: 'eclipse_ascension', wonderTitle: '원더 절대영도 돌파!', wonderDesc: '얼어붙는 안개보다 빠르게 첨탑 정상에 올라 바엘을 정화하라!',
       introQuote: '서리 기사단장 바엘: "영원한 겨울의 안개가 네 발끝까지 차오르고 있다..."',
       clearQuote: '바엘을 정화해 얼음 불꽃 미니펫 「글라시」가 합류했습니다!',
-      enemiesPool: ['ice_bomber', 'frost_wraith'],
+      enemiesPool: ['ice_bomber', 'frost_wraith', 'frost_wendigo'],
       bossType: 'valtor', bossName: '서리 기사단장 바엘 (BAEL)', bossMaxHp: 340, bossPhases: 2, rewardPet: 'glaci'
     },
     {
@@ -807,7 +807,7 @@
       wonderType: 'eclipse_ascension', wonderTitle: '원더 성좌 연결!', wonderDesc: '천장과 바닥을 뒤집으며 공허 점멸자를 돌파하라!',
       introQuote: '노팡: "보라색 차원문을 통과하니 천장이 바닥이 되었어! 좌우 방향은 그대로니 돌파할 수 있어!"',
       clearQuote: '반전된 성문을 넘어 차원 균열의 미궁으로 들어섭니다!',
-      enemiesPool: ['void_blinker', 'astral_orbiter']
+      enemiesPool: ['void_blinker', 'astral_orbiter', 'void_archon']
     },
     {
       globalId: 32, worldId: 6, stageNum: 2, stageMode: 'sky_platformer', name: '차원 균열의 미궁', theme: 'astral_void', bgKey: 'bg_world6_void', bgm: 'world6_void',
@@ -831,7 +831,7 @@
       wonderType: 'berserk_giant', wonderTitle: '원더 시공간 역행!', wonderDesc: '검격 체공 감속으로 차원 심연 끝까지 정밀 하강하라!',
       introQuote: '노팡: "우주의 시계탑 심연 아래로 떨어지고 있어! 공격 감속으로 빈틈을 노리자!"',
       clearQuote: '시계성좌 심연을 돌파해 4대 수호자의 잔영이 기다리는 회랑에 도달했습니다!',
-      enemiesPool: ['void_blinker', 'clockwork_saw', 'astral_orbiter']
+      enemiesPool: ['void_blinker', 'clockwork_saw', 'astral_orbiter', 'void_archon']
     },
     {
       globalId: 35, worldId: 6, stageNum: 5, stageMode: 'autoscroll_chase', name: '★일식의 회랑: 4대 수호자의 잔영★', theme: 'astral_void', bgKey: 'bg_world6_void', bgm: 'world6_void',
@@ -839,7 +839,7 @@
       wonderType: 'berserk_giant', wonderTitle: '원더 성검 완전 각성!', wonderDesc: '붕괴하는 공허의 벽을 따돌리고 최후의 왕좌 앞을 뚫어라!',
       introQuote: '세라피나 공주: "회랑이 뒤에서 무너지고 있어! 끝까지 달려 잔영을 정화해 줘!"',
       clearQuote: '모든 잔영을 물리치고 개기일식의 심장, 최후의 왕좌 앞에 섰습니다!',
-      enemiesPool: ['void_blinker', 'astral_orbiter', 'forge_golem'],
+      enemiesPool: ['void_blinker', 'astral_orbiter', 'void_archon'],
       bossType: 'lunaris', bossName: '4대 수호자의 공허 잔영 (ECHOES)', bossMaxHp: 390, bossPhases: 3
     },
     {
@@ -848,7 +848,7 @@
       wonderType: 'eclipse_ascension', wonderTitle: '원더 여명의 기적 (DAWNBREAK)!', wonderDesc: '모은 모든 별빛과 7인방 미니펫의 힘으로 개기일식을 갈라라!',
       introQuote: '아스트랄 에클립스: "작은 흑기사여... 네가 모은 별빛 따위로 영원한 개기일식을 가를 수 있겠느냐!!"',
       clearQuote: '세라피나 공주와 7인의 수호자, 그리고 노팡이 마침내 영원한 새벽을 되찾았습니다!!',
-      enemiesPool: ['void_blinker', 'astral_orbiter'],
+      enemiesPool: ['void_blinker', 'astral_orbiter', 'void_archon'],
       bossType: 'malakor', bossSpriteKey: 'boss_astral', bossName: '개기일식의 창조주 아스트랄 에클립스', bossMaxHp: 520, bossPhases: 3, isFinalBoss: true
     }
   ];

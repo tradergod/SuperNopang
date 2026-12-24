@@ -1559,17 +1559,20 @@
       ctx.strokeRect(2, 2, W - 4, H - 4);
     }
 
-    // === 12 NEW WORLD-SPECIFIC ENEMY RENDERERS (v1.0.0 — 5 NANO BANANA SPRITES + DARK GOTHIC PROCEDURAL) ===
+    // === 23 DIABLO II/IV MONSTER RENDERERS (v1.2.0 — 100% NANO BANANA PNG SPRITES + LIVE FX + VECTOR FALLBACK) ===
     renderCustomEnemy(ctx, e, time, images = null) {
       const cx = e.x + e.w / 2;
       const cy = e.y + e.h / 2;
       const dir = e.facing >= 0 ? 1 : -1;
       const bob = Math.sin(time * 5 + (e.seed || 0)) * 3;
+      const strideBob = e.flying ? 0 : Math.abs(Math.sin(e.animTime || (time * 6))) * 3.5;
+      const jitterX = (e.hurtTimer > 0 || e.stunTimer > 0) ? (Math.sin(time * 75) * (e.hurtTimer > 0 ? 3.5 : 2.2)) : 0;
       ctx.save();
-      ctx.translate(cx, cy);
+      ctx.translate(cx + jitterX, cy);
+      if (e.stunTimer > 0 && !e.saw) ctx.rotate((dir > 0 ? -1 : 1) * 0.22);
       if (e.hurtTimer > 0) ctx.filter = 'brightness(2.6)';
 
-      // 1) Nano Banana PNG-backed World Elites with Live State Overlays
+      // 1) Nano Banana Diablo II/IV PNG Sprites with Monster-Specific Live Combat Overlays
       const sprKey = 'enemy_' + e.type;
       const spr = images && images[sprKey];
       if (spr) {
@@ -1588,47 +1591,251 @@
             ctx.fill();
             ctx.restore();
           }
-          ctx.drawImage(spr, -e.w * 0.62, -e.h * 0.62, e.w * 1.24, e.h * 1.24);
+          ctx.drawImage(spr, -e.w * 0.72, -e.h * 0.72, e.w * 1.44, e.h * 1.44);
         } else if (e.type === 'void_blinker') {
           if (e.blinkTelegraph > 0) {
             ctx.globalAlpha = 0.45 + 0.45 * Math.sin(time * 36);
             ctx.strokeStyle = '#e879f9';
             ctx.lineWidth = 3;
-            ctx.beginPath(); ctx.ellipse(0, 0, e.w * 0.72, e.h * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(0, 0, e.w * 0.74, e.h * 0.64, 0, 0, Math.PI * 2); ctx.stroke();
           }
           ctx.scale(dir, 1);
-          ctx.drawImage(spr, -e.w * 0.62, -e.h * 0.62 + bob, e.w * 1.24, e.h * 1.24);
+          ctx.drawImage(spr, -e.w * 0.74, -e.h * 0.66 + bob, e.w * 1.48, e.h * 1.36);
         } else if (e.type === 'shield_templar') {
           ctx.scale(dir, 1);
-          ctx.drawImage(spr, -e.w * 0.62, -e.h * 0.62, e.w * 1.24, e.h * 1.24);
-          // Front gold-crimson tower shield gleam (clear visual cue that frontal slash is blocked!)
-          ctx.strokeStyle = '#ffd86b';
+          ctx.drawImage(spr, -e.w * 0.78, -e.h * 0.68 - strideBob, e.w * 1.56, e.h * 1.36);
+          // Front gold-crimson tower shield gleam (clear visual cue that frontal normal slash is blocked!)
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = 'rgba(255, 216, 107, 0.85)';
           ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.moveTo(e.w * 0.42, -e.h * 0.36);
-          ctx.lineTo(e.w * 0.48, e.h * 0.36);
+          ctx.moveTo(e.w * 0.44, -e.h * 0.34 - strideBob);
+          ctx.lineTo(e.w * 0.50, e.h * 0.38 - strideBob);
           ctx.stroke();
+          ctx.restore();
         } else if (e.type === 'storm_wyvern') {
           const flap = 1 + Math.sin(time * 11 + (e.seed || 0)) * 0.06;
           ctx.scale(dir * flap, 2 - flap);
-          ctx.drawImage(spr, -e.w * 0.68, -e.h * 0.66 + bob, e.w * 1.36, e.h * 1.32);
-        } else {
-          // forge_golem
-          const stomp = e.attackWindup > 0 ? -6 : 0;
+          ctx.drawImage(spr, -e.w * 0.78, -e.h * 0.74 + bob, e.w * 1.56, e.h * 1.48);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(e.w * 0.28, -4 + bob, 10 + Math.sin(time * 22) * 3, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        } else if (e.type === 'sky_lancer') {
           ctx.scale(dir, 1);
-          ctx.drawImage(spr, -e.w * 0.64, -e.h * 0.64 + stomp, e.w * 1.28, e.h * 1.28);
-          if (e.attackWindup > 0) {
-            ctx.strokeStyle = '#ff9c3b';
-            ctx.lineWidth = 3;
-            ctx.beginPath(); ctx.arc(0, 0, e.w * 0.66, 0, Math.PI * 2); ctx.stroke();
+          const tilt = e.lungeTimer > 0 ? 0.36 : Math.sin(time * 5 + (e.seed || 0)) * 0.08;
+          ctx.rotate(tilt);
+          ctx.drawImage(spr, -e.w * 0.78, -e.h * 0.78 + bob, e.w * 1.56, e.h * 1.56);
+          if (e.telegraphTimer > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 2.6;
+            ctx.setLineDash([8, 5]);
+            ctx.beginPath(); ctx.moveTo(e.w * 0.4, 0); ctx.lineTo(145, 58); ctx.stroke();
+            ctx.restore();
           }
+        } else if (e.type === 'thunder_turret') {
+          ctx.translate(0, bob * 1.2);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const charged = e.chargeTimer > 1.65;
+          ctx.strokeStyle = charged ? '#fef08a' : '#38bdf8';
+          ctx.lineWidth = charged ? 3.2 : 2;
+          ctx.beginPath();
+          ctx.arc(0, -2, e.w * 0.66 + Math.sin(time * (charged ? 30 : 12)) * 3.5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+          ctx.drawImage(spr, -e.w * 0.76, -e.h * 0.72, e.w * 1.52, e.h * 1.44);
+        } else if (e.type === 'blood_angler') {
+          ctx.scale(dir, 1);
+          const lean = e.lungeTimer > 0 ? 0.18 : 0;
+          ctx.rotate(lean);
+          ctx.drawImage(spr, -e.w * 0.76, -e.h * 0.78 + bob, e.w * 1.52, e.h * 1.56);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const lg = ctx.createRadialGradient(e.w * 0.42, -e.h * 0.36 + bob, 1, e.w * 0.42, -e.h * 0.36 + bob, 15 + Math.sin(time * 10) * 3);
+          lg.addColorStop(0, 'rgba(255, 96, 128, 0.9)');
+          lg.addColorStop(1, 'rgba(255, 24, 64, 0)');
+          ctx.fillStyle = lg;
+          ctx.beginPath(); ctx.arc(e.w * 0.42, -e.h * 0.36 + bob, 18, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        } else if (e.type === 'coral_spitter') {
+          const sq = 1 + Math.sin(time * 4.5 + (e.seed || 0)) * 0.04;
+          ctx.scale(dir * (2 - sq), sq);
+          ctx.drawImage(spr, -e.w * 0.78, -e.h * 0.74, e.w * 1.56, e.h * 1.48);
+          if (e.telegraphTimer > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.fillStyle = 'rgba(217, 70, 239, 0.45)';
+            ctx.beginPath(); ctx.arc(e.w * 0.25, -4, 14 + Math.sin(time * 28) * 3, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          }
+        } else if (e.type === 'clockwork_saw') {
+          // Real Spinning Hellwheel Torturer Demon!
+          ctx.save();
+          ctx.rotate(time * (e.reversed ? -16 : 12) * dir);
+          ctx.drawImage(spr, -e.w * 0.74, -e.h * 0.74, e.w * 1.48, e.h * 1.48);
+          ctx.restore();
+          if (e.reversed) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 3.5;
+            ctx.beginPath(); ctx.arc(0, 0, e.w * 0.72 + Math.sin(time * 32) * 3, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          }
+        } else if (e.type === 'slag_bomber') {
+          const dying = e.dyingExplosionTimer > 0;
+          if (dying) {
+            const flash = Math.sin(time * 52) > 0;
+            ctx.filter = flash ? 'brightness(3.2) saturate(1.8)' : 'brightness(1.6)';
+          }
+          ctx.scale(dir, 1);
+          const pulse = dying ? (1 + (0.6 - e.dyingExplosionTimer) * 0.38) : 1;
+          ctx.scale(pulse, pulse);
+          ctx.drawImage(spr, -e.w * 0.78, -e.h * 0.70 - strideBob, e.w * 1.56, e.h * 1.40);
+          if (dying) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const prog = 1 - Math.max(0, e.dyingExplosionTimer / 0.6);
+            ctx.strokeStyle = '#fb923c';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(0, 0, 26 + prog * 115, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = `rgba(255, 110, 24, ${0.14 + prog * 0.22})`;
+            ctx.fill();
+            ctx.restore();
+          }
+        } else if (e.type === 'forge_golem') {
+          const stomp = e.attackWindup > 0 ? -8 : -strideBob;
+          ctx.scale(dir, 1);
+          ctx.drawImage(spr, -e.w * 0.76, -e.h * 0.68 + stomp, e.w * 1.52, e.h * 1.36);
+          if (e.attackWindup > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = '#ff9c3b';
+            ctx.lineWidth = 3.2;
+            ctx.beginPath(); ctx.arc(0, 0, e.w * 0.68 + Math.sin(time * 28) * 4, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          }
+        } else if (e.type === 'frost_wraith') {
+          ctx.globalAlpha = 0.84;
+          ctx.translate(0, bob * 1.3);
+          ctx.scale(dir, 1);
+          ctx.drawImage(spr, -e.w * 0.78, -e.h * 0.74, e.w * 1.56, e.h * 1.48);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(0, 0, e.w * 0.64, e.h * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        } else if (e.type === 'ice_bomber') {
+          const flap = 1 + Math.sin(time * 12 + (e.seed || 0)) * 0.06;
+          ctx.translate(0, bob * 1.3);
+          ctx.scale(dir * flap, 2 - flap);
+          ctx.drawImage(spr, -e.w * 0.86, -e.h * 0.88, e.w * 1.72, e.h * 1.76);
+        } else if (e.type === 'frost_wendigo') {
+          ctx.scale(dir, 1);
+          ctx.drawImage(spr, -e.w * 0.76, -e.h * 0.68 - strideBob, e.w * 1.52, e.h * 1.36);
+          if (e.attackWindup > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = '#7dd3fc';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(e.w * 0.36, -e.h * 0.16, 12 + Math.sin(time * 32) * 3, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          }
+          if (e.breathTimer > 0) {
+            // Visible Frost Breath Cone!
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const bx = e.w * 0.36, by = -e.h * 0.18;
+            const bg = ctx.createLinearGradient(bx, by, bx + 172, by);
+            bg.addColorStop(0, 'rgba(224, 242, 254, 0.85)');
+            bg.addColorStop(0.55, 'rgba(56, 189, 248, 0.55)');
+            bg.addColorStop(1, 'rgba(56, 189, 248, 0)');
+            ctx.fillStyle = bg;
+            ctx.beginPath();
+            ctx.moveTo(bx, by - 8);
+            ctx.lineTo(bx + 172, by - 46 + Math.sin(time * 24) * 5);
+            ctx.lineTo(bx + 172, by + 44 + Math.cos(time * 24) * 5);
+            ctx.lineTo(bx, by + 10);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        } else if (e.type === 'astral_orbiter') {
+          ctx.translate(0, bob * 1.3);
+          ctx.drawImage(spr, -e.w * 0.78, -e.h * 0.78, e.w * 1.56, e.h * 1.56);
+          // 2 Live Orbiting Astral Satellite Cores
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          for (let k = 0; k < 2; k++) {
+            const a = time * 3.6 + k * Math.PI;
+            const ox = Math.cos(a) * (e.w * 0.66), oy = Math.sin(a) * (e.h * 0.56);
+            ctx.fillStyle = '#c084fc';
+            ctx.beginPath(); ctx.arc(ox, oy, 7.5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fff5ff';
+            ctx.beginPath(); ctx.arc(ox, oy, 3.2, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.restore();
+        } else if (e.type === 'void_archon') {
+          ctx.scale(dir, 1);
+          const floatY = Math.sin(time * 4 + (e.seed || 0)) * 3;
+          ctx.drawImage(spr, -e.w * 0.78, -e.h * 0.72 + floatY, e.w * 1.56, e.h * 1.44);
+          if (e.attackWindup > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = '#c084fc';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(0, -e.h * 0.45 + floatY, 16 + Math.sin(time * 30) * 4, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = '#f59e0b';
+            ctx.beginPath(); ctx.moveTo(-26, -e.h * 0.52); ctx.lineTo(26, -e.h * 0.52); ctx.stroke();
+            ctx.restore();
+          }
+        } else if (e.type === 'cultist') {
+          ctx.scale(dir, 1);
+          ctx.drawImage(spr, -e.w * 0.80, -e.h * 0.70 - strideBob, e.w * 1.60, e.h * 1.40);
+          if (e.telegraphTimer > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.55)';
+            ctx.beginPath(); ctx.arc(e.w * 0.42, -e.h * 0.14, 12 + Math.sin(time * 28) * 3, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          }
+        } else if (e.type === 'ghoul') {
+          ctx.scale(dir, 1);
+          const pounceTilt = e.lungeTimer > 0 ? 0.18 : 0.05;
+          ctx.rotate(pounceTilt);
+          ctx.drawImage(spr, -e.w * 0.76, -e.h * 0.82 - strideBob, e.w * 1.52, e.h * 1.64);
+        } else if (e.type === 'blood_bat' || e.type === 'gargoyle') {
+          const flap = 1 + Math.sin(time * 13 + (e.seed || 0)) * 0.05;
+          ctx.scale(dir * flap, 2 - flap);
+          ctx.drawImage(spr, -e.w * 0.78, -e.h * 0.78 + bob, e.w * 1.56, e.h * 1.56);
+          if (e.lungeTimer > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.arc(e.w * 0.22, -e.h * 0.12, 10, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          }
+        } else {
+          // imp, skeleton, brute & any future PNG-backed enemy
+          ctx.scale(dir, 1);
+          const scaleW = e.type === 'brute' ? 1.58 : (e.type === 'skeleton' ? 1.56 : 1.52);
+          const scaleH = e.type === 'brute' ? 1.42 : (e.type === 'skeleton' ? 1.44 : 1.40);
+          ctx.drawImage(spr, -e.w * scaleW * 0.5, -e.h * scaleH * 0.5 - strideBob, e.w * scaleW, e.h * scaleH);
         }
         ctx.restore();
         ctx.restore();
         return true;
       }
 
-      // 2) High-Craft Dark Gothic Procedural Renderers for Remaining 10 World Archetypes
+      // 2) Last-Resort Procedural Fallback (ONLY if PNG sprite failed to load)
       ctx.lineWidth = 2.4;
       ctx.strokeStyle = '#120816';
       if (e.type === 'blood_bat') {

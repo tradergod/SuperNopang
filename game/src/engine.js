@@ -42,13 +42,27 @@
     nopang_victory: 'assets/images/nopang_victory.png',
     enemy_imp: 'assets/images/enemy_imp.png',
     enemy_skeleton: 'assets/images/enemy_skeleton.png',
+    enemy_cultist: 'assets/images/enemy_cultist.png',
+    enemy_ghoul: 'assets/images/enemy_ghoul.png',
+    enemy_blood_bat: 'assets/images/enemy_blood_bat.png',
     enemy_gargoyle: 'assets/images/enemy_gargoyle.png',
     enemy_brute: 'assets/images/enemy_brute.png',
     enemy_shield_templar: 'assets/images/enemy_shield_templar.png',
     enemy_storm_wyvern: 'assets/images/enemy_storm_wyvern.png',
+    enemy_sky_lancer: 'assets/images/enemy_sky_lancer.png',
+    enemy_thunder_turret: 'assets/images/enemy_thunder_turret.png',
     enemy_abyss_jelly: 'assets/images/enemy_abyss_jelly.png',
+    enemy_blood_angler: 'assets/images/enemy_blood_angler.png',
+    enemy_coral_spitter: 'assets/images/enemy_coral_spitter.png',
+    enemy_clockwork_saw: 'assets/images/enemy_clockwork_saw.png',
+    enemy_slag_bomber: 'assets/images/enemy_slag_bomber.png',
     enemy_forge_golem: 'assets/images/enemy_forge_golem.png',
+    enemy_frost_wraith: 'assets/images/enemy_frost_wraith.png',
+    enemy_ice_bomber: 'assets/images/enemy_ice_bomber.png',
+    enemy_frost_wendigo: 'assets/images/enemy_frost_wendigo.png',
     enemy_void_blinker: 'assets/images/enemy_void_blinker.png',
+    enemy_astral_orbiter: 'assets/images/enemy_astral_orbiter.png',
+    enemy_void_archon: 'assets/images/enemy_void_archon.png',
     mount_wyvern: 'assets/images/mount_wyvern.png',
     boss_malakor: 'assets/images/boss_malakor.png',
     boss_valtor: 'assets/images/boss_valtor.png',
@@ -139,6 +153,7 @@
       this.petToastCooldown = 0;
 
       this.projectiles = [];
+      this.tempUpdrafts = [];
       this.coins = [];
       this.drops = [];
       this.chests = [];
@@ -1403,6 +1418,7 @@
       this.princessFreed = false;
       this.princessDawnTimer = 0;
       this.projectiles = [];
+      this.tempUpdrafts = [];
       this.drops = [];
       this.particles = [];
       this.blockBumps = [];
@@ -1590,6 +1606,8 @@
       const specs = {
         imp:            { w: 48, h: 54, hp: 2, speed: 125, gold: 12, score: 150, canStomp: true,  shoots: false },
         skeleton:       { w: 52, h: 66, hp: 3, speed: 95,  gold: 18, score: 250, canStomp: true,  shoots: false },
+        cultist:        { w: 48, h: 64, hp: 3, speed: 72,  gold: 20, score: 260, canStomp: true,  shoots: true, bloodCurse: true },
+        ghoul:          { w: 54, h: 42, hp: 2, speed: 175, gold: 16, score: 220, canStomp: true,  lowCrawler: true },
         gargoyle:       { w: 58, h: 56, hp: 3, speed: 135, gold: 22, score: 300, canStomp: true,  flying: true, shoots: false },
         brute:          { w: 64, h: 76, hp: 6, speed: 75,  gold: 35, score: 500, canStomp: false, shoots: true },
         shield_templar: { w: 56, h: 72, hp: 5, speed: 78,  gold: 28, score: 380, canStomp: true,  frontShield: true },
@@ -1605,8 +1623,10 @@
         forge_golem:    { w: 70, h: 80, hp: 7, speed: 64,  gold: 40, score: 560, canStomp: false, golem: true },
         frost_wraith:   { w: 52, h: 58, hp: 3, speed: 112, gold: 25, score: 350, canStomp: true,  flying: true, wraith: true },
         ice_bomber:     { w: 56, h: 48, hp: 3, speed: 125, gold: 24, score: 340, canStomp: true,  flying: true, iceDropper: true },
+        frost_wendigo:  { w: 68, h: 78, hp: 6, speed: 82,  gold: 38, score: 520, canStomp: false, wendigo: true, fireWeakness: true },
         void_blinker:   { w: 54, h: 66, hp: 4, speed: 90,  gold: 32, score: 440, canStomp: true,  blinker: true },
-        astral_orbiter: { w: 56, h: 56, hp: 4, speed: 88,  gold: 30, score: 420, canStomp: false, flying: true, orbiter: true }
+        astral_orbiter: { w: 56, h: 56, hp: 4, speed: 88,  gold: 30, score: 420, canStomp: false, flying: true, orbiter: true },
+        void_archon:    { w: 66, h: 82, hp: 7, speed: 74,  gold: 44, score: 620, canStomp: false, archon: true }
       };
       const sp = specs[type] || specs.imp;
       const hpMult = (this.stage && this.stage.enemyHpScale) ? this.stage.enemyHpScale : 1;
@@ -1625,6 +1645,8 @@
         canStomp: sp.canStomp,
         flying: !!sp.flying,
         shoots: !!sp.shoots,
+        bloodCurse: !!sp.bloodCurse,
+        lowCrawler: !!sp.lowCrawler,
         frontShield: !!sp.frontShield,
         diveBat: !!sp.diveBat,
         spreadShot: !!sp.spreadShot,
@@ -1638,8 +1660,11 @@
         golem: !!sp.golem,
         wraith: !!sp.wraith,
         iceDropper: !!sp.iceDropper,
+        wendigo: !!sp.wendigo,
+        fireWeakness: !!sp.fireWeakness,
         blinker: !!sp.blinker,
         orbiter: !!sp.orbiter,
+        archon: !!sp.archon,
         seed: Math.random() * 12,
         chargeTimer: 0,
         lungeTimer: 0,
@@ -1647,6 +1672,9 @@
         blinkTelegraph: 0,
         blinkCooldown: 2.2 + Math.random() * 1.4,
         attackWindup: 0,
+        breathTimer: 0,
+        dyingExplosionTimer: 0,
+        rewarded: false,
         reversed: false,
         shootTimer: 1.5 + Math.random() * 1.1,
         telegraphTimer: 0,
@@ -2365,6 +2393,11 @@
         if (this._justPressed(dir)) this._recordCommandDir(dir);
       }
 
+      if (this.tempUpdrafts && this.tempUpdrafts.length) {
+        for (const u of this.tempUpdrafts) u.timer -= dt;
+        this.tempUpdrafts = this.tempUpdrafts.filter(u => u.timer > 0);
+      }
+
       if (this.stageModes) this.stageModes.update(dt, rawDt);
       this._updatePlayer(dt);
       this._updateMiniPets(dt);
@@ -2614,12 +2647,13 @@
       }
       if (!this.keys.jump && (gDir > 0 ? p.vy < -240 : p.vy > 240)) p.vy *= 0.88;
 
-      // Updraft Rune Column (Tile 9) & Stage 3 Wonder Vortex Updraft!
+      // Updraft Rune Column (Tile 9), Stage 3 Wonder Vortex, & W2 Thunder Turret 2.5s Storm Updraft!
       const pCx = Math.floor((p.x + p.w / 2) / TILE_SIZE);
       const pCy = Math.floor((p.y + p.h * 0.55) / TILE_SIZE);
       const inUpdraftTile = this._tileAt(pCx, pCy) === 9;
       const inWonderVortex = this.wonderActive && this.stage.wonderVortexBox && aabb(p, this.stage.wonderVortexBox);
-      if (inUpdraftTile || inWonderVortex) {
+      const inTempUpdraft = this.tempUpdrafts && this.tempUpdrafts.some(u => aabb(p, u));
+      if (inUpdraftTile || inWonderVortex || inTempUpdraft) {
         const cap = this.keys.jump ? -860 : -720;
         p.vy = Math.max(cap, p.vy - 3400 * dt);
         p.onGround = false;
@@ -3024,6 +3058,25 @@
           p.slashHitSet.add('boss');
           this._damageBoss(finalDmg + (this.frenzyTimer > 0 ? 1 : 0), isCrit);
         }
+        // W3 Coral Spitter Counter: Slashing ink_orb projectiles purifies them into Holy Breath heal & particles!
+        for (const pr of this.projectiles) {
+          if (!pr.fromPlayer && pr.life > 0 && pr.kind === 'ink_orb' && aabb(sbox, pr)) {
+            pr.life = 0;
+            const px = pr.x + pr.w / 2, py = pr.y + pr.h / 2;
+            this.vfx.spawnElementalBurst(px, py, 'ink_clear');
+            this._spawnParticles(px, py, '#5eead4', 18, 220);
+            this._spawnParticles(px, py, '#ffe566', 10, 170);
+            this.audio.play('legendaryDrop', 0.62);
+            if (p.hp < p.maxHp) {
+              p.hp = Math.min(p.maxHp, p.hp + 1);
+              this.vfx.spawnPopup(px, py - 14, '+1 HP ✨ 성광 숨결!', '#7ef2ff', 'crit');
+            } else {
+              this.rpg.gold += 15;
+              this.rpg.score += 150;
+              this.vfx.spawnPopup(px, py - 14, '✨ 성광 숨결 정화! +15G', '#ffe566', 'crit');
+            }
+          }
+        }
         // Sword attacks & Crouch-Slide / Uppercut / Specials cleanly shatter breakable bricks (t===3)!
         const tx0 = Math.max(0, Math.floor(sbox.x / TILE_SIZE));
         const tx1 = Math.min(this.stage.width - 1, Math.floor((sbox.x + sbox.w) / TILE_SIZE));
@@ -3404,6 +3457,7 @@
             const ang = Math.atan2(tCy - pet.y, tCx - pet.x);
             this.projectiles.push({
               fromPlayer: true, isPet: true, kind: 'pet_starbolt',
+              element: pet.id === 'spark' ? 'fire' : null,
               homing: pet.id === 'zephyr' || pet.id === 'glaci',
               x: pet.x - 7, y: pet.y - 7, w: 14, h: 14,
               vx: Math.cos(ang) * 490, vy: Math.sin(ang) * 490,
@@ -3550,6 +3604,36 @@
         if (Math.hypot(e.x - p.x, e.y - p.y) > VW * 1.15) continue;
         e.animTime += dt * 7;
         if (e.hurtTimer > 0) e.hurtTimer -= dt;
+        // W4 Slag Bomber 0.6s flashing death countdown -> Lava Explosion damaging nearby enemies!
+        if (e.dyingExplosionTimer > 0) {
+          e.dyingExplosionTimer -= dt;
+          e.vy = Math.min(820, e.vy + 1650 * dt);
+          e.x += e.vx * dt;
+          e.vx *= 0.94;
+          e.y += e.vy * dt;
+          const tyB = Math.floor((e.y + e.h) / TILE_SIZE);
+          const txC = Math.floor((e.x + e.w * 0.5) / TILE_SIZE);
+          const under = this._tileAt(txC, tyB);
+          if (this._isSolid(under) || this._isOneWay(under)) {
+            e.y = tyB * TILE_SIZE - e.h;
+            e.vy = 0;
+          }
+          if (e.dyingExplosionTimer <= 0) {
+            e.alive = false;
+            const ex = e.x + e.w / 2, ey = e.y + e.h / 2;
+            this.vfx.spawnFireballExplosion(ex, ey);
+            this._shake(0.18, 9);
+            this.audio.play('fireball', 0.9);
+            this._spawnParticles(ex, ey, '#ff7b24', 32, 360);
+            this.vfx.spawnPopup(ex, ey - 18, '💥 용암 대폭발!', '#ff9c3b', 'crit');
+            for (const other of this.enemies) {
+              if (other !== e && other.alive && other.dyingExplosionTimer <= 0 && Math.hypot((other.x + other.w / 2) - ex, (other.y + other.h / 2) - ey) < 185) {
+                this._damageEnemy(other, 5, Math.sign((other.x + other.w / 2) - ex || 1) * 320, true, false, 'fire');
+              }
+            }
+          }
+          continue;
+        }
         if (e.stunTimer > 0) { e.stunTimer -= dt; continue; }
 
         if (e.flying) {
@@ -3735,9 +3819,98 @@
               }
             }
           }
+          // W1 Ghoul: low high-speed crawler with sudden forward pounce leap!
+          if (e.lowCrawler) {
+            if (e.lungeTimer > 0) {
+              e.lungeTimer -= dt;
+            } else {
+              e.shootTimer -= dt;
+              const dist = Math.hypot(e.x - p.x, e.y - p.y);
+              if (e.shootTimer <= 0 && dist < 270 && dist > 55 && Math.abs(e.y - p.y) < 90) {
+                e.shootTimer = 2.4;
+                e.lungeTimer = 0.55;
+                e.facing = Math.sign(p.x - e.x) || -1;
+                e.vx = e.facing * 295;
+                e.vy = -340;
+              }
+            }
+          }
+          // W5 Frost Wendigo: forward frost breath cone!
+          if (e.wendigo) {
+            if (e.breathTimer > 0) {
+              e.breathTimer -= dt;
+              const dir = e.facing >= 0 ? 1 : -1;
+              const breathBox = {
+                x: dir > 0 ? e.x + e.w * 0.6 : e.x - 168,
+                y: e.y + 8,
+                w: 168,
+                h: e.h - 12
+              };
+              if (Math.random() < 0.45) {
+                this._spawnParticles(e.x + e.w * 0.5 + dir * (35 + Math.random() * 120), e.y + e.h * 0.4 + (Math.random() - 0.5) * 34, '#bae6fd', 2, 130);
+              }
+              if (aabb(p, breathBox)) {
+                if (p.isGuarding && p.justGuardTimer > 0) {
+                  this._triggerPerfectParry(p.x + p.w / 2 + p.facing * 24, p.y + 34, e);
+                  e.breathTimer = 0;
+                } else if (!p.isGuarding) {
+                  this._hurtPlayer(1);
+                }
+              }
+            } else if (e.attackWindup > 0) {
+              e.attackWindup -= dt;
+              e.facing = Math.sign(p.x - e.x) || -1;
+              if (e.attackWindup <= 0) {
+                e.breathTimer = 0.78;
+                this.audio.play('fireball', 0.42);
+              }
+            } else {
+              e.shootTimer -= dt;
+              if (e.shootTimer <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < 310) {
+                e.shootTimer = 3.1;
+                e.attackWindup = 0.45;
+                e.facing = Math.sign(p.x - e.x) || -1;
+              }
+            }
+          }
+          // W6 Eclipse Void Archon: simultaneous ceiling & floor dual void sword-waves!
+          if (e.archon) {
+            if (e.attackWindup > 0) {
+              e.attackWindup -= dt;
+              e.facing = Math.sign(p.x - e.x) || -1;
+              if (e.attackWindup <= 0) {
+                const dir = e.facing;
+                const floorWaveY = e.y + e.h - 28;
+                let ceilWaveY = Math.max(TILE_SIZE, e.y - 165);
+                const txArch = Math.floor((e.x + e.w / 2) / TILE_SIZE);
+                for (let ty = Math.floor(e.y / TILE_SIZE) - 1; ty >= 0; ty--) {
+                  if (this._isSolid(this._tileAt(txArch, ty))) {
+                    ceilWaveY = (ty + 1) * TILE_SIZE + 8;
+                    break;
+                  }
+                }
+                for (const wy of [floorWaveY, ceilWaveY]) {
+                  this.projectiles.push({
+                    fromPlayer: false, kind: 'void_wave',
+                    x: e.x + e.w / 2 + dir * 14, y: wy, w: 30, h: 26,
+                    vx: dir * 340, vy: 0, dmg: 1, life: 2.4
+                  });
+                }
+                this.vfx.spawnElementalBurst(e.x + e.w / 2, e.y + e.h * 0.35, 'void_flip');
+                this.audio.playCombat('thunder');
+              }
+            } else {
+              e.shootTimer -= dt;
+              if (e.shootTimer <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < 480) {
+                e.shootTimer = 2.9;
+                e.attackWindup = 0.55;
+                e.facing = Math.sign(p.x - e.x) || -1;
+              }
+            }
+          }
 
           e.vy = Math.min(820, e.vy + 1650 * dt);
-          if (e.telegraphTimer <= 0 && e.speed > 0 && e.attackWindup <= 0) {
+          if (e.telegraphTimer <= 0 && e.speed > 0 && e.attackWindup <= 0 && e.breathTimer <= 0) {
             e.x += e.vx * dt;
             const leadX = e.vx > 0 ? e.x + e.w + 4 : e.x - 4;
             const txAhead = Math.floor(leadX / TILE_SIZE);
@@ -3767,15 +3940,23 @@
               if (e.telegraphTimer <= 0) {
                 const dir = e.facing;
                 if (e.bomber || e.lobInk) {
-                  // Parabolic bomb / dual ink bolts!
+                  // Parabolic lava bomb / W3 Coral Spitter dual slashable ink orbs!
                   const shots = e.lobInk ? [-260, -180] : [-380];
                   for (const svy of shots) {
                     this.projectiles.push({
-                      fromPlayer: false, kind: 'hell_orb',
-                      x: e.x + e.w / 2, y: e.y + 18, w: 22, h: 22,
+                      fromPlayer: false, kind: e.lobInk ? 'ink_orb' : 'hell_orb',
+                      x: e.x + e.w / 2, y: e.y + 18, w: 24, h: 24,
                       vx: dir * (e.bomber ? 240 : 280), vy: svy, gravity: 760, dmg: 1, life: 2.6
                     });
                   }
+                } else if (e.bloodCurse) {
+                  // W1 Cultist aimed crimson blood-curse orb!
+                  const ang = Math.atan2((p.y + p.h * 0.45) - (e.y + 24), (p.x + p.w * 0.5) - (e.x + e.w * 0.5));
+                  this.projectiles.push({
+                    fromPlayer: false, kind: 'blood_curse',
+                    x: e.x + e.w / 2, y: e.y + 20, w: 22, h: 22,
+                    vx: Math.cos(ang) * 305, vy: Math.sin(ang) * 210, dmg: 1, life: 2.8
+                  });
                 } else {
                   this.projectiles.push({
                     fromPlayer: false, kind: 'hell_orb',
@@ -3833,14 +4014,24 @@
       }
     }
 
-    _damageEnemy(e, dmg, knockX = 0, isCrit = false, fromPet = false) {
-      if (!e.alive) return;
+    _damageEnemy(e, dmg, knockX = 0, isCrit = false, fromPet = false, element = null) {
+      if (!e.alive || e.dyingExplosionTimer > 0) return;
       // Shield Templar blocks frontal normal attacks (stomp, backstab, crit, or parry-stun breaks through!)
       if (e.frontShield && !isCrit && !fromPet && e.stunTimer <= 0 && knockX !== 0 && Math.sign(knockX) === -e.facing) {
         this.audio.playCombat('guard_clang');
         this.vfx.spawnGuardBlock(e.x + e.w / 2 + e.facing * 24, e.y + e.h * 0.45, e.facing);
         this.vfx.spawnPopup(e.x + e.w / 2, e.y - 12, '🛡 방패 막힘! 뒤/밟기!', '#ffd86b');
         return;
+      }
+      // W5 Frost Wendigo: 2x Fire Weakness (Fireball magic, Spark pet, or Lava Explosion!)
+      let fireWeakHit = false;
+      if (e.fireWeakness && element === 'fire') {
+        dmg = Math.round(dmg * 2);
+        isCrit = true;
+        fireWeakHit = true;
+        e.stunTimer = Math.max(e.stunTimer || 0, 0.75);
+        e.breathTimer = 0;
+        this.vfx.spawnElementalBurst(e.x + e.w / 2, e.y + e.h * 0.45, 'thaw');
       }
       e.hp -= dmg;
       e.hurtTimer = 0.16;
@@ -3854,32 +4045,57 @@
       }
       this.vfx.spawnPopup(
         e.x + e.w / 2, e.y - 10,
-        fromPet ? `-${dmg}` : (isCrit ? `CRIT! -${dmg} ✦` : `-${dmg}`),
-        fromPet ? '#bae6fd' : (isCrit ? '#ffe566' : '#ffffff'),
-        fromPet ? 'pet' : (isCrit ? 'crit' : 'normal')
+        fireWeakHit ? `🔥 화염 약점! -${dmg}` : (fromPet ? `-${dmg}` : (isCrit ? `CRIT! -${dmg} ✦` : `-${dmg}`)),
+        fireWeakHit ? '#ff9c3b' : (fromPet ? '#bae6fd' : (isCrit ? '#ffe566' : '#ffffff')),
+        fireWeakHit ? 'crit' : (fromPet ? 'pet' : (isCrit ? 'crit' : 'normal'))
       );
 
       if (e.hp <= 0) {
-        e.alive = false;
-        this.rpg.score += e.score;
-        this.hitStop = Math.max(this.hitStop, 0.048);
-        this.vfx.zoomPulse = Math.max(this.vfx.zoomPulse, 0.16);
-        this.vfx.spawnHitImpact(e.x + e.w / 2, e.y + e.h * 0.45, Math.sign(knockX) || this.player.facing, this.rpg.swordTier, true, false);
-        this.audio.play('stomp', 0.65);
-        this._spawnCoinBurst(e.x + e.w / 2, e.y + e.h / 2, e.gold);
-        this._spawnParticles(e.x + e.w / 2, e.y + e.h / 2, '#ff4d4d', 24, 310);
-        // Blood Rune Badge: heal +1 HP every 4 enemy kills!
-        if (this.overworld && this.overworld.equippedBadgeId === 'blood' && this.player) {
-          this._bloodKills = (this._bloodKills || 0) + 1;
-          if (this._bloodKills >= 4) {
-            this._bloodKills = 0;
-            if (this.player.hp < this.player.maxHp) {
-              this.player.hp++;
-              this.audio.play('legendaryDrop', 0.55);
-              this.vfx.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 16, '+1 HP 🩸', '#ff6b8b', 'crit');
+        if (!e.rewarded) {
+          e.rewarded = true;
+          this.rpg.score += e.score;
+          this.hitStop = Math.max(this.hitStop, 0.048);
+          this.vfx.zoomPulse = Math.max(this.vfx.zoomPulse, 0.16);
+          this.vfx.spawnHitImpact(e.x + e.w / 2, e.y + e.h * 0.45, Math.sign(knockX) || this.player.facing, this.rpg.swordTier, true, false);
+          this.audio.play('stomp', 0.65);
+          this._spawnCoinBurst(e.x + e.w / 2, e.y + e.h / 2, e.gold);
+          this._spawnParticles(e.x + e.w / 2, e.y + e.h / 2, '#ff4d4d', 24, 310);
+          // Blood Rune Badge: heal +1 HP every 4 enemy kills!
+          if (this.overworld && this.overworld.equippedBadgeId === 'blood' && this.player) {
+            this._bloodKills = (this._bloodKills || 0) + 1;
+            if (this._bloodKills >= 4) {
+              this._bloodKills = 0;
+              if (this.player.hp < this.player.maxHp) {
+                this.player.hp++;
+                this.audio.play('legendaryDrop', 0.55);
+                this.vfx.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 16, '+1 HP 🩸', '#ff6b8b', 'crit');
+              }
             }
           }
         }
+        // W4 Slag Bomber: 0.6s flashing countdown then lava explosion damaging nearby enemies!
+        if (e.bomber) {
+          e.hp = 0;
+          e.dyingExplosionTimer = 0.6;
+          e.vx = Math.sign(knockX || (this.player ? this.player.facing : 1)) * 260;
+          e.vy = -120;
+          this.vfx.spawnPopup(e.x + e.w / 2, e.y - 22, '💣 0.6s 용암 폭발!', '#ff9c3b', 'crit');
+          return;
+        }
+        // W2 Thunder Turret: spawns 2.5s storm updraft tornado on defeat!
+        if (e.turret) {
+          this.tempUpdrafts.push({
+            x: e.x - 16,
+            y: e.y - 240,
+            w: e.w + 32,
+            h: 300,
+            timer: 2.5,
+            maxTimer: 2.5
+          });
+          this.vfx.spawnElementalBurst(e.x + e.w / 2, e.y + e.h / 2, 'storm_dash');
+          this.vfx.spawnPopup(e.x + e.w / 2, e.y - 20, '🌪 상승 기류 2.5s!', '#7ef2ff', 'crit');
+        }
+        e.alive = false;
       }
     }
 
@@ -4407,7 +4623,8 @@
             for (const e of this.enemies) {
               if (e.alive && aabb(pr, e)) {
                 if (pr.kind === 'fireball') this.vfx.spawnFireballExplosion(pr.x + pr.w / 2, pr.y + pr.h / 2);
-                this._damageEnemy(e, pr.dmg, Math.sign(pr.vx) * 200, pr.kind === 'sword_wave', !!pr.isPet);
+                const el = (pr.kind === 'fireball' || pr.element === 'fire') ? 'fire' : null;
+                this._damageEnemy(e, pr.dmg, Math.sign(pr.vx) * 200, pr.kind === 'sword_wave', !!pr.isPet, el);
                 if (!pr.pierce) pr.life = 0;
               }
             }
@@ -4946,6 +5163,30 @@
           }
         }
       }
+      // W2 Thunder Turret temporary 2.5s Storm Updraft Vortexes
+      if (this.tempUpdrafts && this.tempUpdrafts.length) {
+        ctx.save();
+        for (const u of this.tempUpdrafts) {
+          const alpha = Math.min(1, u.timer / 0.6);
+          ctx.globalAlpha = alpha * 0.85;
+          const g = ctx.createLinearGradient(u.x, u.y + u.h, u.x, u.y);
+          g.addColorStop(0, 'rgba(56, 189, 248, 0.45)');
+          g.addColorStop(0.6, 'rgba(125, 211, 252, 0.28)');
+          g.addColorStop(1, 'rgba(125, 211, 252, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(u.x, u.y, u.w, u.h);
+          ctx.strokeStyle = '#7ef2ff';
+          ctx.lineWidth = 2.5;
+          for (let k = 0; k < 5; k++) {
+            const ry = u.y + u.h - (((this.time * 260 + k * 58) % u.h));
+            const rx = u.x + u.w * 0.5 + Math.sin(this.time * 10 + k * 1.4) * (u.w * 0.28);
+            ctx.beginPath();
+            ctx.ellipse(rx, ry, u.w * 0.34, 7, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
 
       // Stage 4 Princess Seraphina on Thorn Altar in background of Final Boss Arena!
       if (this.stage.princessAltar) {
@@ -5233,33 +5474,18 @@
         const floorY = this._findFloorYBelow(e.x + e.w / 2, e.y + e.h);
         if (!e.flying) this.vfx.renderContactShadow(ctx, e.x + e.w / 2, e.y + e.h, floorY, e.w * 1.15);
 
-        const isClassic4 = e.type === 'imp' || e.type === 'skeleton' || e.type === 'gargoyle' || e.type === 'brute';
-        if (!isClassic4 && this.art.renderCustomEnemy(ctx, e, this.time, this.images)) {
-          // Custom world enemy rendered via Nano Banana sprite or dark-gothic procedural renderer!
+        // Render ALL 23 Diablo II/IV monsters through renderCustomEnemy (100% PNG-backed with live FX!)
+        if (this.art.renderCustomEnemy(ctx, e, this.time, this.images)) {
+          // Rendered cleanly via Diablo monster sprite + live overlay!
         } else {
           const img = this.images['enemy_' + e.type];
           if (!img) continue;
-
           ctx.save();
-          const jitterX = (e.hurtTimer > 0 || e.stunTimer > 0) ? (Math.sin(this.time * 75) * (e.hurtTimer > 0 ? 4 : 2.5)) : 0;
-          ctx.translate(e.x + e.w / 2 + jitterX, e.y + e.h);
-          if (e.stunTimer > 0) ctx.rotate((e.facing > 0 ? -1 : 1) * 0.24);
-          const bob = e.flying ? 0 : Math.abs(Math.sin(e.animTime)) * 4;
-          ctx.scale(e.facing > 0 ? -1 : 1, 1);
-
-          const drawW = e.w * 1.65, drawH = e.h * 1.48;
-          if (e.type === 'gargoyle' || e.type === 'brute') {
-            ctx.save();
-            ctx.globalCompositeOperation = 'lighter';
-            const rimCol = e.type === 'gargoyle' ? 'rgba(216, 180, 254, 0.34)' : 'rgba(251, 146, 60, 0.24)';
-            const rg = ctx.createRadialGradient(0, -drawH * 0.52, 8, 0, -drawH * 0.52, drawW * 0.62);
-            rg.addColorStop(0, rimCol); rg.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = rg;
-            ctx.beginPath(); ctx.arc(0, -drawH * 0.52, drawW * 0.62, 0, Math.PI * 2); ctx.fill();
-            ctx.restore();
-          }
+          ctx.translate(e.x + e.w / 2, e.y + e.h);
+          ctx.scale(e.facing >= 0 ? 1 : -1, 1);
+          const drawW = e.w * 1.55, drawH = e.h * 1.45;
           if (e.hurtTimer > 0) ctx.filter = 'brightness(3.2)';
-          ctx.drawImage(img, -drawW / 2, -drawH - bob + 4, drawW, drawH);
+          ctx.drawImage(img, -drawW / 2, -drawH + 4, drawW, drawH);
           ctx.restore();
         }
 
@@ -5525,6 +5751,33 @@
           g.addColorStop(0.75, '#c41212'); g.addColorStop(1, 'rgba(196,18,18,0)');
           ctx.fillStyle = g;
           ctx.beginPath(); ctx.arc(cx, cy, 22, 0, Math.PI * 2); ctx.fill();
+        } else if (pr.kind === 'ink_orb') {
+          const cx = pr.x + pr.w / 2, cy = pr.y + pr.h / 2;
+          ctx.save();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = '#1e1033';
+          ctx.strokeStyle = '#5eead4';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath(); ctx.arc(cx, cy, 11 + Math.sin(this.time * 18) * 1.5, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#d946ef';
+          ctx.beginPath(); ctx.arc(cx - 3, cy - 3, 4.2, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        } else if (pr.kind === 'blood_curse') {
+          const cx = pr.x + pr.w / 2, cy = pr.y + pr.h / 2;
+          const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 16);
+          g.addColorStop(0, '#ffe4e6'); g.addColorStop(0.45, '#e11d48'); g.addColorStop(1, 'rgba(136,19,55,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(cx, cy, 16, 0, Math.PI * 2); ctx.fill();
+        } else if (pr.kind === 'void_wave') {
+          const dir = pr.vx >= 0 ? 1 : -1;
+          const cx = pr.x + pr.w / 2, cy = pr.y + pr.h / 2;
+          ctx.strokeStyle = 'rgba(168, 85, 247, 0.78)'; ctx.lineWidth = 12;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 22, dir > 0 ? -1.1 : Math.PI - 1.1, dir > 0 ? 1.1 : Math.PI + 1.1);
+          ctx.stroke();
+          ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 5; ctx.stroke();
+          ctx.strokeStyle = '#fdf4ff'; ctx.lineWidth = 2.5; ctx.stroke();
         } else {
           const cx = pr.x + pr.w / 2, cy = pr.y + pr.h / 2;
           this.vfx.renderSerratedFireball(ctx, cx, cy, pr.vx, pr.vy, pr.w * 0.56, pr.fromPlayer, this.time);
