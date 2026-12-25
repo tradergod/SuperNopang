@@ -233,6 +233,22 @@
       // Minimap static pre-bake
       this.minimapStaticCanvas = null;
 
+      // Open-World (v1.4.0 Three-Format Seamless Exploration) state
+      this.openWorldStore = window.NOPANG_OPENWORLD ? new window.NOPANG_OPENWORLD.OpenWorldProgressStore() : null;
+      this.activeOpenWorldId = null;
+      this.openFogCanvas = null;
+      this.openFogCtx = null;
+      this.openExplored = null;
+      this.openExploredCount = 0;
+      this.openTrail = [];
+      this.openTrailTimer = 0;
+      this.openSecrets = [];
+      this.openCheckpoints = [];
+      this.activeCheckpointPos = null;
+      this.openSaveTimer = 0;
+      this._openExitHintCd = 0;
+      this._openBgCache = null;
+
       // Separated Input Keys + Directional Command Input Buffer (▲→▼→공격 등 특화기 콤보!)
       this.keys = { left: false, right: false, up: false, down: false, jump: false, slash: false, guard: false, magic: false };
       this.prevKeys = { ...this.keys };
@@ -1477,10 +1493,31 @@
       if (cb) cb();
     }
 
+    // === LAUNCH SEAMLESS 3-FORMAT OPEN WORLD (v1.4.0) ===
+    launchOpenWorld(worldId = 1) {
+      if (!window.NOPANG_OPENWORLD) return;
+      this.audio.unlock();
+      if (this.overworld) this.overworld.close(true);
+      this._hideAllOverlays();
+      const st = window.NOPANG_OPENWORLD.getStageByWorldId(worldId);
+      this.activeOpenWorldId = worldId;
+      this.loadStage(-1, false, st);
+    }
+
     // === STAGE LOADER & CHECKPOINT PRESERVATION (MIN-02) ===
-    loadStage(stageIndex, fromCheckpoint = false) {
-      this.stageIdx = stageIndex;
-      const src = STAGES[stageIndex];
+    loadStage(stageIndex, fromCheckpoint = false, openWorldStage = null) {
+      let src;
+      if (openWorldStage || (stageIndex === -1 && this.activeOpenWorldId != null)) {
+        this.stageIdx = -1;
+        src = openWorldStage || (fromCheckpoint && this.stage && this.stage.isOpenWorld
+          ? this.stage
+          : window.NOPANG_OPENWORLD.getStageByWorldId(this.activeOpenWorldId || 1));
+        this.activeOpenWorldId = src.worldId;
+      } else {
+        this.activeOpenWorldId = null;
+        this.stageIdx = stageIndex;
+        src = STAGES[stageIndex];
+      }
       this.stage = src;
       this.grid = src.grid.map(row => row.slice());
       this.stageTimeLeft = fromCheckpoint ? Math.max(this.stageTimeLeft, 180) : src.timeLimit;
@@ -1538,12 +1575,31 @@
         this.wonderSeed = src.wonderSeed ? {
           x: src.wonderSeed.x, y: src.wonderSeed.y, w: 52, h: 52, taken: !!this.rpg.wonderSeeds[stageIndex]
         } : null;
+
+        if (src.scrollMode === 'open' && src.openWorld) {
+          this.openSecrets = (src.secrets || []).map(s => ({ ...s }));
+          this.openCheckpoints = (src.checkpoints || []).map(cp => ({ ...cp }));
+          this.activeCheckpointPos = null;
+          this.openTrail = [];
+          this.openTrailTimer = 0;
+          this.openSaveTimer = 0;
+          this._openExitHintCd = 0;
+          this._initOpenWorldFogAndBg(src);
+        } else {
+          this.openSecrets = [];
+          this.openCheckpoints = [];
+          this.activeCheckpointPos = null;
+          this.openFogCanvas = null;
+          this.openExplored = null;
+        }
       }
 
       this.pendulums = (src.pendulums || []).map(pn => ({ ...pn }));
       this.enemies = src.enemies.map((e, i) => this._createEnemy(e.type, e.x * TILE_SIZE, e.y * TILE_SIZE, i));
 
-      const spawnPt = (fromCheckpoint && src.checkpoint) ? src.checkpoint : src.spawn;
+      const spawnPt = (fromCheckpoint && src.scrollMode === 'open' && this.activeCheckpointPos)
+        ? this.activeCheckpointPos
+        : ((fromCheckpoint && src.checkpoint) ? src.checkpoint : src.spawn);
       const armor = this.getArmor();
       const activeRune = this.overworld ? this.overworld.equippedBadgeId : 'wind';
       this._bloodKills = 0;
@@ -1599,7 +1655,11 @@
 
       // Initialize Camera
       const isVertScroll = src.scrollMode === 'vertical' || src.scrollMode === 'descent';
-      if (isVertScroll) {
+      const isOpenScroll = src.scrollMode === 'open';
+      if (isOpenScroll) {
+        this.camX = clamp(this.player.x - VW * 0.4, 0, Math.max(0, src.width * TILE_SIZE - VW));
+        this.camY = clamp(this.player.y - VH * 0.55, 0, Math.max(0, src.height * TILE_SIZE - VH));
+      } else if (isVertScroll) {
         this.camX = clamp(this.player.x - VW * 0.5, 0, Math.max(0, src.width * TILE_SIZE - VW));
         this.camY = clamp(this.player.y - VH * 0.52, 0, Math.max(0, src.height * TILE_SIZE - VH));
       } else {
@@ -1607,9 +1667,13 @@
         this.camY = 48;
       }
 
-      // Build multi-layer interactive parallax background for this stage
+      // Build multi-layer interactive parallax background for classic stages (open worlds use 3-layer open BG!)
       if (this.parallax) {
-        try { this.parallax.buildStage(src, this.images); } catch (e) { console.warn('parallax build failed', e); this.parallax.L = null; }
+        if (isOpenScroll) {
+          this.parallax.L = null;
+        } else {
+          try { this.parallax.buildStage(src, this.images); } catch (e) { console.warn('parallax build failed', e); this.parallax.L = null; }
+        }
       }
       this._initMiniPets();
 
@@ -1620,6 +1684,7 @@
       const wrap = document.getElementById('stage-wrap');
       if (wrap) {
         wrap.classList.toggle('vertical-stage', isVertScroll);
+        wrap.classList.toggle('open-stage', isOpenScroll);
         wrap.classList.remove('boss-active');
       }
 
@@ -1803,7 +1868,7 @@
         for (let tx = 11; tx <= 14; tx++) this.grid[9][tx] = 8;
       }
 
-      const isAirShooterBoss = st.stageMode === 'wyvern_shooter';
+      const isAirShooterBoss = st.stageMode === 'wyvern_shooter' || (st.scrollMode === 'open' && (st.bossLayer === 'sky' || st.bossLayer === 'water'));
       const dims = {
         valtor:    { w: 148, h: 178, visW: 248, visH: 242, flying: isAirShooterBoss, baseScale: 1.08 },
         morgoth:   { w: 156, h: 190, visW: 260, visH: 256, flying: isAirShooterBoss, baseScale: 1.08 },
@@ -1823,7 +1888,9 @@
         type: st.bossType,
         name: st.bossName,
         x: sp.x,
-        y: isAirShooterBoss ? Math.min(sp.y, 240) : (dims.flying ? Math.min(sp.y, 250) : sp.y - dims.h),
+        y: st.scrollMode === 'open'
+          ? (dims.flying ? sp.y - dims.h * 0.5 : sp.y - dims.h)
+          : (isAirShooterBoss ? Math.min(sp.y, 240) : (dims.flying ? Math.min(sp.y, 250) : sp.y - dims.h)),
         baseW: dims.w,
         baseH: dims.h,
         visW: dims.visW,
@@ -2083,7 +2150,7 @@
       }
     }
 
-    // === CAMPAIGN WORLD PROGRESS MAP ===
+    // === CAMPAIGN WORLD PROGRESS MAP (OR OPEN-WORLD FULL EXPLORATION MAP!) ===
     toggleWorldMap() {
       const ov = document.getElementById('overlay-worldmap');
       if (!ov) return;
@@ -2093,8 +2160,40 @@
       } else if (this.state === 'playing') {
         this.prevStateBeforeMap = this.state;
         this.state = 'worldmap';
-        this._renderWorldMapCanvas(document.getElementById('worldmap-canvas'));
+        const cvs = document.getElementById('worldmap-canvas');
+        const titleEl = ov.querySelector('h2');
         const sumEl = document.getElementById('worldmap-summary');
+        if (this.stage && this.stage.scrollMode === 'open') {
+          if (titleEl) {
+            const fm = window.NOPANG_OPENWORLD ? window.NOPANG_OPENWORLD.FORMAT_META[this.stage.openWorld.format] : null;
+            titleEl.textContent = `🗺 ${this.stage.code} · ${this.stage.name} ${fm ? `[${fm.short} ${fm.label}]` : ''}`;
+          }
+          if (cvs) {
+            cvs.width = 720;
+            cvs.height = this.stage.height === 72 ? 260 : 216;
+            this._renderOpenWorldFullMap(cvs);
+          }
+          if (sumEl) {
+            const ow = this.stage.openWorld;
+            const pct = Math.round((this.openExploredCount / Math.max(1, ow.fogW * ow.fogH)) * 100);
+            const chOpen = this.chests.filter(c => c.opened).length;
+            const secFound = this.openSecrets.filter(s => s.found).length;
+            const sub = this.stageModes ? this.stageModes.openSubMode : 'ground';
+            const mMeta = window.NOPANG_OPENWORLD ? window.NOPANG_OPENWORLD.MODE_META[sub] : { icon: '⚔', label: '지상' };
+            sumEl.innerHTML = `
+              <span>🧭 탐험률: <b style="color:#38f5ff">${pct}%</b> (${mMeta.icon} ${mMeta.label})</span>
+              <span>💰 보물상자: <b style="color:#ffd86b">${chOpen}/${this.chests.length}</b> · ❓ 히든: <b style="color:#f0abfc">${secFound}/${this.openSecrets.length}</b></span>
+              <span>💀 보스: <b style="color:${this.bossDefeated ? '#7ef7b2' : '#ff6b81'}">${this.bossDefeated ? '처치 완료!' : '생존 (처치 필요)'}</b></span>
+              <span>🚪 출구: <b style="color:${this.bossDefeated ? '#7ef2ff' : '#fca5a5'}">${this.bossDefeated ? '개방됨 — 출구로 이동!' : '봉인됨 (보스 처치 시 개방)'}</b></span>
+              <span style="grid-column:1/-1; font-size:11px; color:#cbd5e1;">범례: ⬜ 현재 화면 · 🔷 이동 방향/경로 · 💰 보물 · ❓/✨ 히든 · 💀 보스 · 🚪 출구 · 🛒 상점 · ⛪ 성소 · 🚩 체크포인트 · 🌪 바람기둥</span>
+            `;
+          }
+          ov.classList.remove('hidden');
+          return;
+        }
+        if (titleEl) titleEl.textContent = '🗺 원더 대륙 공주 구출 진행 지도';
+        if (cvs) { cvs.width = 680; cvs.height = 270; }
+        this._renderWorldMapCanvas(cvs);
         if (sumEl) {
           const wid = (this.stage && this.stage.worldId) ? this.stage.worldId : 1;
           const wp = this.worldProgress;
@@ -2269,11 +2368,385 @@
       });
     }
 
+    // === OPEN-WORLD FOG, BACKGROUND CACHE, SECRETS & 2D FULL/MINI MAPS (v1.4.0) ===
+    _initOpenWorldFogAndBg(src) {
+      const ow = src.openWorld;
+      const total = ow.fogW * ow.fogH;
+      this.openExplored = new Uint8Array(total);
+      this.openExploredCount = 0;
+
+      const fc = document.createElement('canvas');
+      fc.width = ow.fogW;
+      fc.height = ow.fogH;
+      const fctx = fc.getContext('2d');
+      fctx.fillStyle = 'rgba(5, 4, 12, 0.90)';
+      fctx.fillRect(0, 0, ow.fogW, ow.fogH);
+
+      // Restore previously explored fog cells for this world
+      if (this.openWorldStore) {
+        const saved = this.openWorldStore.getWorld(src.worldId);
+        if (Array.isArray(saved.exploredCells)) {
+          for (const idx of saved.exploredCells) {
+            if (idx >= 0 && idx < total && !this.openExplored[idx]) {
+              this.openExplored[idx] = 1;
+              this.openExploredCount++;
+              fctx.clearRect(idx % ow.fogW, Math.floor(idx / ow.fogW), 1, 1);
+            }
+          }
+        }
+      }
+      this.openFogCanvas = fc;
+      this.openFogCtx = fctx;
+
+      // Deterministic lightweight silhouettes/stars/clouds for 3-layer open-world background
+      let seed = ((src.id * 982451653) >>> 0) || 7;
+      const r = () => { seed ^= seed << 13; seed >>>= 0; seed ^= seed >>> 17; seed ^= seed << 5; seed >>>= 0; return seed / 4294967296; };
+      const sils = [];
+      let sx = 0;
+      const silSpan = src.width * TILE_SIZE * 0.42 + VW + 260;
+      while (sx < silSpan) {
+        sils.push({ x: sx, h: 100 + r() * 210, w: 68 + r() * 115 });
+        sx += 88 + r() * 150;
+      }
+      const stars = [];
+      for (let i = 0; i < 150; i++) {
+        stars.push({ x: r() * (src.width * TILE_SIZE * 0.25 + VW), y: r() * Math.max(18, ow.skyLineTile || 24) * TILE_SIZE * 0.9, rad: 0.7 + r() * 1.8, ph: r() * 6.28 });
+      }
+      const clouds = [];
+      for (let i = 0; i < 34; i++) {
+        clouds.push({ x: r() * (src.width * TILE_SIZE * 0.5 + VW), y: 2 * TILE_SIZE + r() * Math.max(12, (ow.skyLineTile || 18) - 4) * TILE_SIZE, w: 150 + r() * 260 });
+      }
+      this._openBgCache = { sils, stars, clouds };
+    }
+
+    _shatterBrick(tx, ty) {
+      if (tx < 0 || tx >= this.stage.width || ty < 0 || ty >= this.stage.height) return;
+      const key = `${tx},${ty}`;
+      const fill = (this.stage.breakFillMap && this.stage.breakFillMap[key] !== undefined)
+        ? this.stage.breakFillMap[key] : 0;
+      this.grid[ty][tx] = fill;
+      this.rpg.score += 50;
+      this.audio.play('block', 0.72);
+      this._spawnParticles(tx * TILE_SIZE + 32, ty * TILE_SIZE + 32, fill === 12 ? '#7ef2ff' : '#f59e0b', 14, 280);
+
+      if (this.stage.scrollMode === 'open' && this.minimapStaticCanvas) {
+        const ow = this.stage.openWorld;
+        const ms = 3;
+        const mc = this.minimapStaticCanvas.getContext('2d');
+        mc.fillStyle = (ow.hasSky && ty < ow.skyLineTile) ? ow.pal.skyBot : (ty < ow.cavernTile ? ow.pal.mid : ow.pal.deep);
+        mc.fillRect(tx * ms, ty * ms, ms, ms);
+        if (fill === 12) {
+          mc.fillStyle = ow.pal.water;
+          mc.fillRect(tx * ms, ty * ms, ms, ms);
+        }
+        for (const s of this.openSecrets) {
+          if (!s.found && Math.abs(s.tx - tx) <= 5 && Math.abs(s.ty - ty) <= 5) {
+            this._discoverOpenSecret(s);
+          }
+        }
+      }
+    }
+
+    _discoverOpenSecret(sec) {
+      if (!sec || sec.found) return;
+      sec.found = true;
+      this.rpg.score += 300;
+      this.audio.play('wonder', 0.72);
+      this._spawnParticles(sec.x, sec.y, '#f0abfc', 26, 260);
+      this.vfx.spawnPopup(sec.x, sec.y - 26, '❓ 히든 지점 발견! +300', '#f0abfc', 'crit');
+      this._showBanner('❓ 히든 지점 발견!', `${sec.label} — 지도에 위치가 기록되었습니다!`, 2.6);
+      if (this.pets.some(pt => pt.id === 'lulu') && STORY && STORY.PET_INFO && STORY.PET_INFO.lulu) {
+        this._showPetToast(STORY.PET_INFO.lulu.quotes.secret, 2.8);
+      }
+      this._saveOpenWorldSnapshot();
+    }
+
+    _saveOpenWorldSnapshot(cleared = false) {
+      if (!this.openWorldStore || !this.stage || this.stage.scrollMode !== 'open' || !this.openExplored) return;
+      const ow = this.stage.openWorld;
+      const total = Math.max(1, ow.fogW * ow.fogH);
+      const cells = [];
+      for (let i = 0; i < this.openExplored.length; i++) if (this.openExplored[i]) cells.push(i);
+      const prev = this.openWorldStore.getWorld(this.stage.worldId);
+      this.openWorldStore.saveSnapshot(this.stage.worldId, {
+        exploredPct: Math.round((this.openExploredCount / total) * 100),
+        exploredCells: cells,
+        chestsOpened: Math.max(prev.chestsOpened || 0, this.chests.filter(c => c.opened).length),
+        chestsTotal: this.chests.length,
+        secretsFound: Math.max(prev.secretsFound || 0, this.openSecrets.filter(s => s.found).length),
+        secretsTotal: this.openSecrets.length,
+        bossDefeated: !!prev.bossDefeated || !!this.bossDefeated,
+        cleared: !!prev.cleared || !!cleared
+      });
+    }
+
+    _updateOpenWorldExploration(dt) {
+      if (!this.stage || this.stage.scrollMode !== 'open' || !this.openExplored) return;
+      const ow = this.stage.openWorld;
+      const fc = ow.fogCell;
+      const c0 = clamp(Math.floor(this.camX / TILE_SIZE / fc), 0, ow.fogW - 1);
+      const c1 = clamp(Math.floor((this.camX + VW - 1) / TILE_SIZE / fc), 0, ow.fogW - 1);
+      const r0 = clamp(Math.floor(this.camY / TILE_SIZE / fc), 0, ow.fogH - 1);
+      const r1 = clamp(Math.floor((this.camY + VH - 1) / TILE_SIZE / fc), 0, ow.fogH - 1);
+      let newly = false;
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          const i = r * ow.fogW + c;
+          if (!this.openExplored[i]) {
+            this.openExplored[i] = 1;
+            this.openExploredCount++;
+            if (this.openFogCtx) this.openFogCtx.clearRect(c, r, 1, 1);
+            newly = true;
+          }
+        }
+      }
+      this.openTrailTimer -= dt;
+      if (this.openTrailTimer <= 0 && this.player) {
+        this.openTrailTimer = 0.35;
+        this.openTrail.push([
+          (this.player.x + this.player.w / 2) / TILE_SIZE,
+          (this.player.y + this.player.h / 2) / TILE_SIZE
+        ]);
+        if (this.openTrail.length > 600) this.openTrail.shift();
+      }
+      if (this._openExitHintCd > 0) this._openExitHintCd -= dt;
+      this.openSaveTimer += dt;
+      if (newly && this.openSaveTimer >= 4.0) {
+        this.openSaveTimer = 0;
+        this._saveOpenWorldSnapshot();
+      }
+    }
+
+    _updateOpenWorldInteractions() {
+      if (!this.stage || this.stage.scrollMode !== 'open' || !this.player) return;
+      const p = this.player;
+      const pcx = p.x + p.w / 2;
+      const pcy = p.y + p.h / 2;
+
+      // Secrets proximity discovery (e.g. high hidden sky islands!)
+      for (const s of this.openSecrets) {
+        if (!s.found && Math.hypot(pcx - s.x, pcy - s.y) < TILE_SIZE * 2.5) {
+          this._discoverOpenSecret(s);
+        }
+      }
+
+      // Multi-Checkpoints
+      for (const cp of this.openCheckpoints) {
+        if (Math.hypot(pcx - cp.x, (p.y + p.h) - cp.y) < 92) {
+          if (!this.activeCheckpointPos || Math.abs(this.activeCheckpointPos.x - (cp.x - 22)) > 20) {
+            this.checkpointReached = true;
+            this.activeCheckpointPos = { x: cp.x - 22, y: cp.y - 84 };
+            this.openCheckpoints.forEach(c => { c.active = (c.id === cp.id); });
+            this.audio.play('wonder', 0.55);
+            this._spawnParticles(cp.x, cp.y - 40, '#38f5ff', 22, 220);
+            this.vfx.spawnPopup(cp.x, cp.y - 78, `🚩 ${cp.label} 저장!`, '#7ef2ff', 'crit');
+          }
+        }
+      }
+
+      // Chests, Shrines, Star Shard, Doors (important when in Sky or Water sub-mode!)
+      const sub = this.stageModes ? this.stageModes.openSubMode : 'ground';
+      if (sub !== 'ground') {
+        if (this.starShard && !this.starShard.taken && aabb(p, this.starShard)) {
+          this.starShard.taken = true;
+          p.hp = Math.min(p.maxHp, p.hp + 2);
+          p.silverShield = true;
+          this.rpg.score += 800;
+          this.audio.playCombat('star_shard');
+          this._spawnParticles(this.starShard.x + 20, this.starShard.y + 20, '#e0f2fe', 36, 300);
+          this.vfx.spawnPopup(pcx, p.y - 24, '✧ 은빛 별 보호막 & HP+2!', '#7ef2ff', 'crit');
+          this._showBanner('✧ 공주의 은빛 별 조각 획득!', this.starShard.whisper, 4.2);
+        }
+        for (const c of this.chests) {
+          if (c.opened) continue;
+          const cbox = { x: c.x - c.w / 2, y: c.y - c.h, w: c.w, h: c.h };
+          if (aabb(p, cbox)) {
+            c.opened = true;
+            this.audio.play('buy', 0.75);
+            this._spawnCoinBurst(c.x, c.y - 26, c.gold);
+            this.vfx.spawnPopup(c.x, c.y - 52, `보물상자! +${c.gold}G`, '#ffd95a', 'crit');
+            this._spawnParticles(c.x, c.y - 20, '#ffd95a', 20, 240);
+            if (c.secretIdx !== undefined && this.openSecrets[c.secretIdx]) {
+              if (!this.openSecrets[c.secretIdx].found) this._discoverOpenSecret(this.openSecrets[c.secretIdx]);
+              this.openSecrets[c.secretIdx].opened = true;
+            }
+            this._saveOpenWorldSnapshot();
+          }
+        }
+      }
+    }
+
+    _drawOpenMapIcons(ctx, ptFn, iconSize) {
+      const ow = this.stage.openWorld;
+      const em = (txt, tx, ty, sz) => {
+        const [x, y] = ptFn(tx, ty);
+        ctx.font = `${Math.round(sz)}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(txt, x, y);
+        ctx.textBaseline = 'alphabetic';
+      };
+      if (ow.hasSky) {
+        for (const gx of ow.geysers) em('🌪', gx + 1, ow.heightMap[gx] - 3, iconSize * 0.8);
+      }
+      for (const d of this.doors) em('🛒', d.x / TILE_SIZE, d.y / TILE_SIZE - 0.5, iconSize * 0.85);
+      for (const s of this.shrines) { if (!s.used) em('⛪', s.x / TILE_SIZE, s.y / TILE_SIZE - 0.5, iconSize * 0.85); }
+      for (const cp of this.openCheckpoints) em('🚩', cp.x / TILE_SIZE, cp.y / TILE_SIZE - 0.6, iconSize * 0.8);
+      for (const c of this.chests) {
+        if (c.secretIdx !== undefined) continue;
+        ctx.globalAlpha = c.opened ? 0.3 : 1;
+        em('💰', c.x / TILE_SIZE, c.y / TILE_SIZE - 0.4, iconSize * 0.85);
+        ctx.globalAlpha = 1;
+      }
+      for (const s of this.openSecrets) {
+        if (s.found) em(s.opened ? '✨' : '❓', s.tx + 0.5, s.ty + 0.5, iconSize);
+      }
+      if (this.starShard && !this.starShard.taken) {
+        em('⭐', this.starShard.x / TILE_SIZE, this.starShard.y / TILE_SIZE, iconSize * 0.9);
+      }
+      if (this.stage.bossSpawn && !this.bossDefeated) {
+        em('💀', this.stage.bossSpawn.x / TILE_SIZE, this.stage.bossSpawn.y / TILE_SIZE - 0.8, iconSize * 1.25);
+      }
+      if (this.stage.exitPoint) {
+        em('🚪', this.stage.exitPoint.x / TILE_SIZE, this.stage.exitPoint.y / TILE_SIZE - 0.6, iconSize * 1.15);
+      }
+    }
+
+    _drawOpenMapArrow(ctx, x, y, size) {
+      const p = this.player;
+      const ang = (Math.abs(p.vx) + Math.abs(p.vy) > 45) ? Math.atan2(p.vy, p.vx) : (p.facing > 0 ? 0 : Math.PI);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = 'rgba(56, 245, 255, 0.38)';
+      ctx.beginPath(); ctx.arc(0, 0, size + 3 + Math.sin(this.time * 10) * 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.rotate(ang);
+      ctx.fillStyle = '#38f5ff';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(size + 3, 0);
+      ctx.lineTo(-size, -size * 0.78);
+      ctx.lineTo(-size * 0.35, 0);
+      ctx.lineTo(-size, size * 0.78);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+
+    _renderOpenWorldFullMap(canvas) {
+      if (!canvas || !this.minimapStaticCanvas || !this.stage || !this.stage.openWorld) return;
+      const ctx = canvas.getContext('2d');
+      const cw = canvas.width, ch = canvas.height;
+      const st = this.stage, ow = st.openWorld;
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.fillStyle = '#080510';
+      ctx.fillRect(0, 0, cw, ch);
+
+      const ms = 3;
+      const sx = cw / (st.width * ms);
+      const sy = ch / (st.height * ms);
+      const sc = Math.min(sx, sy);
+      const mw = st.width * ms * sc;
+      const mh = st.height * ms * sc;
+      const ox = (cw - mw) / 2;
+      const oy = (ch - mh) / 2;
+
+      ctx.drawImage(this.minimapStaticCanvas, ox, oy, mw, mh);
+      if (this.openFogCanvas) {
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(this.openFogCanvas, ox, oy, mw, mh);
+        ctx.restore();
+      }
+      const pt = (tx, ty) => [ox + tx * ms * sc, oy + ty * ms * sc];
+
+      // Dashed exploration trail
+      if (this.openTrail.length > 1) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 245, 255, 0.55)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        this.openTrail.forEach(([tx, ty], i) => {
+          const [x, y] = pt(tx, ty);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      this._drawOpenMapIcons(ctx, pt, 14);
+
+      // Current Screen Viewport Rectangle
+      const [vx, vy] = pt(this.camX / TILE_SIZE, this.camY / TILE_SIZE);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(vx, vy, (VW / TILE_SIZE) * ms * sc, (VH / TILE_SIZE) * ms * sc);
+
+      // Player directional arrow
+      const [px, py] = pt((this.player.x + this.player.w / 2) / TILE_SIZE, (this.player.y + this.player.h / 2) / TILE_SIZE);
+      this._drawOpenMapArrow(ctx, px, py, 7);
+
+      // Layer labels
+      ctx.font = 'bold 11px "Malgun Gothic", sans-serif';
+      ctx.textAlign = 'left';
+      if (ow.hasSky) {
+        ctx.fillStyle = '#7ef2ff';
+        ctx.fillText('🐉 하늘·슈팅', ox + 6, oy + 14);
+      }
+      ctx.fillStyle = '#ffd86b';
+      ctx.fillText('⚔ 지상·액션', ox + 6, oy + (ow.hasSky ? (ow.skyLineTile + 4) * ms * sc : 14));
+      if (ow.hasWater) {
+        ctx.fillStyle = '#93c5fd';
+        ctx.fillText('🫧 수중·유영', ox + 6, oy + (ow.cavernTile + 4) * ms * sc);
+      }
+    }
+
     // === STATIC MINIMAP PRE-BAKE & LIVE RENDER ===
     _bakeStaticMinimap() {
       const mmHud = document.getElementById('minimap-hud');
       const mmCanvas = document.getElementById('minimap-canvas');
       if (!mmHud || !mmCanvas || !this.stage) return;
+
+      if (this.stage.scrollMode === 'open' && this.stage.openWorld) {
+        const ow = this.stage.openWorld;
+        const p = ow.pal;
+        const ms = 3;
+        mmHud.dataset.dir = 'o';
+        mmCanvas.width = 216;
+        mmCanvas.height = 114;
+
+        const off = document.createElement('canvas');
+        off.width = this.stage.width * ms;
+        off.height = this.stage.height * ms;
+        const g = off.getContext('2d');
+        for (let ty = 0; ty < this.stage.height; ty++) {
+          for (let tx = 0; tx < this.stage.width; tx++) {
+            const t = this.grid[ty][tx];
+            g.fillStyle = (ow.hasSky && ty < ow.skyLineTile) ? p.skyBot : (ty < ow.cavernTile ? p.mid : p.deep);
+            g.fillRect(tx * ms, ty * ms, ms, ms);
+            let col = null;
+            if (t === 1) col = p.grass;
+            else if (t === 2 || t === 3 || t === 8) col = p.rock;
+            else if (t === 12) col = p.water;
+            else if (t === 9) col = 'rgba(126, 242, 255, 0.55)';
+            else if (t === 6) col = p.cloud;
+            else if (t === 4 || t === 5) col = '#ffd84d';
+            if (col) {
+              g.fillStyle = col;
+              g.fillRect(tx * ms, ty * ms, ms, ms);
+            }
+          }
+        }
+        if (ow.hasSky) {
+          g.strokeStyle = 'rgba(255,255,255,0.32)';
+          g.setLineDash([4, 4]);
+          g.beginPath(); g.moveTo(0, ow.skyLineTile * ms); g.lineTo(this.stage.width * ms, ow.skyLineTile * ms); g.stroke();
+        }
+        this.minimapStaticCanvas = off;
+        return;
+      }
 
       const isV = this.stage.scrollMode === 'vertical' || this.stage.scrollMode === 'descent';
       mmHud.dataset.dir = isV ? 'v' : 'h';
@@ -2312,6 +2785,44 @@
       if (!mmCanvas || !this.minimapStaticCanvas || !this.stage || !this.player) return;
       const ctx = mmCanvas.getContext('2d');
       const cw = mmCanvas.width, ch = mmCanvas.height;
+
+      if (this.stage.scrollMode === 'open' && this.stage.openWorld) {
+        const ow = this.stage.openWorld;
+        const ms = 3;
+        const spanX = cw / ms;
+        const spanY = ch / ms;
+        const ccx = clamp((this.player.x + this.player.w / 2) / TILE_SIZE - spanX / 2, 0, Math.max(0, this.stage.width - spanX));
+        const ccy = clamp((this.player.y + this.player.h / 2) / TILE_SIZE - spanY / 2, 0, Math.max(0, this.stage.height - spanY));
+
+        ctx.clearRect(0, 0, cw, ch);
+        ctx.drawImage(this.minimapStaticCanvas, ccx * ms, ccy * ms, cw, ch, 0, 0, cw, ch);
+        if (this.openFogCanvas) {
+          ctx.save();
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(this.openFogCanvas, ccx / ow.fogCell, ccy / ow.fogCell, spanX / ow.fogCell, spanY / ow.fogCell, 0, 0, cw, ch);
+          ctx.restore();
+        }
+        const pt = (tx, ty) => [(tx - ccx) * ms, (ty - ccy) * ms];
+        this._drawOpenMapIcons(ctx, pt, 12);
+
+        // Current Screen Viewport Rectangle
+        const [rx, ry] = pt(this.camX / TILE_SIZE, this.camY / TILE_SIZE);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(rx, ry, (VW / TILE_SIZE) * ms, (VH / TILE_SIZE) * ms);
+
+        // Player Directional Arrow
+        const [ppx, ppy] = pt((this.player.x + this.player.w / 2) / TILE_SIZE, (this.player.y + this.player.h / 2) / TILE_SIZE);
+        this._drawOpenMapArrow(ctx, ppx, ppy, 6);
+
+        const pctEl = document.getElementById('minimap-pct');
+        if (pctEl) {
+          const pct = Math.round((this.openExploredCount / Math.max(1, ow.fogW * ow.fogH)) * 100);
+          pctEl.textContent = `탐험 ${pct}% · M`;
+        }
+        return;
+      }
+
       ctx.drawImage(this.minimapStaticCanvas, 0, 0);
 
       const wx = (x) => (x / (this.stage.width * TILE_SIZE)) * cw;
@@ -2492,7 +3003,7 @@
         else this.bellPadTimers.set(k, t - dt);
       }
 
-      if (!this._stageCleared) {
+      if (!this._stageCleared && !this.stage.noTimeLimit) {
         this.stageTimeLeft -= dt;
         if (this.stageTimeLeft <= 0) {
           this._triggerGameOver('시간 초과! 붉은 일식이 대륙을 완전히 삼켰습니다.');
@@ -2524,9 +3035,13 @@
       this._updatePendulums(dt);
       this._updateEnemies(dt);
 
-      // Boss Trigger (Horizontal X, Wyvern Shooter Arena, Vertical Summit, OR Abyss Descent Bottom!)
+      // Boss Trigger (Open-World 2-Axis Rect, Horizontal X, Wyvern Shooter Arena, Vertical Summit, OR Abyss Descent Bottom!)
       if (this.stage.hasBoss && !this.bossActive && !this.bossDefeated) {
-        if (this.stage.scrollMode === 'vertical') {
+        if (this.stage.scrollMode === 'open' && this.stage.bossTriggerRect) {
+          if (aabb(this.player, this.stage.bossTriggerRect)) {
+            this._spawnBoss();
+          }
+        } else if (this.stage.scrollMode === 'vertical') {
           const trigY = this.stage.bossTriggerY || (9 * TILE_SIZE);
           if (this.player.onGround && (this.player.y + this.player.h) <= trigY + 2) {
             this._spawnBoss();
@@ -2542,6 +3057,27 @@
           }
         } else if (this.player.x >= this.stage.bossTriggerX) {
           this._spawnBoss();
+        }
+      }
+      // Open-World 2-Axis Exit Portal Trigger (unlocks after Boss defeat!)
+      if (this.stage.scrollMode === 'open' && this.stage.goalRect && !this._stageCleared) {
+        if (aabb(this.player, this.stage.goalRect)) {
+          if (this.stage.hasBoss && !this.bossDefeated) {
+            if (this._openExitHintCd <= 0) {
+              this._openExitHintCd = 2.6;
+              this.vfx.spawnPopup(this.stage.exitPoint.x, this.stage.exitPoint.y - 68, '🔒 보스(💀)를 처치하면 출구가 열립니다!', '#fca5a5', 'crit');
+            }
+          } else {
+            this._stageCleared = true;
+            this._goalClearTimer = 0.95;
+            if (this.player) this.player.invuln = Math.max(this.player.invuln || 0, 1.8);
+            this._saveOpenWorldSnapshot(true);
+            this.audio.play('legendaryDrop', 0.85);
+            this._spawnParticles(this.stage.exitPoint.x, this.stage.exitPoint.y - 40, '#ffd84d', 36, 360);
+            this._spawnParticles(this.stage.exitPoint.x, this.stage.exitPoint.y - 40, '#7ef2ff', 28, 300);
+            this.vfx.spawnPopup(this.stage.exitPoint.x, this.stage.exitPoint.y - 60, '🚪 오픈월드 정화 완료!', '#ffe885', 'crit');
+            this._showBanner(`✨ ${this.stage.name} 정화 완료!`, this.stage.clearQuote, 1.5);
+          }
         }
       }
       // Non-Boss Stage Goal Beacon Trigger (Horizontal X, Vertical Spire Summit Y, or Abyss Descent Bottom Y!)
@@ -2583,8 +3119,32 @@
       this._updateParticles(dt);
       this.vfx.update(dt, rawDt);
 
-      // 2-Axis Smooth Camera (Vertical Climb, Abyss Descent, Wyvern Shooter / Chase Auto-Scroll, or Classic Horizontal!)
-      if (this.stage.scrollMode === 'vertical' || this.stage.scrollMode === 'descent') {
+      // 2-Axis Smooth Camera (Open-World 2-Axis Look-Ahead, Vertical Climb, Abyss Descent, Wyvern Shooter / Chase, or Classic Horizontal!)
+      if (this.stage.scrollMode === 'open') {
+        const stageW = this.stage.width * TILE_SIZE;
+        const stageH = this.stage.height * TILE_SIZE;
+        if (this.bossActive) {
+          const bMinX = this.stage.bossArenaMinX || 0;
+          const bMaxX = this.stage.bossArenaMaxX || (bMinX + VW);
+          const bMinY = this.stage.bossArenaMinY != null ? this.stage.bossArenaMinY : 0;
+          const bMaxY = this.stage.bossArenaMaxY != null ? this.stage.bossArenaMaxY : (bMinY + VH);
+          const targetX = clamp((bMinX + bMaxX - VW) * 0.5, 0, Math.max(0, stageW - VW));
+          const targetY = clamp((bMinY + bMaxY - VH) * 0.5, 0, Math.max(0, stageH - VH));
+          this.camX += (targetX - this.camX) * Math.min(1, rawDt * 5.5);
+          this.camY += (targetY - this.camY) * Math.min(1, rawDt * 5.5);
+        } else {
+          const sub = this.stageModes ? this.stageModes.openSubMode : 'ground';
+          const lookX = this.player.facing * (sub === 'sky' ? 180 : 120);
+          const lookY = sub === 'ground'
+            ? (this.player.vy > 320 ? 120 : -32)
+            : (this.player.vy * 0.24);
+          const targetX = clamp(this.player.x + this.player.w / 2 + lookX - VW * 0.5, 0, Math.max(0, stageW - VW));
+          const targetY = clamp(this.player.y + this.player.h / 2 + lookY - VH * 0.54, 0, Math.max(0, stageH - VH));
+          this.camX += (targetX - this.camX) * Math.min(1, rawDt * 5.2);
+          this.camY += (targetY - this.camY) * Math.min(1, rawDt * (this.player.vy > 480 ? 7.5 : 5.2));
+        }
+        this._updateOpenWorldExploration(dt);
+      } else if (this.stage.scrollMode === 'vertical' || this.stage.scrollMode === 'descent') {
         const stageW = this.stage.width * TILE_SIZE;
         const stageH = this.stage.height * TILE_SIZE;
         if (this.bossActive) {
@@ -2644,9 +3204,10 @@
       if (p.specialCooldown > 0) p.specialCooldown -= dt;
       if (p.dropThroughTimer > 0) p.dropThroughTimer -= dt;
 
-      // Wyvern Shooter Mode bypasses ground physics (8-way flight + rapid fire handled in stageModes!)
-      if (this.stageModes && this.stageModes.mode === 'wyvern_shooter') {
-        this.vfx.updateCape(p.x + p.w / 2, p.y + p.h, 1, 340, dt);
+      // Wyvern Shooter Mode & Open-World Sky/Water Modes bypass ground physics (handled in stageModes!)
+      if (this.stageModes && (this.stageModes.mode === 'wyvern_shooter' || (this.stageModes.mode === 'open_world' && this.stageModes.openSubMode !== 'ground'))) {
+        if (this.stage.scrollMode === 'open') this._updateOpenWorldInteractions();
+        this.vfx.updateCape(p.x + p.w / 2, p.y + p.h, p.facing || 1, this.stageModes.isWyvernActive() ? 340 : p.vx, dt);
         return;
       }
 
@@ -3070,9 +3631,7 @@
           const bty = Math.floor((slamY + 8) / TILE_SIZE);
           for (let dx = -1; dx <= 1; dx++) {
             if (this._tileAt(btx + dx, bty) === 3) {
-              this.grid[bty][btx + dx] = 0;
-              this.audio.play('block', 0.72);
-              this._spawnParticles((btx + dx) * TILE_SIZE + 32, bty * TILE_SIZE + 32, '#f59e0b', 14, 260);
+              this._shatterBrick(btx + dx, bty);
             }
           }
         }
@@ -3095,8 +3654,10 @@
       }
       this.vfx.updateCape(p.x + p.w / 2, p.y + p.h, p.facing, p.vx, dt);
 
-      // Bottom/Ceiling Pit Recovery (Smart safe-platform rescue for Sky Platformer & Gravity Flip!)
-      if (p.y > this.stage.height * TILE_SIZE + 90 || (gDir < 0 && p.y < -120)) {
+      // Bottom/Ceiling Pit Recovery (Open World clamps cleanly without pit death!)
+      if (this.stage.scrollMode === 'open') {
+        p.y = clamp(p.y, 8, this.stage.height * TILE_SIZE - p.h - 8);
+      } else if (p.y > this.stage.height * TILE_SIZE + 90 || (gDir < 0 && p.y < -120)) {
         const pitDmg = (this.stageModes && (this.stageModes.mode === 'sky_platformer' || this.stageModes.mode === 'gravity_flip_puzzle')) ? 1 : 2;
         this._hurtPlayer(pitDmg, true);
         if (this.state === 'playing') {
@@ -3205,10 +3766,7 @@
           for (let tx = tx0; tx <= tx1; tx++) {
             const tile = this._tileAt(tx, ty);
             if (tile === 3) {
-              this.grid[ty][tx] = 0;
-              this.rpg.score += 50;
-              this.audio.play('block', 0.72);
-              this._spawnParticles(tx * TILE_SIZE + 32, ty * TILE_SIZE + 32, '#f59e0b', 14, 280);
+              this._shatterBrick(tx, ty);
             } else if ((tile === 4 || tile === 5) && (p.activeSkill === 'uppercut' || p.activeSkill === 'ascension')) {
               this._hitBlockFromBelow(tx, ty, isGiant);
             }
@@ -3267,6 +3825,10 @@
         }
       }
 
+      if (this.stage.scrollMode === 'open') {
+        this._updateOpenWorldInteractions();
+      }
+
       for (const c of this.chests) {
         if (c.opened) continue;
         const cbox = { x: c.x - c.w / 2, y: c.y - c.h, w: c.w, h: c.h };
@@ -3276,6 +3838,13 @@
           this._spawnCoinBurst(c.x, c.y - 26, c.gold);
           this.vfx.spawnPopup(c.x, c.y - 52, `보물상자! +${c.gold}G`, '#ffd95a', 'crit');
           this._spawnParticles(c.x, c.y - 20, '#ffd95a', 20, 240);
+          if (this.stage.scrollMode === 'open') {
+            if (c.secretIdx !== undefined && this.openSecrets[c.secretIdx]) {
+              if (!this.openSecrets[c.secretIdx].found) this._discoverOpenSecret(this.openSecrets[c.secretIdx]);
+              this.openSecrets[c.secretIdx].opened = true;
+            }
+            this._saveOpenWorldSnapshot();
+          }
         }
       }
 
@@ -4356,8 +4925,14 @@
             this.audio.play('boss_roar', 0.55);
           }
         } else {
-          const targetX = this.stage.bossArenaMinX + 6 * TILE_SIZE + Math.sin(this.time * (b.phase >= 2 ? 1.65 : 1.15)) * 5.2 * TILE_SIZE;
-          const targetY = 2.4 * TILE_SIZE + Math.sin(this.time * 2.3) * 1.1 * TILE_SIZE;
+          const midX = this.stage.scrollMode === 'open'
+            ? ((this.stage.bossArenaMinX + this.stage.bossArenaMaxX) * 0.5 - b.w * 0.5)
+            : (this.stage.bossArenaMinX + 6 * TILE_SIZE);
+          const midY = this.stage.scrollMode === 'open' && this.stage.bossArenaMinY != null
+            ? ((this.stage.bossArenaMinY + this.stage.bossArenaMaxY) * 0.45 - b.h * 0.5)
+            : (2.4 * TILE_SIZE);
+          const targetX = midX + Math.sin(this.time * (b.phase >= 2 ? 1.65 : 1.15)) * 4.5 * TILE_SIZE;
+          const targetY = midY + Math.sin(this.time * 2.3) * 1.1 * TILE_SIZE;
           b.x += (targetX - b.x) * Math.min(1, dt * 3.5);
           b.y += (targetY - b.y) * Math.min(1, dt * 3.5);
         }
@@ -5115,7 +5690,23 @@
         const wrap = document.getElementById('stage-wrap');
         if (wrap) wrap.classList.remove('boss-active');
 
-        if (this.stage.id === 36) {
+        if (this.stage.scrollMode === 'open') {
+          // Open-World Boss Defeat -> Unlock Exit Portal (🚪) & Continue Free Exploration!
+          this.bossActive = false;
+          const petId = this.stage.rewardPet;
+          if (petId && !this.rpg.pets.includes(petId)) {
+            this.rpg.pets.push(petId);
+            this._initMiniPets();
+          }
+          this.audio.playPurifyJingle(petId);
+          this._saveOpenWorldSnapshot(false);
+          this._showBanner(`🏆 ${b.name} 격파! 출구 봉인 해제!`, '지도에 표시된 출구(🚪)로 이동하거나 남은 보물·히든을 계속 탐색하세요!', 4.5);
+          setTimeout(() => {
+            if (this.state === 'playing' && this.stage && this.stage.scrollMode === 'open') {
+              this.audio.startBgm(this.stage.bgm);
+            }
+          }, 1600);
+        } else if (this.stage.id === 36) {
           // Final World 6-6 (Astral Eclipse) -> Record stars + True Ending Cutscene!
           if (this.worldProgress) {
             this.worldProgress.recordStageClear(this.stage, {
@@ -5230,11 +5821,25 @@
         pr.x += pr.vx * dt;
         pr.y += pr.vy * dt;
 
+        if (pr.breaksBrick) {
+          const btx = Math.floor((pr.x + pr.w / 2) / TILE_SIZE);
+          const bty = Math.floor((pr.y + pr.h / 2) / TILE_SIZE);
+          const bt = this._tileAt(btx, bty);
+          if (bt === 3) {
+            this._shatterBrick(btx, bty);
+            if (!pr.pierce) pr.life = 0;
+          } else if (this._isSolid(bt)) {
+            pr.life = 0;
+            this._spawnParticles(pr.x + pr.w / 2, pr.y + pr.h / 2, '#ffd86b', 6, 120);
+          }
+        }
+
         if (pr.kind === 'fireball') {
           if (!pr.trail) pr.trail = [];
           pr.trail.unshift({ x: pr.x + pr.w / 2, y: pr.y + pr.h / 2 });
           if (pr.trail.length > 8) pr.trail.pop();
-          if (!(this.stageModes && this.stageModes.mode === 'wyvern_shooter')) {
+          const noGravProj = this.stageModes && (this.stageModes.isWyvernActive() || this.stageModes.isWaterActive());
+          if (!noGravProj) {
             pr.vy += 1100 * dt;
           }
           const ty = Math.floor((pr.y + pr.h) / TILE_SIZE);
@@ -5376,6 +5981,44 @@
     }
 
     _completeStage() {
+      if (this.stage && this.stage.scrollMode === 'open') {
+        this.state = 'stage_clear';
+        this.audio.stopBgm(true);
+        this.audio.play('victory', 0.85);
+        this._saveOpenWorldSnapshot(true);
+        const ow = this.stage.openWorld;
+        const pct = Math.round((this.openExploredCount / Math.max(1, ow.fogW * ow.fogH)) * 100);
+        const chOpen = this.chests.filter(c => c.opened).length;
+        const secFound = this.openSecrets.filter(s => s.found).length;
+        const combatScore = Math.max(0, this.rpg.score - (this._stageStartScore || 0));
+        const clearBonus = 1500;
+        const exploreBonus = pct * 20 + secFound * 350 + chOpen * 80;
+        const totalScore = combatScore + clearBonus + exploreBonus;
+        this.rpg.score += clearBonus + exploreBonus;
+        this.rpg.gold += 80;
+        const fm = window.NOPANG_OPENWORLD ? window.NOPANG_OPENWORLD.FORMAT_META[ow.format] : { short: '', label: '오픈월드' };
+        const rank = (pct >= 65 && secFound >= 2) ? 'S' : (pct >= 40 ? 'A' : 'B');
+        const rankColor = rank === 'S' ? '#ffe066' : (rank === 'A' ? '#7ef2ff' : '#d8b4fe');
+        document.getElementById('clear-title').textContent = `🌍 ${this.stage.name} 정화 완료!`;
+        document.getElementById('clear-stats').innerHTML = `
+          <div class="clear-rank-row">
+            <span class="clear-rank-pill" style="color:${rankColor}; border-color:${rankColor};">${rank} 등급</span>
+            <span class="clear-big-stars" style="font-size:16px; color:${rankColor};">${fm.short} ${fm.label}</span>
+          </div>
+          <div class="clear-score-grid">
+            <div class="cs-row"><span>지도 탐험률</span><b>${pct}%</b></div>
+            <div class="cs-row"><span>보물상자 · 히든 지점</span><b>💰 ${chOpen}/${this.chests.length} · ❓ ${secFound}/${this.openSecrets.length}</b></div>
+            <div class="cs-row"><span>전투 · 탐험 보너스</span><b>+${(combatScore + clearBonus + exploreBonus).toLocaleString()} 점</b></div>
+            <div class="cs-row clear-total-row"><span>이번 월드 달성 점수</span><b>${totalScore.toLocaleString()} 점</b></div>
+          </div>
+          <div style="font-size:12.5px; color:#ffd86b; margin:6px 0;">${this.stage.clearQuote}</div>
+        `;
+        const clrCvs = document.getElementById('clear-worldmap-canvas');
+        if (clrCvs) { clrCvs.width = 520; clrCvs.height = 175; this._renderOpenWorldFullMap(clrCvs); }
+        document.getElementById('overlay-stage-clear').classList.remove('hidden');
+        return;
+      }
+
       this.rpg.stagesCleared[this.stageIdx] = true;
       this.state = 'stage_clear';
       this.audio.stopBgm(true);
@@ -5466,6 +6109,14 @@
     }
 
     nextStage() {
+      if (this.activeOpenWorldId != null) {
+        if (this.activeOpenWorldId < 6) {
+          this.launchOpenWorld(this.activeOpenWorldId + 1);
+        } else {
+          this._launchTrueEndingCutscene();
+        }
+        return;
+      }
       if (this.stageIdx + 1 < STAGES.length) {
         const nextSt = STAGES[this.stageIdx + 1];
         if (this.worldProgress && !this.worldProgress.isStageUnlocked(nextSt)) {
@@ -5529,18 +6180,25 @@
       document.getElementById('overlay-gameover').classList.remove('hidden');
     }
 
-    retryStage() { this.loadStage(this.stageIdx, false); }
-    retryFromCheckpoint() { this.loadStage(this.stageIdx, true); }
+    retryStage() {
+      if (this.activeOpenWorldId != null) { this.launchOpenWorld(this.activeOpenWorldId); return; }
+      this.loadStage(this.stageIdx, false);
+    }
+    retryFromCheckpoint() {
+      if (this.activeOpenWorldId != null) { this.loadStage(-1, true, this.stage); return; }
+      this.loadStage(this.stageIdx, true);
+    }
 
     returnToTitle() {
       if (this._bossClearTimer) {
         clearTimeout(this._bossClearTimer);
         this._bossClearTimer = null;
       }
+      this.activeOpenWorldId = null;
       this.state = 'title';
       this._hideAllOverlays();
       const wrap = document.getElementById('stage-wrap');
-      if (wrap) { wrap.classList.remove('boss-active'); wrap.classList.remove('vertical-stage'); }
+      if (wrap) { wrap.classList.remove('boss-active'); wrap.classList.remove('vertical-stage'); wrap.classList.remove('open-stage'); }
       document.getElementById('overlay-title').classList.remove('hidden');
       this._updateTitleContinueHint();
       this.audio.startBgm('title', 0.8);
@@ -5579,9 +6237,19 @@
       setTxt('hud-gold', `${this.rpg.gold} G`);
       setTxt('hud-magic', `${this.rpg.magicType === 'thunder' ? '⚡' : '🔥'} x${this.rpg.magicCount}`);
       setTxt('hud-stage', `${this.stage.code}: ${this.stage.name}`);
-      setTxt('hud-timer', `⏳ ${Math.max(0, Math.ceil(this.stageTimeLeft))}`);
-      setTxt('hud-seed', this.rpg.wonderSeeds[this.stageIdx] ? '🌟 SEED' : '☆ SEED');
-      setTxt('hud-star', this.rpg.starShards[this.stageIdx] ? '✦ STAR' : '✧ STAR');
+      if (this.stage.scrollMode === 'open' && this.stage.openWorld) {
+        const ow = this.stage.openWorld;
+        const pct = Math.round((this.openExploredCount / Math.max(1, ow.fogW * ow.fogH)) * 100);
+        const chOpen = this.chests.filter(c => c.opened).length;
+        const secFound = this.openSecrets.filter(s => s.found).length;
+        setTxt('hud-seed', `💰 ${chOpen}/${this.chests.length}`);
+        setTxt('hud-star', `❓ ${secFound}/${this.openSecrets.length}`);
+        setTxt('hud-timer', `🧭 ${pct}%`);
+      } else {
+        setTxt('hud-timer', `⏳ ${Math.max(0, Math.ceil(this.stageTimeLeft))}`);
+        setTxt('hud-seed', this.rpg.wonderSeeds[this.stageIdx] ? '🌟 SEED' : '☆ SEED');
+        setTxt('hud-star', this.rpg.starShards[this.stageIdx] ? '✦ STAR' : '✧ STAR');
+      }
 
       // Mini-Pet HUD Rack (all 7 purified pets supported!)
       const petHud = document.getElementById('pet-hud');
@@ -5606,7 +6274,14 @@
         if (this.state === 'playing' && this.stage) {
           const eq = this.overworld ? this.overworld.getEquippedBadge() : null;
           const runeTxt = eq ? `${eq.icon} ${eq.name}` : '';
-          const mechTxt = this.stage.mechanicHint ? `${this.stage.code} · ${this.stage.mechanicHint}` : '';
+          let mechTxt = this.stage.mechanicHint ? `${this.stage.code} · ${this.stage.mechanicHint}` : '';
+          if (this.stage.scrollMode === 'open' && this.stage.openWorld && window.NOPANG_OPENWORLD) {
+            const sub = this.stageModes ? this.stageModes.openSubMode : 'ground';
+            const mMeta = window.NOPANG_OPENWORLD.MODE_META[sub];
+            const fm = window.NOPANG_OPENWORLD.FORMAT_META[this.stage.openWorld.format];
+            const layerName = (this.stage.openWorld.layers && this.stage.openWorld.layers[sub]) ? this.stage.openWorld.layers[sub][0] : '';
+            mechTxt = `${mMeta.icon} ${mMeta.label} (${layerName})  |  [${fm.short} ${fm.label}]`;
+          }
           const combined = [runeTxt, mechTxt].filter(Boolean).join('  |  ');
           if (combined) {
             mechHud.classList.remove('hidden');
@@ -5736,9 +6411,12 @@
         ctx.translate(dx, dy);
       }
 
-      // Z0~Z6 Multi-Layer Interactive Parallax Background (fallback: legacy single-image BG)
+      // Z0~Z6 Multi-Layer Interactive Parallax Background (Open World uses 3-Format Vertical Layered BG!)
       let parallaxOn = false;
-      if (this.parallax && this.parallax.L) {
+      if (this.stage.scrollMode === 'open' && this.stage.openWorld) {
+        this._renderOpenWorldBackground(ctx);
+        parallaxOn = true;
+      } else if (this.parallax && this.parallax.L) {
         try { parallaxOn = this.parallax.renderBack(ctx, this); }
         catch (e) { console.warn('parallax disabled', e); this.parallax.L = null; parallaxOn = false; }
       }
@@ -5830,7 +6508,7 @@
 
       this._renderTiles(ctx);
       if (this.stageModes) this.stageModes.renderWorldOverlay(ctx, this.time);
-      if (parallaxOn) { try { this.parallax.renderWorld(ctx, this); } catch (_) {} }
+      if (parallaxOn && this.stage.scrollMode !== 'open') { try { this.parallax.renderWorld(ctx, this); } catch (_) {} }
       this._renderPropsAndCheckpoint(ctx);
       this._renderCollectibles(ctx);
       this._renderPendulums(ctx);
@@ -5845,7 +6523,8 @@
 
       ctx.restore();
 
-      if (parallaxOn) { try { this.parallax.renderFront(ctx, this); } catch (_) {} }
+      if (parallaxOn && this.stage.scrollMode !== 'open') { try { this.parallax.renderFront(ctx, this); } catch (_) {} }
+      if (this.stage.scrollMode === 'open') this._renderOpenWorldScreenOverlays(ctx);
       if (this.boss && this.boss.alive) this.vfx.renderBossArenaAtmosphere(ctx, this.boss, this.time);
 
       this.vfx.renderForegroundAndScreenFX(
@@ -5879,6 +6558,146 @@
       ctx.restore();
     }
 
+    _renderOpenWorldBackground(ctx) {
+      const ow = this.stage.openWorld;
+      const p = ow.pal;
+      const camX = Math.round(this.camX);
+      const camY = Math.round(this.camY);
+      const totalH = this.stage.height * TILE_SIZE;
+
+      const grd = ctx.createLinearGradient(0, -camY, 0, totalH - camY);
+      grd.addColorStop(0, p.skyTop);
+      grd.addColorStop(ow.hasSky ? ow.skyLineTile / this.stage.height : 0.28, p.skyBot);
+      grd.addColorStop(Math.min(0.85, (ow.skyLineTile + 10) / this.stage.height), p.mid);
+      if (ow.hasWater) grd.addColorStop(ow.cavernTile / this.stage.height, p.mid);
+      grd.addColorStop(1, p.deep);
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, 0, VW, VH);
+
+      const cache = this._openBgCache;
+      if (!cache) return;
+      const skyLim = (ow.hasSky ? ow.skyLineTile : 24) * TILE_SIZE;
+
+      if (ow.stars && camY < skyLim) {
+        for (const s of cache.stars) {
+          const x = s.x - camX * 0.25;
+          const y = s.y - camY * 0.5;
+          if (x < -6 || x > VW + 6 || y < -6 || y > VH) continue;
+          ctx.fillStyle = `rgba(255,255,255,${0.4 + Math.sin(this.time * 2 + s.ph) * 0.3})`;
+          ctx.fillRect(x, y, s.rad, s.rad);
+        }
+      }
+      if (camY < skyLim + 240) {
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        for (const c of cache.clouds) {
+          const x = c.x - camX * 0.5;
+          const y = c.y - camY * 0.7;
+          if (x < -c.w || x > VW + c.w) continue;
+          ctx.beginPath();
+          ctx.ellipse(x, y, c.w * 0.5, c.w * 0.14, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const silAnchor = ow.format === 'ground_water' ? 24 : (ow.format === 'ground_sky' ? 43 : 30);
+      const silBase = silAnchor * TILE_SIZE - camY + (camY - (silAnchor - 10) * TILE_SIZE) * 0.35;
+      if (silBase > -60 && silBase - 320 < VH) {
+        ctx.fillStyle = p.sil;
+        for (const s of cache.sils) {
+          const x = s.x - camX * 0.4;
+          if (x < -240 || x > VW + 60) continue;
+          ctx.beginPath();
+          if (ow.sil === 'castle') {
+            ctx.rect(x, silBase - s.h, s.w * 0.52, s.h);
+            ctx.moveTo(x + s.w * 0.52, silBase - s.h * 0.6);
+            ctx.lineTo(x + s.w * 0.76, silBase - s.h * 1.05);
+            ctx.lineTo(x + s.w, silBase - s.h * 0.6);
+            ctx.lineTo(x + s.w, silBase);
+          } else if (ow.sil === 'pyramids' || ow.sil === 'peaks') {
+            const k = ow.sil === 'pyramids' ? 1.0 : 0.65;
+            ctx.moveTo(x, silBase);
+            ctx.lineTo(x + s.w * k, silBase - s.h * (ow.sil === 'pyramids' ? 0.72 : 1.0));
+            ctx.lineTo(x + s.w * k * 2, silBase);
+          } else if (ow.sil === 'pines') {
+            for (let i = 0; i < 3; i++) {
+              ctx.moveTo(x - s.w * 0.25 + i * 10, silBase - s.h * i * 0.3);
+              ctx.lineTo(x + s.w * 0.25, silBase - s.h * (0.45 + i * 0.3));
+              ctx.lineTo(x + s.w * 0.75 - i * 10, silBase - s.h * i * 0.3);
+            }
+          } else if (ow.sil === 'gears') {
+            ctx.arc(x + s.w * 0.5, silBase - s.h * 0.5, s.w * 0.45, 0, Math.PI * 2);
+            ctx.rect(x + s.w * 0.4, silBase - s.h * 0.5, s.w * 0.2, s.h * 0.5);
+          } else {
+            ctx.moveTo(x, silBase);
+            ctx.lineTo(x + s.w * 0.18, silBase - s.h * 1.15);
+            ctx.lineTo(x + s.w * 0.36, silBase);
+          }
+          ctx.fill();
+        }
+        ctx.fillRect(0, silBase, VW, Math.max(0, VH - silBase));
+      }
+    }
+
+    _renderOpenWorldScreenOverlays(ctx) {
+      const sub = this.stageModes ? this.stageModes.openSubMode : 'ground';
+      if (sub === 'water') {
+        ctx.fillStyle = 'rgba(30, 110, 220, 0.13)';
+        ctx.fillRect(0, 0, VW, VH);
+      } else if (sub === 'sky') {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 8; i++) {
+          const y = (i * 86 + this.time * 45) % VH;
+          const x = VW - ((this.time * 920 + i * 211) % (VW + 220));
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 96, y); ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Off-Screen Boss & Exit Compass Arrows (only when not currently fighting Boss)
+      if (!this.bossActive && this.state === 'playing') {
+        const targets = [];
+        if (this.stage.bossSpawn && !this.bossDefeated) {
+          targets.push({ x: this.stage.bossSpawn.x, y: this.stage.bossSpawn.y - 60, icon: '💀', col: '#ff4d6d', lbl: '보스' });
+        }
+        if (this.stage.exitPoint) {
+          targets.push({
+            x: this.stage.exitPoint.x, y: this.stage.exitPoint.y - 50,
+            icon: '🚪', col: this.bossDefeated ? '#7ef2ff' : '#fca5a5',
+            lbl: this.bossDefeated ? '출구' : '출구🔒'
+          });
+        }
+        for (const t of targets) {
+          const sx = t.x - this.camX;
+          const sy = t.y - this.camY;
+          if (sx > 24 && sx < VW - 24 && sy > 24 && sy < VH - 24) continue;
+          const cx = VW * 0.5, cy = VH * 0.5;
+          const ang = Math.atan2(sy - cy, sx - cx);
+          const ex = clamp(sx, 54, VW - 54);
+          const ey = clamp(sy, 152, VH - 68);
+          const screens = (Math.hypot(sx - cx, sy - cy) / VW).toFixed(1);
+          ctx.save();
+          ctx.translate(ex, ey);
+          ctx.fillStyle = 'rgba(10, 6, 18, 0.80)';
+          ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = t.col; ctx.lineWidth = 2.2; ctx.stroke();
+          ctx.save();
+          ctx.rotate(ang);
+          ctx.fillStyle = t.col;
+          ctx.beginPath(); ctx.moveTo(35, 0); ctx.lineTo(25, -8); ctx.lineTo(25, 8); ctx.closePath(); ctx.fill();
+          ctx.restore();
+          ctx.font = '20px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(t.icon, 0, 0);
+          ctx.font = 'bold 11px "Malgun Gothic", sans-serif';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(`${t.lbl} ${screens}화면`, 0, 35);
+          ctx.restore();
+        }
+      }
+    }
+
     _renderEmbers(ctx) {
       for (const em of this.embers) {
         ctx.fillStyle = em.hue;
@@ -5908,7 +6727,17 @@
 
           if (t === 1) ctx.drawImage(this.images.tile_ground_top, x, y, TILE_SIZE, TILE_SIZE);
           else if (t === 2) ctx.drawImage(this.images.tile_ground_fill, x, y, TILE_SIZE, TILE_SIZE);
-          else if (t === 3) ctx.drawImage(this.images.tile_brick, x, y, TILE_SIZE, TILE_SIZE);
+          else if (t === 3) {
+            ctx.drawImage(this.images.tile_brick, x, y, TILE_SIZE, TILE_SIZE);
+            if (this.stage.scrollMode === 'open') {
+              ctx.strokeStyle = 'rgba(255, 240, 200, 0.30)';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(x + 12, y + 8); ctx.lineTo(x + 28, y + 28); ctx.lineTo(x + 20, y + 48);
+              ctx.moveTo(x + 28, y + 28); ctx.lineTo(x + 50, y + 36);
+              ctx.stroke();
+            }
+          }
           else if (t === 4 || t === 5) {
             ctx.drawImage(this.images.tile_question, x, y, TILE_SIZE, TILE_SIZE);
             const gAlpha = 0.14 + 0.12 * Math.sin(this.time * 5 + tx);
@@ -5923,6 +6752,16 @@
           else if (t === 9) this.art.renderUpdraftTile(ctx, x, y, TILE_SIZE, this.time, false);
           else if (t === 10) this.art.renderBellPadTile(ctx, x, y, TILE_SIZE, this.time, this.bellPadTimers.get(`${tx},${ty}`) || 0);
           else if (t === 11) this.art.renderCrumbleTile(ctx, x, y, TILE_SIZE, this.crumbleStates.get(`${tx},${ty}`), this.time);
+          else if (t === 12) {
+            const owPal = (this.stage.openWorld && this.stage.openWorld.pal) ? this.stage.openWorld.pal : null;
+            ctx.fillStyle = owPal ? owPal.water : 'rgba(56, 165, 240, 0.46)';
+            ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+            if (this._tileAt(tx, ty - 1) === 0) {
+              ctx.fillStyle = owPal ? owPal.waterEdge : 'rgba(186, 238, 255, 0.68)';
+              const waveY = y + 4 + Math.sin(this.time * 3.6 + tx * 0.7) * 3;
+              ctx.fillRect(x, waveY, TILE_SIZE, 4);
+            }
+          }
         }
       }
 
@@ -6017,6 +6856,53 @@
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText('⚔ 정화 관문', gx, gy - 165);
         ctx.restore();
+      }
+
+      // Open-World Multi-Checkpoints & 2-Axis Exit Portal (🚪)
+      if (this.stage.scrollMode === 'open') {
+        for (const cp of this.openCheckpoints) {
+          ctx.save();
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(cp.x - 3, cp.y - 84, 6, 84);
+          ctx.fillStyle = cp.active ? '#38f5ff' : '#64748b';
+          ctx.beginPath();
+          ctx.moveTo(cp.x + 3, cp.y - 82);
+          ctx.lineTo(cp.x + 52, cp.y - 66);
+          ctx.lineTo(cp.x + 3, cp.y - 50);
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = cp.active ? '#e0f2fe' : '#94a3b8';
+          ctx.font = 'bold 11px "Malgun Gothic", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(cp.active ? `🚩 ${cp.label} (ON)` : `🚩 ${cp.label}`, cp.x + 12, cp.y - 92);
+          ctx.restore();
+        }
+        if (this.stage.exitPoint) {
+          const ep = this.stage.exitPoint;
+          const open = !this.stage.hasBoss || this.bossDefeated;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const beamG = ctx.createLinearGradient(ep.x, ep.y - 260, ep.x, ep.y);
+          beamG.addColorStop(0, open ? 'rgba(126, 242, 255, 0)' : 'rgba(244, 63, 94, 0)');
+          beamG.addColorStop(1, open ? 'rgba(126, 242, 255, 0.65)' : 'rgba(244, 63, 94, 0.35)');
+          ctx.fillStyle = beamG;
+          ctx.fillRect(ep.x - 32, ep.y - 260, 64, 260);
+          ctx.strokeStyle = open ? '#7ef2ff' : '#fb7185';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.ellipse(ep.x, ep.y - 68, 34 + Math.sin(this.time * 5) * 4, 58, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+          ctx.save();
+          ctx.fillStyle = 'rgba(14, 9, 22, 0.90)';
+          ctx.strokeStyle = open ? '#7ef2ff' : '#fb7185';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.roundRect(ep.x - 74, ep.y - 162, 148, 28, 8); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = open ? '#c7f9ff' : '#fecdd3';
+          ctx.font = '900 12.5px "Malgun Gothic", sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(open ? '🚪 출구 (개방됨!)' : '🔒 출구 (보스 처치 필요)', ep.x, ep.y - 148);
+          ctx.restore();
+        }
       }
 
       // Stage 3 Checkpoint Banner
@@ -6269,11 +7155,12 @@
     _renderPlayer(ctx) {
       const p = this.player;
       const isGiant = this.wonderActive && this.stage.wonderType === 'berserk_giant';
-      const isWyvern = this.stageModes && this.stageModes.mode === 'wyvern_shooter';
+      const isWyvern = this.stageModes && this.stageModes.isWyvernActive();
+      const isSwimming = this.stageModes && this.stageModes.isWaterActive();
       const isInverted = this.stageModes && this.stageModes.gravityDir < 0;
       const floorY = this._findFloorYBelow(p.x + p.w / 2, p.y + p.h);
 
-      if (!isWyvern && !isInverted) {
+      if (!isWyvern && !isSwimming && !isInverted) {
         this.vfx.renderContactShadow(ctx, p.x + p.w / 2, p.y + p.h, floorY, p.w * (isGiant ? 1.8 : 1.25));
       }
       if (isWyvern) {
@@ -6291,6 +7178,7 @@
         ctx.scale(1, -1);
       } else {
         ctx.translate(cx, by);
+        if (isSwimming) ctx.rotate((p.facing || 1) * (Math.sin(this.time * 4.5) * 0.08 + (Math.abs(p.vx) > 50 ? 0.24 : 0)));
       }
 
       if (isGiant || this.frenzyTimer > 0 || p.parryBuffTimer > 0 || this.dawnBladeTimer > 0) {

@@ -157,6 +157,13 @@
       right: 12px; top: 148px; bottom: 176px; width: 52px; height: auto;
       padding: 4px 3px; flex-direction: column;
     }
+    #minimap-hud[data-dir="o"] {
+      right: 12px; top: 68px; width: 222px; height: 120px;
+      padding: 3px; border-color: #7ef2ff;
+    }
+    #stage-wrap.open-stage:not(.boss-active) #combo-hud {
+      right: 244px;
+    }
     #minimap-canvas { display: block; width: 100%; height: 100%; }
     #minimap-pct {
       position: absolute; bottom: 2px; right: 5px;
@@ -748,11 +755,15 @@
       #minimap-hud[data-dir="v"] {
         right: 6px; top: 50px; bottom: 114px; width: 38px; height: auto; padding: 3px 2px;
       }
+      #minimap-hud[data-dir="o"] {
+        right: 6px; top: 50px; width: 142px; height: 76px; padding: 2px;
+      }
       #stage-wrap.boss-active #minimap-hud { display: none !important; }
 
-      /* Combo shifts left ONLY when vertical minimap is visible */
+      /* Combo shifts left ONLY when vertical or open-world minimap is visible */
       #combo-hud { top: 50px; right: 12px; padding: 3px 8px 4px 10px; }
       #stage-wrap.vertical-stage:not(.boss-active) #combo-hud { right: 50px; }
+      #stage-wrap.open-stage:not(.boss-active) #combo-hud { right: 156px; }
       #combo-count { font-size: 22px; }
 
       /* Raised Ergonomic Phone Touch Controls (4-Way Cross D-Pad + Action Arc) */
@@ -781,6 +792,37 @@
       font-size: 11px; font-weight: 800; vertical-align: middle;
     }
     .ow-mode-pill.sm { font-size: 10px; padding: 1px 6px; margin-left: 4px; }
+    .ow-openworld-card {
+      background: linear-gradient(135deg, rgba(16, 28, 46, 0.94), rgba(28, 16, 48, 0.94));
+      border: 1.5px solid #5ceeff;
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin: 6px 0 8px;
+      box-shadow: 0 4px 16px rgba(56, 189, 248, 0.18);
+    }
+    .ow-openworld-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+    }
+    .ow-openworld-title { font-size: 13.5px; font-weight: 900; color: #e0f7ff; }
+    .ow-openworld-sub { font-size: 11.5px; color: #cbd5e1; margin: 4px 0 7px; line-height: 1.4; }
+    .ow-openworld-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .ow-openworld-stats { font-size: 11.5px; color: #ffe58f; font-weight: 700; }
+    .ow-openworld-btn {
+      background: linear-gradient(180deg, #38bdf8, #0284c7);
+      color: #06131f; border: 1.5px solid #bae6fd; border-radius: 8px;
+      padding: 6px 12px; font-size: 12px; font-weight: 900; cursor: pointer;
+    }
+    .ow-openworld-btn:active { transform: scale(0.96); }
+    .btn-openworld-cta {
+      background: linear-gradient(180deg, rgba(18, 42, 68, 0.94), rgba(12, 24, 46, 0.94));
+      color: #a5f3fc; border: 2px solid #5ceeff; border-radius: 12px;
+      padding: 8px 18px; font-size: 13.5px; font-weight: 900; cursor: pointer;
+      box-shadow: 0 4px 16px rgba(56, 189, 248, 0.35);
+      margin-top: 6px;
+    }
+    .btn-openworld-cta:active { transform: scale(0.97); }
   </style>
 </head>
 <body>
@@ -920,7 +962,7 @@
     <!-- TITLE SCREEN (v0.8.0 CLEAN HERO CTA · MAX 3 TOP UTILITY ITEMS · UNOBSTRUCTED CENTER ART) -->
     <div id="overlay-title" class="overlay">
       <div class="title-top-bar">
-        <button class="title-util-btn" id="app-version-badge" title="업데이트 확인" onclick="window.game && window.game.handleVersionBadgeTap()">v1.3.0</button>
+        <button class="title-util-btn" id="app-version-badge" title="업데이트 확인" onclick="window.game && window.game.handleVersionBadgeTap()">v1.4.0</button>
         <div class="title-top-right">
           <button class="title-util-btn" id="btn-replay-prologue" title="이야기 다시 보기" onclick="window.game && window.game.replayPrologue()">📖 <span data-i18n="titleScreen.replayPrologue">이야기</span></button>
           <button class="title-util-btn pulse-hint" id="btn-bgm-status" onclick="window.game && window.game.toggleTitleAudio()">🔇 소리</button>
@@ -939,6 +981,7 @@
 
       <div class="title-actions">
         <button class="btn-hero-cta" id="btn-start-game" onclick="window.game && window.game.startAdventure()" data-i18n="titleScreen.startAdventure">⚔ 모험 시작</button>
+        <button class="btn-openworld-cta" id="btn-openworld-quick" onclick="window.game && window.game.launchOpenWorld(1)">🌍 오픈월드 탐험 바로가기 (3형식 · 6세계)</button>
         <div class="title-continue-hint" id="title-continue-hint" data-i18n="titleScreen.firstHint">세라피나 공주를 구출할 6세계 대장정</div>
         <div class="controls-hint" data-i18n="titleScreen.controlsHint">이동(←→/AD) · 점프(Space) · 대검(X/J) · 가드(Shift) · 마법(C/K) · 시작(Enter)</div>
       </div>
@@ -1098,18 +1141,19 @@
     </div>
   </div>
 
-  <script src="src/i18n.js?v=1.3.0"></script>
-  <script src="src/audio.js?v=1.3.0"></script>
-  <script src="src/story_data.js?v=1.3.0"></script>
-  <script src="src/art_gothic.js?v=1.3.0"></script>
-  <script src="src/levels.js?v=1.3.0"></script>
-  <script src="src/worlds_expansion.js?v=1.3.0"></script>
-  <script src="src/stage_modes.js?v=1.3.0"></script>
-  <script src="src/vfx.js?v=1.3.0"></script>
-  <script src="src/parallax.js?v=1.3.0"></script>
-  <script src="src/cinematic.js?v=1.3.0"></script>
-  <script src="src/overworld.js?v=1.3.0"></script>
-  <script src="src/engine.js?v=1.3.0"></script>
-  <script src="src/updater.js?v=1.3.0"></script>
+  <script src="src/i18n.js?v=1.4.0"></script>
+  <script src="src/audio.js?v=1.4.0"></script>
+  <script src="src/story_data.js?v=1.4.0"></script>
+  <script src="src/art_gothic.js?v=1.4.0"></script>
+  <script src="src/levels.js?v=1.4.0"></script>
+  <script src="src/worlds_expansion.js?v=1.4.0"></script>
+  <script src="src/openworld_gen.js?v=1.4.0"></script>
+  <script src="src/stage_modes.js?v=1.4.0"></script>
+  <script src="src/vfx.js?v=1.4.0"></script>
+  <script src="src/parallax.js?v=1.4.0"></script>
+  <script src="src/cinematic.js?v=1.4.0"></script>
+  <script src="src/overworld.js?v=1.4.0"></script>
+  <script src="src/engine.js?v=1.4.0"></script>
+  <script src="src/updater.js?v=1.4.0"></script>
 </body>
 </html>

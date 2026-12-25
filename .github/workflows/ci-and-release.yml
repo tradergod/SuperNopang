@@ -35,6 +35,7 @@ jobs:
           node --check game/src/art_gothic.js
           node --check game/src/levels.js
           node --check game/src/worlds_expansion.js
+          node --check game/src/openworld_gen.js
           node --check game/src/stage_modes.js
           node --check game/src/vfx.js
           node --check game/src/parallax.js

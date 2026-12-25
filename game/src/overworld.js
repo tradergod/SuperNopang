@@ -523,6 +523,28 @@
       return false;
     }
 
+    _renderOpenWorldCard(worldId) {
+      if (!window.NOPANG_OPENWORLD) return '';
+      const spec = window.NOPANG_OPENWORLD.SPECS.find(s => s.worldId === worldId);
+      if (!spec) return '';
+      const fm = window.NOPANG_OPENWORLD.FORMAT_META[spec.format];
+      const rec = this.game.openWorldStore ? this.game.openWorldStore.getWorld(worldId) : { exploredPct: 0, chestsOpened: 0, chestsTotal: 15, secretsFound: 0, secretsTotal: 4, bossDefeated: false, cleared: false };
+      const tagNew = worldId === 3 ? ' <span class="ow-mode-pill sm" style="border-color:#fcd34d;color:#fcd34d;">NEW 대체 월드</span>' : '';
+      const statusTxt = rec.cleared ? '👑 정화 완료' : (rec.bossDefeated ? '🚪 출구 개방됨' : `🧭 탐험 ${rec.exploredPct || 0}%`);
+      return `
+        <div class="ow-openworld-card">
+          <div class="ow-openworld-top">
+            <span class="ow-openworld-title">🌍 ${spec.code} · ${spec.name}${tagNew}</span>
+            <span class="ow-mode-pill sm" style="border-color:${fm.color};color:${fm.color};">${fm.short} ${fm.label}</span>
+          </div>
+          <div class="ow-openworld-sub">${fm.desc}</div>
+          <div class="ow-openworld-foot">
+            <span class="ow-openworld-stats">${statusTxt} · 💰 ${rec.chestsOpened || 0}/${rec.chestsTotal || 15} · ❓ ${rec.secretsFound || 0}/${rec.secretsTotal || 4}</span>
+            <button type="button" class="ow-openworld-btn" onclick="window.game && window.game.launchOpenWorld(${worldId})">🌍 오픈월드 입장</button>
+          </div>
+        </div>`;
+    }
+
     _renderRuneBadgeSection() {
       const cards = RUNE_BADGES.map(b => {
         const active = b.id === this.equippedBadgeId;
@@ -625,6 +647,7 @@
           </div>
           <div class="ow-rec-header">${tr('overworld.easyFirstHeader')}</div>
           <div class="ow-recs">${recHtml}</div>
+          ${this._renderOpenWorldCard(w.id)}
         `;
         return;
       }
@@ -692,6 +715,7 @@
             <span class="ow-pill ${badgeClass}">${badgePrefix}★ ${wStars}/18 (${pct}%)</span>
           </div>
           <div class="ow-chip-row">${chips}</div>
+          ${this._renderOpenWorldCard(w.id)}
           ${lockBanner}
           <div class="ow-course-preview ${selStage.isFinalWorldBoss ? 'boss-card' : ''}">
             <div class="ow-cp-top">
@@ -745,6 +769,7 @@
           </div>
           <span class="ow-pill ${badgeClass}">${badgePrefix}★ ${wStars} / 18 (${pct}%)</span>
         </div>
+        ${this._renderOpenWorldCard(w.id)}
         <div class="ow-stage-grid">${cards}</div>
         <div class="ow-deploy-bar">
           <button class="btn-secondary" onclick="window.game.overworld.setMode('realm', ${w.id})">🧭 자유이동 맵 열기</button>

@@ -18,7 +18,8 @@
     abyss_descent:       { icon: '🪂', label: '하단 낙하·공격감속', color: '#c084fc' },
     vertical_spire:      { icon: '🗼', label: '수직 등반',         color: '#facc15' },
     autoscroll_chase:    { icon: '⚡', label: '고속 추격전',       color: '#ff5c72' },
-    gravity_flip_puzzle: { icon: '🌀', label: '중력 반전',         color: '#a78bfa' }
+    gravity_flip_puzzle: { icon: '🌀', label: '중력 반전',         color: '#a78bfa' },
+    open_world:          { icon: '🌍', label: '오픈월드 탐험',     color: '#7ef2ff' }
   };
 
   class NopangStageModeController {
@@ -29,6 +30,8 @@
 
     reset() {
       this.mode = 'classic_action';
+      this.openSubMode = 'ground'; // 'ground' | 'sky' | 'water' for scrollMode === 'open'
+      this.openBubbleTimer = 0;
       this.platforms = [];
       this.rings = [];
       this.gravityGates = [];
@@ -186,7 +189,9 @@
       }
 
       // 2. Mode-Specific World Mechanics
-      if (this.mode === 'wyvern_shooter') {
+      if (this.mode === 'open_world') {
+        this._updateOpenWorld(dt, rawDt);
+      } else if (this.mode === 'wyvern_shooter') {
         this._updateWyvernShooter(dt, rawDt);
       } else if (this.mode === 'autoscroll_chase') {
         this._updateAutoscrollChase(dt);
@@ -235,6 +240,286 @@
             p.x += pl.dx;
           }
         }
+      }
+    }
+
+    // === OPEN-WORLD POSITION-BASED 3-MODE AUTO-SWITCH CONTROLLER ===
+    isWyvernActive() {
+      return this.mode === 'wyvern_shooter' || (this.mode === 'open_world' && this.openSubMode === 'sky');
+    }
+
+    isWaterActive() {
+      return this.mode === 'open_world' && this.openSubMode === 'water';
+    }
+
+    _updateOpenWorld(dt) {
+      const g = this.game;
+      const p = g.player;
+      const st = g.stage;
+      const ow = st && st.openWorld;
+      if (!p || !ow) return;
+      const TS = window.NOPANG_DATA.TILE_SIZE;
+
+      const cx = p.x + p.w / 2;
+      const cy = p.y + p.h / 2;
+      const tx = Math.floor(cx / TS);
+      const ty = Math.floor(cy / TS);
+      const inWater = ow.hasWater && g._tileAt(tx, ty) === 12;
+
+      // Hysteresis-guarded mode transition strictly isolated to this world's format!
+      const prev = this.openSubMode;
+      let next = prev;
+      if (inWater) {
+        next = 'water';
+      } else if (prev === 'water') {
+        next = (ow.hasSky && cy < ow.skyLineY) ? 'sky' : 'ground';
+        if (p.vy < 0) p.vy = -580; // Crisp buoyant exit leap onto land!
+      } else if (ow.hasSky && prev === 'ground' && cy < ow.skyLineY - TS * 0.6) {
+        next = 'sky';
+      } else if (prev === 'sky' && (!ow.hasSky || cy > ow.skyLineY + TS * 0.6)) {
+        next = 'ground';
+      }
+
+      if (next !== prev) {
+        this.openSubMode = next;
+        const mMeta = window.NOPANG_OPENWORLD ? window.NOPANG_OPENWORLD.MODE_META[next] : { icon: '⚔', label: next, color: '#7ef2ff' };
+        const layerDesc = (ow.layers && ow.layers[next]) ? `${ow.layers[next][0]} — ${ow.layers[next][1]}` : '';
+        g._showBanner(`${mMeta.icon} ${mMeta.label} 모드 전환!`, layerDesc, 2.5);
+        g._spawnParticles(cx, cy, mMeta.color, 22, 290);
+        if (next === 'water') g._spawnParticles(cx, cy, '#bae6fd', 18, 180);
+        if (g.audio) g.audio.play('waypoint', 0.6);
+        if (next === 'sky' || next === 'water') {
+          if (p.isCrouching) {
+            p.y -= (p.standH - p.crouchH);
+            p.h = p.standH;
+            p.isCrouching = false;
+          }
+          p.onGround = false;
+          p.isGuarding = false;
+        }
+      }
+
+      if (this.openSubMode === 'sky') {
+        this._updateOpenWorldSky(dt);
+      } else if (this.openSubMode === 'water') {
+        this._updateOpenWorldWater(dt);
+      }
+      // Note: 'ground' sub-mode delegates directly to engine.js full classic action physics!
+    }
+
+    _updateOpenWorldSky(dt) {
+      const g = this.game;
+      const p = g.player;
+      const st = g.stage;
+      const TS = window.NOPANG_DATA.TILE_SIZE;
+      const activeRune = g.overworld ? g.overworld.equippedBadgeId : 'wind';
+
+      const spd = activeRune === 'wind' ? 450 : 390;
+      let mx = 0, my = 0;
+      if (g.keys.left) mx -= 1;
+      if (g.keys.right) mx += 1;
+      if (g.keys.up || g.keys.jump) my -= 1;
+      if (g.keys.down) my += 1;
+      if (mx !== 0 && my !== 0) { mx *= 0.707; my *= 0.707; }
+      if (mx !== 0) p.facing = mx > 0 ? 1 : -1;
+
+      p.vx += (mx * spd - p.vx) * Math.min(1, dt * 10);
+      p.vy += (my * spd - p.vy) * Math.min(1, dt * 10);
+      p.onGround = false;
+
+      const minX = g.bossActive ? st.bossArenaMinX + 8 : 8;
+      const maxX = g.bossActive ? st.bossArenaMaxX - p.w - 8 : st.width * TS - p.w - 8;
+      const minY = g.bossActive && st.bossArenaMinY != null ? st.bossArenaMinY + 8 : 24;
+      const maxY = g.bossActive && st.bossArenaMaxY != null ? st.bossArenaMaxY - p.h - 8 : st.height * TS - p.h - 8;
+
+      p.x = Math.max(minX, Math.min(maxX, p.x + p.vx * dt));
+      g._resolvePlayerX(false);
+      p.y = Math.max(minY, Math.min(maxY, p.y + p.vy * dt));
+      // Resolve solid tiles on Y without landing on one-way clouds while flying
+      const txL = Math.floor((p.x + 6) / TS);
+      const txR = Math.floor((p.x + p.w - 6) / TS);
+      if (p.vy > 0) {
+        const tyB = Math.floor((p.y + p.h) / TS);
+        for (let tx = txL; tx <= txR; tx++) {
+          if (g._isSolid(g._tileAt(tx, tyB))) { p.y = tyB * TS - p.h - 0.01; p.vy = 0; break; }
+        }
+      } else if (p.vy < 0) {
+        const tyT = Math.floor(p.y / TS);
+        for (let tx = txL; tx <= txR; tx++) {
+          if (g._isSolid(g._tileAt(tx, tyT))) { p.y = (tyT + 1) * TS + 0.01; p.vy = 0; break; }
+        }
+      }
+      p.animTime += dt * 10;
+
+      // Guard = Barrel-Roll Bullet Parry/Reflect
+      if (g._justPressed('guard') && this.barrelRollCooldown <= 0) {
+        this.barrelRollTimer = activeRune === 'aegis' ? 0.45 : 0.34;
+        this.barrelRollCooldown = 0.72;
+        p.invuln = Math.max(p.invuln, this.barrelRollTimer);
+        g.audio.playCombat('guard_clang');
+        g.vfx.spawnGuardBlock(p.x + p.w / 2, p.y + p.h / 2, p.facing);
+      }
+      if (this.barrelRollTimer > 0) {
+        for (const pr of g.projectiles) {
+          if (!pr.fromPlayer && Math.hypot(pr.x - (p.x + p.w / 2), pr.y - (p.y + p.h / 2)) < 98) {
+            pr.fromPlayer = true;
+            pr.kind = 'sword_wave';
+            pr.vx = p.facing * 780;
+            pr.vy = (Math.random() - 0.5) * 90;
+            pr.dmg = 5;
+            pr.life = 1.8;
+            g.stageParryCount++;
+            g.audio.playCombat('parry');
+            g.vfx.spawnPopup(pr.x, pr.y - 16, '배럴롤 반사! ★', '#ffe066', 'crit');
+          }
+        }
+      }
+
+      // Slash (hold or tap) = Bidirectional Wyvern Dragon-Flame Shot!
+      if ((g.keys.slash || g._justPressed('slash')) && this.shooterFireCooldown <= 0) {
+        const tier = g.rpg.swordTier || 1;
+        this.shooterFireCooldown = tier >= 3 ? 0.14 : 0.17;
+        const dmg = (tier >= 3 ? 3 : 2) + (activeRune === 'hellfire' ? 1 : 0);
+        const dir = p.facing || 1;
+        g.audio.play('fireball', 0.32);
+        g.projectiles.push({
+          fromPlayer: true, kind: 'sword_wave', tier,
+          x: dir > 0 ? p.x + p.w + 10 : p.x - 44,
+          y: p.y + 20, w: 36, h: 16,
+          vx: dir * 840, vy: 0,
+          dmg, life: 1.4, bounces: 0, trail: [], breaksBrick: true
+        });
+        if (tier >= 2) {
+          for (const svy of [-120, 120]) {
+            g.projectiles.push({
+              fromPlayer: true, kind: 'sword_wave', tier,
+              x: dir > 0 ? p.x + p.w + 4 : p.x - 28,
+              y: p.y + 24, w: 24, h: 12,
+              vx: dir * 790, vy: svy,
+              dmg: Math.max(1, dmg - 1), life: 1.1, bounces: 0, trail: [], breaksBrick: true
+            });
+          }
+        }
+      }
+
+      // Magic = 5-Way Dragon Nova in facing direction
+      if (g._justPressed('magic') && g.rpg.magicCount > 0 && p.magicCooldown <= 0) {
+        g.rpg.magicCount--;
+        p.magicCooldown = 0.65;
+        const dir = p.facing || 1;
+        g.audio.playCombat('thunder');
+        g._shake(0.22, 8);
+        for (let k = -2; k <= 2; k++) {
+          g.projectiles.push({
+            fromPlayer: true, kind: 'fireball',
+            x: dir > 0 ? p.x + p.w + 10 : p.x - 42,
+            y: p.y + 18 + k * 22, w: 34, h: 34,
+            vx: dir * 760, vy: k * 75,
+            dmg: activeRune === 'hellfire' ? 6 : 4,
+            bounces: 0, life: 1.8, trail: [], breaksBrick: true
+          });
+        }
+      }
+    }
+
+    _updateOpenWorldWater(dt) {
+      const g = this.game;
+      const p = g.player;
+      const st = g.stage;
+      const TS = window.NOPANG_DATA.TILE_SIZE;
+      const activeRune = g.overworld ? g.overworld.equippedBadgeId : 'wind';
+
+      const spd = activeRune === 'wind' ? 285 : 245;
+      let mx = 0, my = 0;
+      if (g.keys.left) mx -= 1;
+      if (g.keys.right) mx += 1;
+      if (g.keys.up) my -= 1;
+      if (g.keys.down) my += 1;
+      if (mx !== 0) p.facing = mx > 0 ? 1 : -1;
+
+      p.vx += (mx * spd - p.vx) * Math.min(1, dt * 6.5);
+      const targetVy = my !== 0 ? my * spd : 52; // Gentle natural sink when idle
+      p.vy += (targetVy - p.vy) * Math.min(1, dt * 5.2);
+      if (g._justPressed('jump')) {
+        p.vy = -360;
+        g.audio.play('jump', 0.35);
+        g._spawnParticles(p.x + p.w / 2, p.y + p.h, '#bae6fd', 5, 110);
+      }
+
+      // Ambient rising underwater air bubbles
+      this.openBubbleTimer -= dt;
+      if (this.openBubbleTimer <= 0) {
+        this.openBubbleTimer = 0.22;
+        g.particles.push({
+          x: p.x + p.w / 2 + (Math.random() - 0.5) * 16,
+          y: p.y + 10,
+          vx: (Math.random() - 0.5) * 28,
+          vy: -85 - Math.random() * 45,
+          r: 2.5 + Math.random() * 2.5,
+          color: 'rgba(196, 240, 255, 0.75)',
+          life: 0.75, maxLife: 0.75
+        });
+      }
+
+      const minX = g.bossActive ? st.bossArenaMinX + 8 : 8;
+      const maxX = g.bossActive ? st.bossArenaMaxX - p.w - 8 : st.width * TS - p.w - 8;
+      const minY = g.bossActive && st.bossArenaMinY != null ? st.bossArenaMinY + 8 : 8;
+      const maxY = g.bossActive && st.bossArenaMaxY != null ? st.bossArenaMaxY - p.h - 8 : st.height * TS - p.h - 8;
+
+      p.x = Math.max(minX, Math.min(maxX, p.x + p.vx * dt));
+      g._resolvePlayerX(false);
+      const prevBottom = p.y + p.h;
+      p.y = Math.max(minY, Math.min(maxY, p.y + p.vy * dt));
+      p.onGround = false;
+      g._resolvePlayerY(prevBottom, false, 1);
+      p.animTime += dt * 6;
+
+      // Guard in water
+      if (g._justPressed('guard') && p.parryCooldown <= 0) {
+        p.isGuarding = true;
+        p.justGuardTimer = activeRune === 'aegis' ? 0.30 : 0.22;
+        p.parryCooldown = 0.36;
+        p.guardExpand = 0.35;
+      } else if (g.keys.guard) {
+        p.isGuarding = true;
+        p.guardExpand = Math.min(1.05, p.guardExpand + dt * 12);
+      } else {
+        p.isGuarding = false;
+        p.guardExpand = 0;
+      }
+
+      // Slash in water = Hydro-Lance Spear Thrust (pierces foes + shatters underwater cracked walls t===3!)
+      if (g._justPressed('slash') && p.slashCooldown <= 0) {
+        const sword = g.getSword();
+        p.slashCooldown = 0.26;
+        p.slashTimer = 0.20;
+        const dir = p.facing || 1;
+        g.audio.playCombat('slash_combo', 1);
+        g.vfx.spawnSlash(p.x + p.w / 2, p.y + p.h * 0.46, dir, 1, g.rpg.swordTier, false);
+        g.projectiles.push({
+          fromPlayer: true, kind: 'sword_wave', tier: g.rpg.swordTier,
+          x: dir > 0 ? p.x + p.w : p.x - 48,
+          y: p.y + 16, w: 48, h: 28,
+          vx: dir * 680, vy: 0,
+          dmg: sword.atk + 1, pierce: true, hitBoss: false, life: 0.42,
+          bounces: 0, trail: [], breaksBrick: true
+        });
+      }
+
+      // Magic in water
+      if (g._justPressed('magic') && g.rpg.magicCount > 0 && p.magicCooldown <= 0) {
+        g.rpg.magicCount--;
+        p.magicCooldown = 0.55;
+        const dir = p.facing || 1;
+        g.audio.play('fireball', 0.6);
+        g.projectiles.push({
+          fromPlayer: true, kind: 'fireball',
+          x: dir > 0 ? p.x + p.w : p.x - 32,
+          y: p.y + 18, w: 32, h: 32,
+          vx: dir * 600, vy: 0,
+          dmg: activeRune === 'hellfire' ? 5 : 4,
+          bounces: 0, life: 1.6, trail: [], breaksBrick: true
+        });
       }
     }
 
@@ -577,15 +862,42 @@
         ctx.fillRect(g.camX, hy, 1280, 260);
         ctx.restore();
       }
+      // 6. Open-World Sky Zone Boundary Line (only for worlds with Sky Shooting)
+      if (this.mode === 'open_world' && st.openWorld && st.openWorld.hasSky) {
+        const by = st.openWorld.skyLineY;
+        if (by > g.camY - 40 && by < g.camY + 760) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(126, 242, 255, 0.36)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([12, 10]);
+          ctx.beginPath();
+          ctx.moveTo(g.camX, by);
+          ctx.lineTo(g.camX + 1280, by);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.font = 'bold 13px "Malgun Gothic", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillStyle = 'rgba(180, 248, 255, 0.72)';
+          const step = 640;
+          const startX = Math.floor(g.camX / step) * step;
+          for (let x = startX; x < g.camX + 1280 + step; x += step) {
+            ctx.fillText('▲ 하늘 슈팅 구역 (와이번 탑승)', x + 20, by - 10);
+            ctx.fillText('▼ 지상 액션 구역', x + 20, by + 20);
+          }
+          ctx.restore();
+        }
+      }
     }
 
-    // Render Obsidian Storm Wyvern mount beneath Nopang during wyvern_shooter mode
+    // Render Obsidian Storm Wyvern mount beneath Nopang during wyvern_shooter or open-world sky mode
     renderWyvernMount(ctx, p, time, images) {
       const cx = p.x + p.w / 2;
       const cy = p.y + p.h * 0.65;
       const flap = Math.sin(time * 13);
+      const facing = p.facing || 1;
       ctx.save();
-      ctx.translate(cx - 10, cy + 12);
+      ctx.translate(cx - facing * 10, cy + 12);
+      ctx.scale(facing, 1);
       if (this.barrelRollTimer > 0) {
         const spin = Math.sin(this.barrelRollTimer * 28);
         ctx.scale(1, Math.max(0.25, Math.abs(spin)));
